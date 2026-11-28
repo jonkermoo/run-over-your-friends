@@ -1,11 +1,9 @@
 --!strict
 -- Screen UI: the driving HUD (cash, menu keys, toasts, the speed, the controls card, the car card with its
--- meters and keys, the phone's touch buttons), the garage (3D previews, stats, buy and spawn) and the store
--- (passes, group reward). The HUD pieces are kit trees from Shared.Ui.HudSpec, built with Style.
+-- meters and keys, the phone's touch buttons). Its pieces are kit trees from Shared.Ui.HudSpec, built with
+-- Style. The garage and the store are built into the same gui by client/Garage and client/Store.
 
-local GroupService = game:GetService("GroupService")
 local GuiService = game:GetService("GuiService")
-local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -17,16 +15,11 @@ local Callouts = require(ReplicatedStorage.Shared.Config.Callouts)
 local CockpitConfig = require(ReplicatedStorage.Shared.Config.Cockpit)
 local DriveHudConfig = require(ReplicatedStorage.Shared.Config.DriveHud)
 local DriveHudRules = require(ReplicatedStorage.Shared.Rules.DriveHud)
-local Economy = require(ReplicatedStorage.Shared.Config.Economy)
 local HudSpec = require(ReplicatedStorage.Shared.Ui.HudSpec)
-local Icons = require(ReplicatedStorage.Shared.Config.Icons)
 local Kit = require(ReplicatedStorage.Shared.Ui.Kit)
-local LayoutConfig = require(ReplicatedStorage.Shared.Config.Layout)
-local LayoutRules = require(ReplicatedStorage.Shared.Rules.Layout)
 local Onboarding = require(ReplicatedStorage.Shared.Config.Onboarding)
 local Loc = require(ReplicatedStorage.Shared.Loc)
 local Net = require(ReplicatedStorage.Shared.Net)
-local Products = require(ReplicatedStorage.Shared.Config.Products)
 local SocialConfig = require(ReplicatedStorage.Shared.Config.Social)
 local SocialRules = require(ReplicatedStorage.Shared.Rules.Social)
 local TrialConfig = require(ReplicatedStorage.Shared.Config.Trial)
@@ -38,6 +31,7 @@ local HudGroups = require(script.Parent.HudGroups)
 local Pad = require(script.Parent.Pad)
 local Popups = require(script.Parent.Popups)
 local StarterCard = require(script.Parent.StarterCard)
+local Store = require(script.Parent.Store)
 local Style = require(script.Parent.Style)
 
 local player = Players.LocalPlayer
@@ -48,8 +42,6 @@ Hud.onGoals = nil :: (() -> ())? -- set by the goals sheet; the GOALS key calls 
 Hud.onMenu = nil :: (() -> ())? -- set by the goals sheet; called when the garage or store opens
 Hud.onMap = nil :: (() -> ())? -- set by the city map; the MAP key calls it
 Hud.mapOpen = nil :: (() -> boolean)? -- set by the city map; the MAP key is painted while it's open
-local C, F = Style.colors, Style.fonts
-local money = Style.money
 
 local gui = Style.gui("Hud", 0)
 local TOUCH = HudGroups.touch()
@@ -487,864 +479,18 @@ local function markTab(active: TextButton?)
 	end
 end
 
--- the garage and the store share one sheet in the middle of the screen, never over the menu strip (the
--- strip's tabs switch between them): a big title, a dashed lane line, a yellow X, and a scrolling list
-local TOP, BOTTOM = LayoutConfig.SheetTop, LayoutConfig.SheetBottom
-local sheets: { Frame } = {}
-
-local screenFit = gui:FindFirstChild("ScreenFit") :: UIScale?
-
--- centre the sheets on the screen's GUI area (layout px, so the drawn scale is undone first)
-local function placeSheets()
-	local h = gui.AbsoluteSize.Y / (if screenFit then screenFit.Scale else Style.scale())
-	local y = LayoutRules.sheetCentre(h, Style.P.Sheet[2], TOP, BOTTOM)
-	for _, p in sheets do
-		p.Position = UDim2.new(0.5, 0, 0, y)
-	end
-end
-gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
-	task.defer(placeSheets) -- after Style.fit has picked up the new scale
-end)
-if screenFit then
-	screenFit:GetPropertyChangedSignal("Scale"):Connect(placeSheets)
-end
-
--- the backdrop behind an open sheet
-local sheetDim = Instance.new("Frame")
-sheetDim.Name = "SheetDim"
-sheetDim.BackgroundColor3 = C.ink
-sheetDim.BackgroundTransparency = 0.5
-sheetDim.BorderSizePixel = 0
-sheetDim.Size = UDim2.fromScale(1, 1)
-sheetDim.ZIndex = 4
-sheetDim.Visible = false
-sheetDim.Parent = gui
-
--- a menu sheet: a slate card (Style.P.Sheet) in the middle of the screen over a dimmed game
-local function sheetFrame(_accent: Color3): Frame
-	local p = Style.panel(gui)
-	p.AnchorPoint = Vector2.new(0.5, 0.5)
-	p.Size = UDim2.fromOffset(Style.P.Sheet[1], Style.P.Sheet[2])
-	p.Visible = false
-	p.ZIndex = 5
-	table.insert(sheets, p)
-	p:GetPropertyChangedSignal("Visible"):Connect(function()
-		local any = false
-		for _, q in sheets do
-			any = any or q.Visible
-		end
-		sheetDim.Visible = any
-	end)
-	placeSheets()
-	return p
-end
-
--- the red X on a sheet's corner
-local function closeButton(p: Frame, _y: number): TextButton
-	local close = Style.closeX(p, function()
-		p.Visible = false
-	end)
-	close.Name = "Close"
-	return close
-end
-
-local function scroller(p: Frame, x: number, y: number): ScrollingFrame
-	local list = Instance.new("ScrollingFrame")
-	list.Position = UDim2.fromOffset(x, y)
-	list.Size = UDim2.new(1, -(x + 16), 1, -(y + 12))
-	list.BackgroundTransparency = 1
-	list.BorderSizePixel = 0
-	list.ScrollBarThickness = 6
-	list.ScrollBarImageColor3 = C.yellow
-	list.AutomaticCanvasSize = Enum.AutomaticSize.Y
-	list.CanvasSize = UDim2.new()
-	list.Parent = p
-	local pad = Instance.new("UIPadding")
-	pad.PaddingTop = UDim.new(0, 4)
-	pad.PaddingLeft = UDim.new(0, 4)
-	pad.PaddingBottom = UDim.new(0, 12)
-	pad.Parent = list
-	return list
-end
-
--- the garage is its own module (client/Garage); a car out of reach gets the "need more money" card below
+-- the garage and the store are their own modules (client/Garage, client/Store); a car out of reach gets the
+-- store's "need more money" card
 Garage.build(gui)
-local preview = Garage.preview
-local priceOf = Garage.priceOf
-local refreshCards = Garage.refresh
-local offerFor: ((Vehicles.Vehicle) -> ())? = nil -- set once the store exists
+Store.build(gui)
+Garage.onCantAfford = Store.offerFor
 
--- the store: a dark rail on the left lists its sections (DEALS, MONEY, PASSES, FREE: tap one to jump to it,
--- LB/RB on a gamepad), and the right side is one scrolling page: the Starter Pack banner, the money packs,
--- the game passes, and the group reward. The section in view names the page and lights its tab.
-local RAIL = Style.P.Tab[1]
-local store = sheetFrame(C.blue)
-store.Name = "Store"
-local rail = Instance.new("Frame")
-rail.Name = "Rail"
-rail.BackgroundTransparency = 1
-rail.Position = UDim2.fromOffset(Style.P.SheetPad[2], Style.P.SheetPad[1])
-rail.Size = UDim2.new(0, RAIL, 1, -(Style.P.SheetPad[1] + Style.P.SheetPad[3]))
-rail.Parent = store
-Style.cardTitle(store, "Store", "bag")
-local pageTitle = Style.label(store, "", 36, F.display, C.text)
-pageTitle.Visible = false -- the open tab names the page
-pageTitle.Name = "PageTitle"
-pageTitle.Position = UDim2.fromOffset(RAIL + 26, 16)
-pageTitle.Size = UDim2.new(1, -(RAIL + 26 + 190), 0, 44)
-pageTitle.TextXAlignment = Enum.TextXAlignment.Left
-pageTitle.TextTruncate = Enum.TextTruncate.AtEnd
-closeButton(store, 0)
-local closeHint = Pad.chip(store, { Enum.KeyCode.ButtonB }, "close")
-closeHint.AnchorPoint = Vector2.new(1, 0.5)
-closeHint.Position = UDim2.new(1, -(Style.P.CloseSize + 6), 0, Style.P.CloseInset)
--- the page: one scrolling well right of the tabs
-local storeWell = Style.well(store)
-storeWell.Position =
-	UDim2.fromOffset(Style.P.SheetPad[2] + RAIL + Style.P.SheetGap, Style.P.SheetPad[1])
-storeWell.Size = UDim2.new(
-	1,
-	-(Style.P.SheetPad[2] * 2 + RAIL + Style.P.SheetGap),
-	1,
-	-(Style.P.SheetPad[1] + Style.P.SheetPad[3])
-)
-storeWell.ClipsDescendants = true
-local storeList = scroller(storeWell :: any, 0, 0)
-storeList.Size = UDim2.fromScale(1, 1)
-storeList.ScrollBarImageColor3 = C.ink
-storeList.ScrollBarImageTransparency = 0.75
-do
-	local pad = storeList:FindFirstChildOfClass("UIPadding") :: UIPadding
-	pad.PaddingTop = UDim.new(0, Style.P.WellPad + 12)
-	pad.PaddingLeft = UDim.new(0, Style.P.WellPad)
-	pad.PaddingRight = UDim.new(0, Style.P.WellPad)
-	pad.PaddingBottom = UDim.new(0, Style.P.WellFade)
-end
-storeList.Name = "Page"
-local storeLayout = Instance.new("UIListLayout")
-storeLayout.Padding = UDim.new(0, Style.P.CardGap)
-storeLayout.SortOrder = Enum.SortOrder.LayoutOrder
-storeLayout.Parent = storeList
-
--- a section heading: yellow words on a dashed lane line that runs to the right edge
-local function sectionHead(order: number, text: string): Frame
-	local h = Instance.new("Frame")
-	h.BackgroundTransparency = 1
-	h.Size = UDim2.new(1, -12, 0, 28)
-	h.LayoutOrder = order
-	h.Parent = storeList
-	local l = Style.title(h, text, 20)
-	l.AutomaticSize = Enum.AutomaticSize.X
-	l.Size = UDim2.fromScale(0, 1)
-	l.TextXAlignment = Enum.TextXAlignment.Left
-	l.ZIndex = 2
-	local pad = Instance.new("UIPadding")
-	pad.PaddingRight = UDim.new(0, 12)
-	pad.Parent = l
-	return h
-end
-
--- "R$ 99" (after prefix, if given): the configured price until the product exists, then Roblox's real one
-local function robuxText(product: Products.Product, label: TextButton, prefix: string?)
-	local before = prefix or ""
-	label.AutoLocalize = false -- a price, its prefix already translated
-	label.Text = before .. "R$ " .. product.robux
-	if product.id ~= 0 then
-		task.spawn(function()
-			local ok, info = pcall(function()
-				return MarketplaceService:GetProductInfo(product.id, Enum.InfoType.Product)
-			end)
-			if ok and info and info.PriceInRobux then
-				label.Text = before .. "R$ " .. info.PriceInRobux
-			end
-		end)
-	elseif RunService:IsStudio() then
-		label.Text ..= " (test)"
-	end
-end
-
-local function paint(parent: Instance, color: Color3, size: UDim2): Frame
-	local s = Instance.new("Frame")
-	s.BackgroundColor3 = color
-	s.BorderSizePixel = 0
-	s.Size = size
-	s.Parent = parent
-	return s
-end
-
----------------- the Starter Pack banner: client/StarterCard keeps its text, prices and countdown in step
-
-local hero = Instance.new("Frame")
-hero.Parent = storeList
-Style.surface(hero, C.amber, Style.P.CornerButton)
-hero.Name = "StarterBanner"
-hero.Size = UDim2.new(1, -12, 0, 222)
-hero.LayoutOrder = 1
-local heroTitle = Style.title(hero, Products.Starter.title, 32)
-heroTitle.Position = UDim2.fromOffset(24, 26)
-heroTitle.Size = UDim2.new(1, -300, 0, 48)
-heroTitle.TextXAlignment = Enum.TextXAlignment.Left
-heroTitle.TextScaled = true
-local heroTitleSize = Instance.new("UITextSizeConstraint")
-heroTitleSize.MaxTextSize = 32
-heroTitleSize.Parent = heroTitle
-local heroText = Style.title(hero, "", 18)
-heroText.Position = UDim2.fromOffset(26, 76)
-heroText.Size = UDim2.new(1, -300, 0, 20)
-heroText.TextXAlignment = Enum.TextXAlignment.Left
-heroText.TextTruncate = Enum.TextTruncate.AtEnd
--- what's inside: a picture of each car and the cash
-local gets = Instance.new("Frame")
-gets.BackgroundTransparency = 1
-gets.Position = UDim2.fromOffset(24, 106)
-gets.Size = UDim2.new(1, -230, 0, 96)
-gets.Parent = hero
-local getsList = Instance.new("UIListLayout")
-getsList.FillDirection = Enum.FillDirection.Horizontal
-getsList.Padding = UDim.new(0, 12)
-getsList.SortOrder = Enum.SortOrder.LayoutOrder
-getsList.Parent = gets
-for i, id in Products.Starter.vehicles or {} do
-	local stats = Vehicles.ById[id]
-	local tile = Instance.new("Frame")
-	tile.BackgroundColor3 = C.slateDeep
-	tile.BorderSizePixel = 0
-	tile.Size = UDim2.fromOffset(120, 96)
-	Style.corner(tile, Style.P.CornerSmall)
-	tile.LayoutOrder = i
-	tile.Parent = gets
-	Style.stroke(tile, C.ink, 2, 0)
-	if stats then
-		preview(tile, stats, true)
-		local n = Style.label(tile, string.upper(stats.name), 15, F.display, C.text)
-		n.AnchorPoint = Vector2.new(0, 1)
-		n.Position = UDim2.new(0, 8, 1, -4)
-		n.Size = UDim2.new(1, -16, 0, 18)
-		n.TextXAlignment = Enum.TextXAlignment.Left
-		n.ZIndex = 2
-		Style.outline(n, 2)
-	end
-end
-local cashTile = Instance.new("Frame")
-cashTile.BackgroundColor3 = C.slateDeep
-Style.corner(cashTile, Style.P.CornerSmall)
-cashTile.BorderSizePixel = 0
-cashTile.Size = UDim2.fromOffset(120, 96)
-cashTile.LayoutOrder = 10
-cashTile.Parent = gets
-local cashAmount = Style.label(cashTile, money(Products.Starter.money), 28, F.display, C.money)
-cashAmount.Position = UDim2.fromOffset(6, 24)
-cashAmount.Size = UDim2.new(1, -12, 0, 32)
-cashAmount.TextScaled = true
-local cashAmountSize = Instance.new("UITextSizeConstraint")
-cashAmountSize.MaxTextSize = 28
-cashAmountSize.Parent = cashAmount
-local cashIn = Style.label(cashTile, "IN GAME", 14, F.heavy, C.dim)
-cashIn.Position = UDim2.fromOffset(0, 58)
-cashIn.Size = UDim2.new(1, 0, 0, 18)
--- the price side: the deal's % off, the struck-through full price and the countdown, then BUY
-local heroPrice = Instance.new("Frame")
-heroPrice.BackgroundTransparency = 1
-heroPrice.AnchorPoint = Vector2.new(1, 0)
-heroPrice.Position = UDim2.new(1, -22, 0, 26)
-heroPrice.Size = UDim2.fromOffset(190, 100)
-heroPrice.Parent = hero
-local heroOff = Style.pill(heroPrice, "", C.red)
-heroOff.TextColor3 = C.text
-heroOff.TextSize = 15
-heroOff.Size = UDim2.fromOffset(0, 22)
-heroOff.AnchorPoint = Vector2.new(1, 0)
-heroOff.Position = UDim2.fromScale(1, 0)
-local heroWas = Style.label(heroPrice, "", 24, F.display, C.dim)
-heroWas.AnchorPoint = Vector2.new(1, 0)
-heroWas.Position = UDim2.fromOffset(190, 30)
-heroWas.Size = UDim2.fromOffset(0, 26)
-heroWas.AutomaticSize = Enum.AutomaticSize.X
-local strike = paint(heroWas, C.red, UDim2.new(1, 4, 0, 4))
-strike.AnchorPoint = Vector2.new(0.5, 0.5)
-strike.Position = UDim2.fromScale(0.5, 0.42)
-local heroTimer = Style.label(heroPrice, "", 20, F.display, C.text)
-heroTimer.BackgroundColor3 = C.red
-heroTimer.BackgroundTransparency = 0
-heroTimer.AnchorPoint = Vector2.new(1, 0)
-heroTimer.Position = UDim2.fromOffset(190, 64)
-heroTimer.Size = UDim2.fromOffset(0, 30)
-heroTimer.AutomaticSize = Enum.AutomaticSize.X
-do
-	local pad = Instance.new("UIPadding")
-	pad.PaddingLeft = UDim.new(0, 10)
-	pad.PaddingRight = UDim.new(0, 10)
-	pad.PaddingTop = UDim.new(0, 4)
-	pad.Parent = heroTimer
-end
-local heroBuy = Style.button(hero, "", "green", 28)
-heroBuy.Name = "Buy"
-heroBuy.AnchorPoint = Vector2.new(1, 1)
-heroBuy.Position = UDim2.new(1, -22, 1, -22)
-heroBuy.Size = UDim2.fromOffset(190, 56)
-heroBuy.Activated:Connect(function()
-	Net.waitFor("BuyProduct"):FireServer(StarterCard.current().key)
-end)
-StarterCard.bindStore({
-	row = hero,
-	text = heroText,
-	button = heroBuy,
-	off = heroOff,
-	was = heroWas,
-	timer = heroTimer,
-})
-StarterCard.start(gui, preview)
-
----------------- money packs: a stack of bills that grows with the pack
-
--- where each bill of the drawing sits (px from the drawing's top-left), per pack in Products.MoneyPacks order
-local BILLS = {
-	{ { 17, 26 } },
-	{ { 6, 30 }, { 26, 18 } },
-	{ { 0, 34 }, { 30, 34 }, { 15, 14 } },
-	{ { -6, 40 }, { 20, 40 }, { 46, 40 }, { 7, 20 }, { 33, 20 }, { 20, 0 } },
-}
-local function bill(parent: Instance, x: number, y: number)
-	local b = paint(parent, C.green, UDim2.fromOffset(46, 22))
-	b.Position = UDim2.fromOffset(x, y)
-	Style.stroke(b, C.ink, 2, 0)
-	local inner = Instance.new("UIStroke")
-	inner.Color = C.billEdge
-	inner.Thickness = 3
-	inner.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	inner.LineJoinMode = Enum.LineJoinMode.Miter
-	local face = paint(b, C.green, UDim2.new(1, -6, 1, -6))
-	face.Position = UDim2.fromOffset(3, 3)
-	inner.Parent = face
-	local d = Style.label(b, "$", 16, F.display, C.billInk)
-	d.Size = UDim2.fromScale(1, 1)
-	d.ZIndex = 2
-end
-
-local moneyHead = sectionHead(2, "MONEY")
-local packs = Instance.new("Frame")
-packs.BackgroundTransparency = 1
-packs.Size = UDim2.new(1, -12, 0, 200)
-packs.LayoutOrder = 3
-packs.Parent = storeList
-local packGrid = Instance.new("UIGridLayout")
-packGrid.CellSize = UDim2.new(0.25, -11, 1, 0)
-packGrid.CellPadding = UDim2.fromOffset(14, 0)
-packGrid.SortOrder = Enum.SortOrder.LayoutOrder
-packGrid.Parent = packs
-local firstPackBuy: TextButton? = nil
-for i, pack in Products.MoneyPacks do
-	local card = Instance.new("Frame")
-	card.Parent = packs
-	Style.surface(card, C.green, Style.P.CornerTile)
-	card.LayoutOrder = i
-	local drawing = Instance.new("Frame")
-	drawing.BackgroundTransparency = 1
-	drawing.AnchorPoint = Vector2.new(0.5, 0)
-	drawing.Position = UDim2.new(0.5, 0, 0, 14)
-	drawing.Size = UDim2.fromOffset(80, 62)
-	drawing.Parent = card
-	for _, at in BILLS[math.min(i, #BILLS)] do
-		bill(drawing, at[1], at[2])
-	end
-	if pack.tag then
-		local tag =
-			Style.pill(card, pack.tag, if i == #Products.MoneyPacks then C.gold else C.orange)
-		tag.TextSize = 14
-		tag.Size = UDim2.fromOffset(0, 20)
-		tag.AnchorPoint = Vector2.new(0.5, 0)
-		tag.Position = UDim2.fromScale(0.5, 0)
-		tag.ZIndex = 3
-	end
-	local amount = Style.title(card, money(pack.money), 28)
-	amount.Position = UDim2.fromOffset(6, 78)
-	amount.Size = UDim2.new(1, -12, 0, 36)
-	amount.TextScaled = true
-	local amountSize = Instance.new("UITextSizeConstraint")
-	amountSize.MaxTextSize = 28
-	amountSize.Parent = amount
-	local name = Style.title(card, pack.title, 18)
-	name.Position = UDim2.fromOffset(0, 114)
-	name.Size = UDim2.new(1, 0, 0, 18)
-	local buy = Style.button(card, "", "blue", 22)
-	buy.Name = "Buy"
-	buy.AnchorPoint = Vector2.new(0.5, 1)
-	buy.Position = UDim2.new(0.5, 0, 1, -14)
-	buy.Size = UDim2.new(1, -28, 0, 46)
-	robuxText(pack, buy)
-	buy.Activated:Connect(function()
-		Net.waitFor("BuyProduct"):FireServer(pack.key)
-	end)
-	firstPackBuy = firstPackBuy or buy
-end
-
----------------- game passes: one poster card each, in its own colour
-
-local PASSES = {
-	{
-		name = "Roadster",
-		title = "ROADSTER",
-		icon = Icons.PassRoadster,
-		accent = C.red,
-		ink = C.text,
-		text = Loc.text("PassRoadsterText", { money = money(Economy.RoadsterPassMoney) }),
-	},
-	{
-		name = "DoubleMoney",
-		title = "2x MONEY",
-		icon = Icons.PassDoubleMoney,
-		accent = C.money,
-		ink = C.ink,
-		text = "Double money from every hit.",
-	},
-	{
-		name = "VIP",
-		title = "VIP",
-		icon = Icons.PassVIP,
-		accent = C.gold,
-		ink = C.ink,
-		text = Loc.text("PassVipText", { pct = math.floor((Economy.VipMoney - 1) * 100 + 0.5) }),
-	},
-}
-local passButtons: { [string]: TextButton } = {}
-local passHead = sectionHead(4, "GAME PASSES")
-local passRow = Instance.new("Frame")
-passRow.BackgroundTransparency = 1
-passRow.Size = UDim2.new(1, -12, 0, 226)
-passRow.LayoutOrder = 5
-passRow.Parent = storeList
-local passGrid = Instance.new("UIGridLayout")
-passGrid.CellSize = UDim2.new(1 / #PASSES, -10, 1, 0)
-passGrid.CellPadding = UDim2.fromOffset(14, 0)
-passGrid.SortOrder = Enum.SortOrder.LayoutOrder
-passGrid.Parent = passRow
-for i, p in PASSES do
-	local card = Instance.new("Frame")
-	card.Parent = passRow
-	Style.surface(card, C.green, Style.P.CornerTile)
-	card.LayoutOrder = i
-	local band = paint(card, p.accent, UDim2.new(1, 0, 0, 56))
-	band.BackgroundTransparency = 1
-	-- the pass's picture at the band's right end; the title shrinks to fit beside it
-	local pic = Style.image(band, p.icon)
-	pic.Name = "Icon"
-	pic.AnchorPoint = Vector2.new(1, 0.5)
-	pic.Position = UDim2.new(1, -8, 0.5, 0)
-	pic.Size = UDim2.fromOffset(64, 64)
-	pic.ZIndex = 2
-	local t = Style.title(band, p.title, 26)
-	t.Position = UDim2.fromOffset(16, 6)
-	t.Size = UDim2.new(1, -96, 1, -6)
-	t.TextXAlignment = Enum.TextXAlignment.Left
-	t.TextScaled = true
-	local tSize = Instance.new("UITextSizeConstraint")
-	tSize.MaxTextSize = 26
-	tSize.Parent = t
-	local d = Style.title(card, p.text, 16)
-	d.Position = UDim2.fromOffset(16, 68)
-	d.Size = UDim2.new(1, -32, 0, 86)
-	d.TextWrapped = true
-	d.TextXAlignment = Enum.TextXAlignment.Left
-	d.TextYAlignment = Enum.TextYAlignment.Top
-	local b = Style.button(card, "Get", "blue", 22)
-	b.Name = "Buy"
-	b.AnchorPoint = Vector2.new(0.5, 1)
-	b.Position = UDim2.new(0.5, 0, 1, -14)
-	b.Size = UDim2.new(1, -28, 0, 50)
-	b.Activated:Connect(function()
-		Net.waitFor("BuyPass"):FireServer(p.name)
-	end)
-	passButtons[p.name] = b
-end
-
----------------- free: the group reward
-
-local freeHead = sectionHead(6, "FREE")
-local groupRow = Instance.new("Frame")
-groupRow.Parent = storeList
-Style.surface(groupRow, C.green, Style.P.CornerTile)
-groupRow.Size = UDim2.new(1, -12, 0, 92)
-groupRow.LayoutOrder = 7
-do
-	local t = Style.title(groupRow, "Group reward", 24)
-	t.Position = UDim2.fromOffset(24, 12)
-	t.Size = UDim2.new(1, -230, 0, 30)
-	t.TextXAlignment = Enum.TextXAlignment.Left
-	local d = Style.label(
-		groupRow,
-		Loc.text("GroupRewardText", { money = money(Economy.GroupReward) }),
-		15,
-		F.bold,
-		C.dim
-	)
-	d.Position = UDim2.fromOffset(24, 46)
-	d.Size = UDim2.new(1, -230, 0, 36)
-	d.TextWrapped = true
-	d.TextXAlignment = Enum.TextXAlignment.Left
-	d.TextYAlignment = Enum.TextYAlignment.Top
-end
-local groupButton = Style.button(groupRow, "Claim", "blue", 22)
-groupButton.Name = "Claim"
-groupButton.AnchorPoint = Vector2.new(1, 0.5)
-groupButton.Position = UDim2.new(1, -16, 0.5, 0)
-groupButton.Size = UDim2.fromOffset(170, 50)
-groupButton.Activated:Connect(function()
-	if player:GetAttribute("GroupClaimed") == true then
-		return
-	end
-	if Economy.GroupId ~= 0 then
-		-- Roblox's own join prompt; the server checks membership either way
-		pcall(function()
-			(GroupService :: any):PromptJoinAsync(Economy.GroupId)
-		end)
-	end
-	Net.waitFor("ClaimGroup"):FireServer()
-end)
----------------- the rail: one tab per section; the section in view is lit and names the page
-
-type Section = {
-	key: string,
-	title: string,
-	accent: Color3,
-	anchor: GuiObject,
-	first: GuiObject?,
-	tab: TextButton?,
-}
-local SECTIONS: { Section } = {
-	{ key = "DEALS", title = "TODAY'S DEALS", accent = C.red, anchor = hero, first = heroBuy },
-	{ key = "MONEY", title = "MONEY", accent = C.money, anchor = moneyHead, first = firstPackBuy },
-	{
-		key = "PASSES",
-		title = "GAME PASSES",
-		accent = C.pink,
-		anchor = passHead,
-		first = passButtons[PASSES[1].name],
-	},
-	{ key = "FREE", title = "FREE STUFF", accent = C.blue, anchor = freeHead, first = groupButton },
-}
-local railTabs = Instance.new("Frame")
-railTabs.BackgroundTransparency = 1
-railTabs.Position = UDim2.fromOffset(0, 0)
-railTabs.Size = UDim2.new(1, 0, 1, -40)
-railTabs.Parent = rail
-local railList = Instance.new("UIListLayout")
-railList.Padding = UDim.new(0, Style.P.TabGap)
-railList.SortOrder = Enum.SortOrder.LayoutOrder
-railList.Parent = railTabs
-local shownSection = 0
-
-local function visibleSections(): { Section }
-	local out = {}
-	for _, s in SECTIONS do
-		if s.anchor.Visible then
-			table.insert(out, s)
-		end
-	end
-	return out
-end
-
-local function markSection(s: Section)
-	if store.Visible then
-		require(script.Parent.Track).viewed("Store", s.key)
-	end
-	pageTitle.Text = s.title
-	for _, other in SECTIONS do
-		local t = other.tab
-		if t then
-			Style.setKind(t, if other == s then "green" else "steel")
-			Style.select(t, other == s)
-		end
-	end
-end
-
--- the section in view: the last one whose top is at or above the page's top (a little slack), or the last
--- one once the page is scrolled to its end
-local function sectionInView()
-	local shown = visibleSections()
-	if #shown == 0 then
-		return
-	end
-	local tops = {}
-	for _, s in shown do
-		table.insert(tops, s.anchor.AbsolutePosition.Y - storeList.AbsolutePosition.Y)
-	end
-	local atEnd = storeList.CanvasPosition.Y
-		>= storeList.AbsoluteCanvasSize.Y - storeList.AbsoluteWindowSize.Y - 2
-	local i = LayoutRules.sectionAt(tops, LayoutConfig.SectionSlack * Style.scale(), atEnd)
-	shownSection = i
-	markSection(shown[i])
-end
-storeList:GetPropertyChangedSignal("CanvasPosition"):Connect(sectionInView)
-
--- scroll so the section's top meets the page's top
-local function jumpTo(s: Section)
-	local delta = s.anchor.AbsolutePosition.Y - storeList.AbsolutePosition.Y
-	local maxY = math.max(0, storeList.AbsoluteCanvasSize.Y - storeList.AbsoluteWindowSize.Y)
-	local y = math.clamp(storeList.CanvasPosition.Y + delta, 0, maxY)
-	TweenService:Create(storeList, TweenInfo.new(0.25, Enum.EasingStyle.Quad), {
-		CanvasPosition = Vector2.new(0, y),
-	}):Play()
-	markSection(s)
-end
-
-for i, s in SECTIONS do
-	local railTab = Style.button(
-		railTabs,
-		string.sub(s.key, 1, 1) .. string.lower(string.sub(s.key, 2)),
-		"steel",
-		Style.P.TabText
-	)
-	railTab.Name = s.key
-	railTab.Size = UDim2.fromOffset(Style.P.Tab[1], Style.P.Tab[2])
-	railTab.LayoutOrder = i
-	s.tab = railTab
-	railTab.Activated:Connect(function()
-		jumpTo(s)
-	end)
-	-- a section that isn't offered (the pack bought, no group) loses its tab
-	s.anchor:GetPropertyChangedSignal("Visible"):Connect(function()
-		railTab.Visible = s.anchor.Visible
-	end)
-	railTab.Visible = s.anchor.Visible
-end
-local switchHint = Pad.chip(rail, { Enum.KeyCode.ButtonL1, Enum.KeyCode.ButtonR1 }, "switch")
-switchHint.AnchorPoint = Vector2.new(0, 1)
-switchHint.Position = UDim2.new(0, 20, 1, -16)
-
-Pad.menu(store, {
-	first = function()
-		return if hero.Visible then heroBuy else firstPackBuy
-	end,
-	close = function()
-		store.Visible = false
-	end,
-	shoulders = function(dir: number)
-		local shown = visibleSections()
-		local s = shown[math.clamp(shownSection + dir, 1, #shown)]
-		if s then
-			jumpTo(s)
-			-- the selection follows to the section's first button
-			if s.first and Pad.usingGamepad() then
-				GuiService.SelectedObject = s.first
-			end
-		end
-	end,
-})
-
-local function refreshStore()
-	for name, b in passButtons do
-		local test = RunService:IsStudio() and Economy.Passes[name] == 0
-		if player:GetAttribute("Pass" .. name) == true then
-			b.Text = if test then "OWNED (test)" else "OWNED"
-			Style.setKind(b, "dark")
-		else
-			b.Text = if test then "TEST TOGGLE" else "GET"
-			Style.setKind(b, "gold")
-		end
-	end
-	local claimed = player:GetAttribute("GroupClaimed") == true
-	groupButton.Text = if claimed then "CLAIMED" else "CLAIM"
-	Style.setKind(groupButton, if claimed then "dark" else "green")
-	-- no group yet: nothing to offer outside Studio
-	local groupLive = Economy.GroupId ~= 0 or RunService:IsStudio()
-	freeHead.Visible = groupLive
-	groupRow.Visible = groupLive
-	task.defer(sectionInView)
-end
-store:GetPropertyChangedSignal("Visible"):Connect(function()
-	if store.Visible then
-		storeList.CanvasPosition = Vector2.zero
-		task.defer(sectionInView)
-	end
-end)
-
-local function open(p: Frame)
-	placeSheets()
-	local scale = p:FindFirstChildOfClass("UIScale") or Instance.new("UIScale")
-	scale.Parent = p
-	scale.Scale = 0.85
-	TweenService:Create(scale, TweenInfo.new(0.25, Enum.EasingStyle.Back), { Scale = 1 }):Play()
-	p.Visible = true
-end
-
----------------------------------------------------------------- offers
-
--- the "can't afford it" card, a poster like the Starter Pack's: how far you are from the car (its picture and a
--- bar), the smallest cash pack that covers the gap, GET IT and KEEP DRIVING
-local OFFER_W, OFFER_H = 500, 410
-local offer = Style.panel(gui)
-offer.Name = "Upsell"
-offer.AnchorPoint = Vector2.new(0.5, 0.5)
-offer.Position = UDim2.fromScale(0.5, 0.5)
-offer.Size = UDim2.fromOffset(OFFER_W, OFFER_H)
-offer.ZIndex = 10
-offer.Visible = false
-Style.stroke(offer, C.yellow, 4, 0)
-Style.setShadow(offer, C.pink)
-Style.hazard(offer, OFFER_W, 14)
-local offerTitle = Style.label(offer, "", 40, F.display, C.yellow)
-offerTitle.Position = UDim2.fromOffset(0, 26)
-offerTitle.Size = UDim2.new(1, 0, 0, 44)
-Style.outline(offerTitle, 2)
--- the car you're saving for, and how far along you are
-local offerPic = Instance.new("Frame")
-offerPic.Name = "Picture"
-offerPic.BackgroundColor3 = Color3.fromRGB(46, 46, 54)
-offerPic.BorderSizePixel = 0
-offerPic.ClipsDescendants = true
-offerPic.Position = UDim2.fromOffset(24, 84)
-offerPic.Size = UDim2.fromOffset(120, 70)
-offerPic.Parent = offer
-local offerCar = Style.label(offer, "", 20, F.display, C.text)
-offerCar.Position = UDim2.fromOffset(158, 84)
-offerCar.Size = UDim2.new(1, -182, 0, 24)
-offerCar.TextXAlignment = Enum.TextXAlignment.Left
-local offerBack, offerFill = Style.bar(offer, C.money)
-offerBack.BackgroundTransparency = 0
-offerBack.Position = UDim2.fromOffset(158, 112)
-offerBack.Size = UDim2.new(1, -182, 0, 16)
-Style.laneGaps(offerBack, C.ink)
-local offerAmount = Style.label(offer, "", 14, F.bold, C.dim)
-offerAmount.Position = UDim2.fromOffset(158, 132)
-offerAmount.Size = UDim2.new(1, -182, 0, 18)
-offerAmount.TextXAlignment = Enum.TextXAlignment.Left
--- the pack that covers it
-local offerPack = Style.card(offer)
-offerPack.Position = UDim2.fromOffset(24, 172)
-offerPack.Size = UDim2.new(1, -48, 0, 76)
-do
-	local edge = Instance.new("Frame")
-	edge.BackgroundColor3 = C.money
-	edge.BorderSizePixel = 0
-	edge.Size = UDim2.new(0, 8, 1, 0)
-	edge.Parent = offerPack
-	local packBill = Style.image(offerPack, Icons.Bill)
-	packBill.AnchorPoint = Vector2.new(0, 0.5)
-	packBill.Position = UDim2.new(0, 20, 0.5, 0)
-	packBill.Size = UDim2.fromOffset(58, 58)
-end
-local offerPackName = Style.label(offerPack, "", 24, F.display, C.money)
-offerPackName.Position = UDim2.fromOffset(90, 10)
-offerPackName.Size = UDim2.new(1, -102, 0, 30)
-offerPackName.TextXAlignment = Enum.TextXAlignment.Left
-offerPackName.TextScaled = true
-do
-	local fit = Instance.new("UITextSizeConstraint")
-	fit.MaxTextSize = 24
-	fit.Parent = offerPackName
-end
-local offerText = Style.label(offerPack, "", 14, F.bold, C.dim)
-offerText.Position = UDim2.fromOffset(90, 42)
-offerText.Size = UDim2.new(1, -102, 0, 20)
-offerText.TextXAlignment = Enum.TextXAlignment.Left
-local offerBuy = Style.button(offer, "", "gold", 26)
-offerBuy.Name = "UpsellBuy"
-offerBuy.AnchorPoint = Vector2.new(0.5, 1)
-offerBuy.Position = UDim2.new(0.5, 0, 1, -62)
-offerBuy.Size = UDim2.fromOffset(320, 58)
-local offerNo = Style.button(offer, "KEEP DRIVING", "dark", 16)
-offerNo.Name = "UpsellNo"
-offerNo.AnchorPoint = Vector2.new(0.5, 1)
-offerNo.Position = UDim2.new(0.5, 0, 1, -14)
-offerNo.Size = UDim2.fromOffset(200, 38)
-local offerKey = ""
-local offerIsUpsell = false -- the "can't afford it" card, which a successful buy closes
-offerBuy.Activated:Connect(function()
-	offer.Visible = false
-	if offerIsUpsell then
-		require(script.Parent.Track).offer("Upsell", "Pressed")
-	end
-	Net.waitFor("BuyProduct"):FireServer(offerKey)
-end)
-offerNo.Activated:Connect(function()
-	offer.Visible = false
-end)
-Style.closeX(offer, function()
-	offer.Visible = false
-end)
--- gamepad: it starts on GET IT, and B is KEEP DRIVING
-Pad.menu(offer, {
-	first = function()
-		return offerBuy
-	end,
-	close = function()
-		offer.Visible = false
-	end,
-})
-
--- tapping BUY on a car you can't afford: suggest the smallest pack that covers the gap
-offerFor = function(stats: Vehicles.Vehicle)
-	-- still near the start: the Starter Pack is the better buy than any cash pack (at the deal or full price)
-	if StarterCard.eligible() then
-		offer.Visible = false
-		StarterCard.show()
-		return
-	end
-	local cash = (player:GetAttribute("Money") or 0) :: number
-	local price = priceOf(stats)
-	local gap = price - cash
-	local pick = Products.MoneyPacks[#Products.MoneyPacks]
-	for _, pack in Products.MoneyPacks do
-		if pack.money >= gap then
-			pick = pack
-			break
-		end
-	end
-	offerIsUpsell = true
-	Loc.set(offerTitle, "NeedMore", { money = money(gap) })
-	offerCar.Text = string.upper(stats.name)
-	offerFill.Size = UDim2.fromScale(math.clamp(cash / math.max(price, 1), 0, 1), 1)
-	offerAmount.Text = `{money(cash)} / {money(price)}`
-	offerPic:ClearAllChildren()
-	preview(offerPic, stats, true)
-	Loc.set(
-		offerPackName,
-		"PackLine",
-		{ pack = Loc.src(string.upper(pick.title)), money = money(pick.money) }
-	)
-	offerText.Text = "covers it now, or keep running people over"
-	offerKey = pick.key
-	robuxText(pick, offerBuy, Loc.source("GET IT") .. "  ·  ")
-	local scale = offer:FindFirstChildOfClass("UIScale") or Instance.new("UIScale")
-	scale.Parent = offer
-	scale.Scale = 0.8
-	TweenService:Create(scale, TweenInfo.new(0.25, Enum.EasingStyle.Back), { Scale = 1 }):Play()
-	offer.Visible = true
-	require(script.Parent.Track).offer("Upsell", "Shown")
-end
-Garage.onCantAfford = offerFor
-
--- the Starter Pack ad waits until the player has had a proper go: Products.StarterOfferAfter seconds
--- of play, the tutorial done; then it queues behind the streak card (src/client/Popups). Once per session,
--- only for a player still near the start (client/StarterCard), and only until its discount window has run out.
-local joinedAt = os.clock()
-local starterOffered = false
-local function maybeOfferStarter()
-	if starterOffered then
-		return
-	end
-	local step = (player:GetAttribute("Tutorial") or 0) :: number
-	if not StarterCard.eligible() or StarterCard.dealState() == "over" then
-		starterOffered = true
-		return
-	end
-	if os.clock() - joinedAt < Products.StarterOfferAfter or step < Onboarding.Steps.Done then
-		return
-	end
-	starterOffered = true
-	Popups.want("Starter", 2, function()
-		if StarterCard.eligible() then
-			offer.Visible = false
-			StarterCard.show()
-		end
-	end, StarterCard.hide, StarterCard.isOpen)
-end
 Popups.addBusy(function()
 	local goalsGui = playerGui:FindFirstChild("Goals")
 	local sheet = goalsGui and goalsGui:FindFirstChild("GoalsSheet") :: GuiObject?
 	return Garage.isOpen()
-		or store.Visible
-		or offer.Visible
+		or Store.isOpen()
+		or Store.upsellOpen()
 		or StarterCard.isOpen()
 		or (sheet ~= nil and sheet.Visible)
 end)
@@ -1363,18 +509,15 @@ function Hud.openCar(id: string)
 	end
 end
 storeButton.Activated:Connect(function()
-	Garage.close()
-	if store.Visible then
-		store.Visible = false
+	if Store.isOpen() then
+		Store.close()
 	else
-		refreshStore()
-		require(script.Parent.Track).opened("Store")
-		open(store)
+		Store.open()
 	end
 end)
 goalsButton.Activated:Connect(function()
 	Garage.close()
-	store.Visible = false
+	Store.close()
 	if Hud.onGoals then
 		Hud.onGoals()
 	end
@@ -1387,7 +530,7 @@ end)
 -- the garage and the store close for the city map
 function Hud.closeSheets()
 	Garage.close()
-	store.Visible = false
+	Store.close()
 end
 -- Roblox's own invite prompt, carrying who invited (SocialService pays the bonus when the friend joins)
 local inviting = false
@@ -1411,13 +554,14 @@ inviteButton.Activated:Connect(function()
 	end
 	inviting = false
 end)
-store:GetPropertyChangedSignal("Visible"):Connect(function()
-	if store.Visible and Hud.onMenu then
+Garage.onOpen = function()
+	Store.close()
+	if Hud.onMenu then
 		Hud.onMenu()
 	end
-end)
-Garage.onOpen = function()
-	store.Visible = false
+end
+Store.onOpen = function()
+	Garage.close()
 	if Hud.onMenu then
 		Hud.onMenu()
 	end
@@ -1594,7 +738,7 @@ RunService.RenderStepped:Connect(function()
 	markTab(
 		if Garage.isOpen()
 			then garageButton
-			elseif store.Visible then storeButton
+			elseif Store.isOpen() then storeButton
 			elseif sheet and sheet.Visible then goalsButton
 			elseif Hud.mapOpen and Hud.mapOpen() then mapButton
 			else nil
@@ -1719,23 +863,9 @@ end)
 
 function Hud.start()
 	Net.waitFor("Popup").OnClientEvent:Connect(popup)
-	player:GetAttributeChangedSignal("Money"):Connect(function()
-		refreshMoney()
-		refreshCards()
-	end)
-	player:GetAttributeChangedSignal("Owned"):Connect(function()
-		refreshCards()
-		-- bought it: the "need more money" card from an earlier try is out of date
-		if offerIsUpsell then
-			offer.Visible = false
-		end
-	end)
+	player:GetAttributeChangedSignal("Money"):Connect(refreshMoney)
 	player:GetAttributeChangedSignal("Friends"):Connect(refreshFriends)
 	refreshFriends()
-	player:GetAttributeChangedSignal("Paint"):Connect(refreshCards)
-	player:GetAttributeChangedSignal("Paints"):Connect(refreshCards)
-	player:GetAttributeChangedSignal("GroupClaimed"):Connect(refreshStore)
-	player:GetAttributeChangedSignal("Bought"):Connect(refreshStore)
 	local OnboardingRules = require(ReplicatedStorage.Shared.Rules.Onboarding)
 	local function tutorialStep()
 		local step = (player:GetAttribute("Tutorial") or 0) :: number
@@ -1744,21 +874,8 @@ function Hud.start()
 	end
 	player:GetAttributeChangedSignal("Tutorial"):Connect(tutorialStep)
 	tutorialStep()
-	task.spawn(function()
-		while not starterOffered do
-			task.wait(2)
-			maybeOfferStarter()
-		end
-	end)
-	for _, p in PASSES do
-		player:GetAttributeChangedSignal("Pass" .. p.name):Connect(refreshStore)
-	end
+	Store.start()
 	refreshMoney()
-	refreshCards()
-	refreshStore()
-	-- a new car of the day at UTC midnight
-	player:GetAttributeChangedSignal("CarOfDay"):Connect(refreshCards)
-	player:GetAttributeChangedSignal("VehicleId"):Connect(refreshCards)
 	-- first visit: the server puts you in the starter car (server/Onboarding); if that hasn't happened by now,
 	-- open the garage so it's one click away
 	task.spawn(function()

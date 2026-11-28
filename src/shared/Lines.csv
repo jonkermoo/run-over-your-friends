@@ -184,3 +184,8 @@ OwnedNav,{n} OF {of} OWNED,,,{n} DE {of} TUYOS,{n} DE {of} SEUS
 MasteryLine,MASTERY {n}: {have} / {need},,,MAESTRÍA {n}: {have} / {need},MAESTRIA {n}: {have} / {need}
 MasteryFirst,REACH MASTERY {n} FIRST,,,LLEGA A MAESTRÍA {n} PRIMERO,CHEGUE À MAESTRIA {n} PRIMEIRO
 FitPrice,FIT {price},,,PONER {price},POR {price}
+WorthMoney,WORTH {money},,,VALE {money},VALE {money}
+DealEnds,DEAL ENDS IN {time},,,LA OFERTA TERMINA EN {time},A OFERTA ACABA EM {time}
+MoneyFree,{money} FREE,,,{money} GRATIS,{money} GRÁTIS
+CostsHave,THE {car} COSTS {price}. YOU HAVE {cash}.,,,EL {car} CUESTA {price}. TIENES {cash}.,O {car} CUSTA {price}. VOCÊ TEM {cash}.
+PlusCash,+{money} CASH,,,+{money} EN EFECTIVO,+{money} EM DINHEIRO

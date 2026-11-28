@@ -13,6 +13,8 @@ local Layout = require("../src/shared/Rules/Layout")
 local LayoutConfig = require("../src/shared/Config/Layout")
 local Palette = require("../src/shared/Config/Palette")
 local PaintConfig = require("../src/shared/Config/Paints")
+local PopSpec = require("../src/shared/Ui/PopSpec")
+local Products = require("../src/shared/Config/Products")
 local QuestConfig = require("../src/shared/Config/Quests")
 local SheetSpec = require("../src/shared/Ui/SheetSpec")
 local Upgrades = require("../src/shared/Config/Upgrades")
@@ -638,4 +640,127 @@ return function(check: (string, boolean) -> ())
 			sheet("sheet: decals", page(4, { decals = decals }))
 		end
 	end
+
+	-- the store's four pages, with the longest words the game has (Spanish where it is longer)
+	local storeTabs = {
+		{ label = "OFERTAS", badge = "1" },
+		{ label = "DINERO" },
+		{ label = "PASES" },
+		{ label = "GRATIS" },
+	}
+	local packs = {}
+	for _, pack in Products.MoneyPacks do
+		table.insert(packs, {
+			id = pack.key,
+			icon = "cash",
+			name = string.upper(pack.title),
+			text = "$100,000",
+			key = "R$ 1,299 (test)",
+			style = "g",
+			tag = pack.tag,
+		})
+	end
+	sheet(
+		"sheet: store deals",
+		SheetSpec.store({
+			cash = "$123,456,789",
+			tabs = storeTabs,
+			tab = 1,
+			starter = {
+				title = "PAQUETE INICIAL",
+				line = "VALE $71,000. UNA VEZ POR CUENTA.",
+				items = {
+					{ icon = "coin", label = "$30,000" },
+					{ icon = "car", color = "#9b6bff", label = "ICE-CREAM TRUCK" },
+					{ icon = "car", color = "#ffd21c", label = "MONSTER TRUCK" },
+				},
+				off = "-50% TODAY",
+				was = "R$1,299",
+				price = "R$ 49 (test)",
+				priceSize = 12,
+				timer = "TERMINA 47:59:59",
+			},
+			cards = {
+				packs[3],
+				{
+					id = "PassRoadster",
+					icon = "bolt",
+					name = "PASE ROADSTER",
+					text = "JET, CONTROL EN EL AIRE",
+					key = "OWNED (TEST)",
+					style = "g",
+				},
+				{
+					id = "Group",
+					icon = "people",
+					name = "PREMIO DE GRUPO",
+					text = "$2,500 GRATIS",
+					key = "RECLAMADO",
+					style = "o",
+				},
+			},
+		})
+	)
+	sheet(
+		"sheet: store money",
+		SheetSpec.store({ cash = "$0", tabs = storeTabs, tab = 2, cards = packs })
+	)
+	local passRows = {}
+	for _, text in
+		{
+			"EL AUTO SOÑADO: JET TRASERO, CONTROL EN EL AIRE Y UN IMPULSOR. ADEMÁS, $50,000 EN EL JUEGO.",
+			"DOUBLE MONEY FROM EVERY HIT.",
+			"ETIQUETA VIP DORADA SOBRE TU CABEZA Y EN EL CHAT, +25% DE DINERO POR GOLPE Y LA PINTURA DORADA VIP.",
+		}
+	do
+		table.insert(passRows, {
+			id = "Pass" .. #passRows,
+			icon = "bolt",
+			name = "2X MONEY",
+			text = text,
+			key = "TEST TOGGLE",
+			style = "g",
+		})
+	end
+	sheet(
+		"sheet: store passes",
+		SheetSpec.store({ cash = "$0", tabs = storeTabs, tab = 3, rows = passRows })
+	)
+
+	-- pop-ups
+	sheet(
+		"pop: starter pack",
+		PopSpec.starter({
+			title = "PAQUETE INICIAL",
+			note = "SOLO UNA VEZ, UNA POR CUENTA.",
+			items = {
+				{ icon = "coin", label = "$30,000", value = "EFECTIVO" },
+				{
+					icon = "car",
+					color = "#9b6bff",
+					label = "ICE-CREAM TRUCK",
+					value = "VALE $200,000",
+				},
+				{ icon = "car", color = "#ffd21c", label = "BULLDOZER", value = "VALE $35,000" },
+			},
+			worth = "VALE $71,000",
+			timer = "LA OFERTA TERMINA EN 47:59:59",
+			was = "R$1,299",
+			off = "-50%",
+			price = "R$ 49 (TEST)",
+			priceSize = 18,
+			no = "NO, GRACIAS",
+		})
+	)
+	sheet(
+		"pop: can't afford",
+		PopSpec.cantAfford({
+			title = "TE FALTAN $199,999",
+			line = "EL ICE-CREAM TRUCK CUESTA $200,000. TIENES $199,999.",
+			pack = "VAULT HEIST",
+			gives = "+$100,000 EN EFECTIVO",
+			key = "GET IT R$ 299",
+			no = "SEGUIR MANEJANDO",
+		})
+	)
 end

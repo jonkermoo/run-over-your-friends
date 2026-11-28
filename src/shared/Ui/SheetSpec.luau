@@ -395,6 +395,164 @@ function SheetSpec.carPage(m: CarPage): Node
 end
 
 ---------------------------------------------------------------------------------------------------------------
+-- store: side tabs (DEALS, MONEY, PASSES, FREE) and one well with the open tab's page
+
+export type StoreCard = {
+	id: string,
+	icon: string,
+	color: string?, -- a car picture's colour (the icon is then the car)
+	name: string,
+	text: string,
+	key: string,
+	style: string,
+	tag: string?,
+}
+export type StoreRow = {
+	id: string,
+	icon: string,
+	name: string,
+	text: string,
+	key: string,
+	style: string,
+}
+export type StarterBanner = {
+	title: string,
+	line: string,
+	items: { { icon: string, color: string?, label: string } },
+	off: string?, -- "-50% TODAY"
+	was: string?,
+	price: string,
+	priceSize: number,
+	timer: string?,
+}
+export type Store = {
+	cash: string,
+	tabs: { { label: string, badge: string? } },
+	tab: number,
+	starter: StarterBanner?,
+	cards: { StoreCard }?,
+	rows: { StoreRow }?,
+}
+
+-- a small picture for a card or tile: a car in its colour, or an icon
+local function pic(icon: string, color: string?, x: number, y: number, scale: number): Node
+	return if color then Kit.carPic(x, y, scale, color) else Kit.icon(icon, x, y, scale, "#2fb2f2")
+end
+
+function SheetSpec.store(m: Store): Node
+	local kids: { Node } = {}
+	for i, t in m.tabs do
+		local y = 84 + (i - 1) * 63
+		table.insert(
+			kids,
+			Kit.key(18, y, 198, 54, if i == m.tab then "w" else "b", t.label, {
+				s = 12,
+				flat = i == m.tab,
+				name = "Tab" .. i,
+			})
+		)
+		if t.badge then
+			table.insert(kids, Kit.chip(192, y - 6, t.badge, "r", { w = 30, lap = true }))
+		end
+	end
+	local page: { Node } = {}
+	local y = 9
+	local st = m.starter
+	if st then
+		local b: { Node } = {
+			Kit.text(15, 15, 390, 18, st.title, { c = "ink", ol = false, raw = true }),
+			Kit.text(15, 39, 399, 12, st.line, { c = "ink", ol = false, raw = true }),
+		}
+		for i, it in st.items do
+			table.insert(
+				b,
+				Kit.tile(15 + (i - 1) * 129, 60, 120, 90, "w2", {
+					pic(it.icon, it.color, 42, 6, 3),
+					Kit.text(
+						3,
+						48,
+						114,
+						12,
+						it.label,
+						{ c = "ink", ol = false, al = "c", lines = 2, raw = true }
+					),
+				})
+			)
+		end
+		table.insert(
+			b,
+			Kit.chip(420, 15, st.off or "-00% TODAY", "r", { w = 144, name = "StarterOff" })
+		)
+		table.insert(
+			b,
+			Kit.text(
+				420,
+				54,
+				210,
+				18,
+				st.was or "",
+				{ c = "ink", ol = false, strike = true, name = "StarterWas", raw = true }
+			)
+		)
+		table.insert(
+			b,
+			Kit.key(420, 78, 210, 54, "g", st.price, { s = st.priceSize, name = "StarterBuy" })
+		)
+		table.insert(
+			b,
+			Kit.text(
+				420,
+				141,
+				210,
+				12,
+				st.timer or "",
+				{ c = "ink", ol = false, name = "StarterTimer", raw = true }
+			)
+		)
+		table.insert(page, Kit.tile(9, 9, 651, 168, "o", b, { name = "StarterBanner" }))
+		y = 186
+	end
+	for i, c in m.cards or {} do
+		local k = i - 1
+		local x, cy = 9 + (k % 3) * 222, y + (k // 3) * 189
+		table.insert(
+			page,
+			Kit.tile(x, cy, 207, 180, "p", {
+				pic(c.icon, c.color, 84, 12, 3),
+				Kit.text(9, 57, 189, 12, c.name, { c = "ink", ol = false, al = "c", raw = true }),
+				Kit.text(
+					9,
+					75,
+					189,
+					12,
+					c.text,
+					{ c = "ink", ol = false, al = "c", lines = 3, vc = true, raw = true }
+				),
+				Kit.key(9, 123, 189, 45, c.style, c.key, { s = 12, name = "Buy" .. c.id }),
+			})
+		)
+		if c.tag then
+			local w = Kit.len(c.tag) * 12 + 18
+			table.insert(page, Kit.chip(x + 207 - w - 3, cy - 6, c.tag, "r", { lap = true }))
+		end
+	end
+	for i, r in m.rows or {} do
+		local ry = y + (i - 1) * 126
+		table.insert(
+			page,
+			Kit.tile(9, ry, 651, 117, "p", {
+				Kit.icon(r.icon, 15, 30, 4, "#2fb2f2"),
+				Kit.text(81, 12, 345, 18, r.name, { c = "ink", ol = false, raw = true }),
+				Kit.text(81, 36, 345, 12, r.text, { c = "ink", ol = false, lines = 4, raw = true }),
+				Kit.key(441, 30, 195, 48, r.style, r.key, { s = 12, name = "Buy" .. r.id }),
+			})
+		)
+	end
+	table.insert(kids, Kit.well(234, 84, 669, 399, page, { name = "Page" }))
+	return SheetSpec.sheet("STORE", "bag", kids, { sub = m.cash, name = "StoreCard" })
+end
+
+---------------------------------------------------------------------------------------------------------------
 -- settings: three tiles (music, show UI, who can ride)
 
 export type Settings = {
