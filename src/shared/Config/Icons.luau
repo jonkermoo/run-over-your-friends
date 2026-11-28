@@ -3,6 +3,12 @@
 -- white with ink outlines, so the game tints them (ImageColor3); Coin, Bill and the Pass pictures are full colour.
 
 return table.freeze({
+	-- the light-card kit (client/Style): the white chevron tile laid over every colour surface, and one 1024 sheet
+	-- of 3D icons (tools/ui/icon_sheet.html), Cell px a side, picked by {column, row} (ImageRectOffset)
+	Chevron = 0,
+	Sheet = 0,
+	Cell = 128,
+	Cells = table.freeze({} :: { [string]: { number } }),
 	Arrow = 99299599300196, -- the guide's block arrow, pointing down (the world arrow, the edge pointer, the press arrow)
 	Pointer = 100238627414292, -- the giant finder's wedge, pointing right
 	Pin = 81668720367172, -- a push-pin for pinned goals

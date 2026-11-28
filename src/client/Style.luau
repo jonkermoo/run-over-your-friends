@@ -1,8 +1,8 @@
 --!strict
--- One look for every screen, "Road Paint": asphalt-black plates with square corners and a hard offset
--- shadow, road-yellow and hot accent colours, Luckiest Guy for headings, numbers and shouts, and heavy
--- italic Montserrat for small text. Dashed lane lines divide things. No rounded corners, glows or soft
--- gradients. Everything visual goes through here so the UI stays consistent.
+-- One look for every screen, "light cards": slate cards, colour surfaces (lighter top, darker bottom band,
+-- white chevrons, a darker inner ring, a 2 px ink outline and a hard shadow 4 down), and Fredoka text in white
+-- with an ink stroke. Every colour comes from one palette and every number from Config/Palette. Everything
+-- visual goes through here so the UI stays consistent.
 
 local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -10,10 +10,14 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local Callouts = require(ReplicatedStorage.Shared.Config.Callouts)
+local Icons = require(ReplicatedStorage.Shared.Config.Icons)
 local LayoutConfig = require(ReplicatedStorage.Shared.Config.Layout)
 local LayoutRules = require(ReplicatedStorage.Shared.Rules.Layout)
+local P = require(ReplicatedStorage.Shared.Config.Palette)
 
 local Style = {}
+
+Style.P = P
 
 -- Every ScreenGui is laid out at desktop size and drawn at one shared scale (Style.fit): 1 on desktop,
 -- smaller on phones. Offsets in the UI are therefore layout pixels; AbsoluteSize, AbsolutePosition and
@@ -129,59 +133,91 @@ function Style.fit(gui: ScreenGui)
 	table.insert(fitted, s)
 end
 
+---------------------------------------------------------------------------------------------------------------
+-- palette
+
+local function hex(n: number): Color3
+	return Color3.fromRGB(bit32.rshift(n, 16) % 256, bit32.rshift(n, 8) % 256, n % 256)
+end
+
+local WHITE = Color3.new(1, 1, 1)
+local BLACK = Color3.new(0, 0, 0)
+
+local pal: { [string]: Color3 } = {}
+for name, n in P.Colours do
+	pal[name] = hex(n)
+end
+
+-- the palette by name, plus the names older screens use (each mapped onto a palette colour)
 Style.colors = table.freeze({
-	ink = Color3.fromRGB(16, 16, 18),
-	panel = Color3.fromRGB(23, 23, 26), -- asphalt
-	panelTop = Color3.fromRGB(23, 23, 26),
-	card = Color3.fromRGB(36, 36, 40), -- lighter asphalt for cards inside a panel
-	edge = Color3.fromRGB(255, 255, 255),
-	text = Color3.fromRGB(255, 255, 255),
-	dim = Color3.fromRGB(188, 188, 196),
-	yellow = Color3.fromRGB(255, 208, 0), -- road paint
-	red = Color3.fromRGB(255, 46, 46),
-	pink = Color3.fromRGB(255, 46, 154),
-	orange = Color3.fromRGB(255, 122, 0),
-	gold = Color3.fromRGB(255, 208, 0),
-	money = Color3.fromRGB(43, 255, 106),
-	blue = Color3.fromRGB(31, 107, 255),
-	purple = Color3.fromRGB(150, 70, 255),
-	green = Color3.fromRGB(43, 220, 90),
-	grey = Color3.fromRGB(70, 70, 78),
-	billEdge = Color3.fromRGB(26, 160, 67), -- the store's drawn banknotes
-	billInk = Color3.fromRGB(11, 93, 34),
-	prize = Color3.fromRGB(58, 42, 85), -- the daily streak's week prize tile
+	ink = pal.ink,
+	white = pal.white,
+	slate = pal.slate,
+	slateDeep = pal.slateDeep,
+	slateLine = pal.slateLine,
+	steel = pal.steel,
+	mist = pal.mist,
+	blue = pal.blue,
+	green = pal.green,
+	red = pal.red,
+	amber = pal.amber,
+	purple = pal.purple,
+	gold = pal.gold,
+	orange = pal.orange,
+	done = pal.done,
+	blueLight = pal.blueLight,
+	greenLight = pal.greenLight,
+	redLight = pal.redLight,
+	amberLight = pal.amberLight,
+	purpleLight = pal.purpleLight,
+	goldLight = pal.goldLight,
+	greenDark = pal.greenDark,
+	amberDark = pal.amberDark,
+	goldDark = pal.goldDark,
+	-- older names
+	panel = pal.slate,
+	panelTop = pal.slate,
+	card = pal.slateDeep,
+	edge = pal.ink,
+	text = pal.white,
+	dim = pal.mist,
+	yellow = pal.gold,
+	pink = pal.purple,
+	money = pal.greenLight, -- cash numbers
+	grey = pal.steel,
+	billEdge = pal.green,
+	billInk = pal.greenDark,
+	prize = pal.purple,
 })
 local C = Style.colors
 
-local MONTSERRAT = "rbxasset://fonts/families/Montserrat.json"
+-- a colour mixed toward white (share > 0) or black (share < 0)
+function Style.shade(c: Color3, share: number): Color3
+	return if share >= 0 then c:Lerp(WHITE, share) else c:Lerp(BLACK, -share)
+end
+
+local FREDOKA = "rbxasset://fonts/families/Fredoka.json"
 Style.fonts = table.freeze({
-	display = Font.new("rbxasset://fonts/families/LuckiestGuy.json"),
-	heavy = Font.new(MONTSERRAT, Enum.FontWeight.Heavy, Enum.FontStyle.Italic),
-	bold = Font.new(MONTSERRAT, Enum.FontWeight.ExtraBold, Enum.FontStyle.Italic),
-	medium = Font.new(MONTSERRAT, Enum.FontWeight.Bold),
+	display = Font.new(FREDOKA, Enum.FontWeight.Bold), -- titles, buttons, numbers
+	heavy = Font.new(FREDOKA, Enum.FontWeight.Bold),
+	bold = Font.new(FREDOKA, Enum.FontWeight.Bold),
+	medium = Font.new(FREDOKA, Enum.FontWeight.SemiBold), -- body text on cards
 })
 local F = Style.fonts
 
-Style.SHADOW = 5 -- hard shadow offset, px
+Style.SHADOW = P.DropY
 
--- button looks: fill, text colour
-local KINDS: { [string]: { Color3 } } = {
-	red = { C.red, C.text },
-	orange = { C.orange, C.ink },
-	gold = { C.yellow, C.ink },
-	green = { C.money, C.ink },
-	blue = { C.blue, C.text },
-	purple = { C.pink, C.text },
-	dark = { C.grey, C.text },
-}
+---------------------------------------------------------------------------------------------------------------
+-- the surface recipe
 
--- kept so older callers still work: corners are square in this style
-function Style.corner(obj: Instance, _radius: number)
-	local c = Instance.new("UICorner")
-	c.CornerRadius = UDim.new(0, 0)
+function Style.corner(obj: Instance, radius: number): UICorner
+	local c = obj:FindFirstChildOfClass("UICorner") or Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, radius)
 	c.Parent = obj
+	return c
 end
 
+-- an ink (or any colour) stroke round an object's edge, outside it
 function Style.stroke(
 	obj: Instance,
 	color: Color3?,
@@ -189,92 +225,128 @@ function Style.stroke(
 	transparency: number?
 ): UIStroke
 	local s = Instance.new("UIStroke")
-	s.Color = color or C.edge
-	s.Thickness = thickness or 2
+	s.Color = color or C.ink
+	s.Thickness = thickness or P.Outline
 	s.Transparency = transparency or 0
 	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	s.LineJoinMode = Enum.LineJoinMode.Miter
+	s.LineJoinMode = Enum.LineJoinMode.Round
 	s.Parent = obj
 	return s
 end
 
--- flat colour: gradients are gone from this style, the bottom colour is ignored
-function Style.gradient(obj: Instance, top: Color3, _bottom: Color3): UIGradient
+-- the hard shadow under an object (Roblox's UIShadow; one per object). Always ink: the colour is kept for older callers.
+function Style.shadow(obj: GuiObject, _color: Color3?, offset: number?): UIShadow
+	local s = obj:FindFirstChildOfClass("UIShadow") or Instance.new("UIShadow")
+	s.Name = "Drop"
+	s.Color = C.ink
+	s.Transparency = P.DropTransparency
+	s.Offset = UDim2.fromOffset(0, offset or P.DropY)
+	s.BlurRadius = UDim.new(0, 1)
+	s.Parent = obj
+	return s
+end
+
+-- kept for older callers: shadows are ink in this style
+function Style.setShadow(_obj: GuiObject, _color: Color3) end
+
+-- a vertical gradient that shades a white background into the colour (or two colours, top and bottom)
+function Style.gradient(obj: Instance, top: Color3, bottom: Color3): UIGradient
 	if obj:IsA("GuiObject") then
-		obj.BackgroundColor3 = top
+		obj.BackgroundColor3 = WHITE
 	end
-	local g = Instance.new("UIGradient")
+	local g = obj:FindFirstChildOfClass("UIGradient") or Instance.new("UIGradient")
+	g.Rotation = 90
+	g.Color = ColorSequence.new(top, bottom)
 	g.Parent = obj
 	return g
 end
 
--- a hard offset shadow, drawn as an L of two strips outside the right and bottom edges (children
--- always draw over their parent, so the shadow can't sit behind it; outside the edges it doesn't
--- have to). Works when the object sits in a layout, but a UIListLayout/UIGridLayout INSIDE the object
--- would lay the shadow out too: put such a layout in an inner frame. Never give a shadowed object
--- AutomaticSize: the strips outside its edges make it grow without end. Size it from its content
--- instead (Style.fitText, or follow an inner frame's AbsoluteSize).
-function Style.shadow(obj: GuiObject, color: Color3?, offset: number?): Frame
-	local o = offset or Style.SHADOW
-	local holder = Instance.new("Frame")
-	holder.Name = "Shadow"
-	holder.BackgroundTransparency = 1
-	holder.Size = UDim2.fromScale(1, 1)
-	holder.Parent = obj
-	local right = Instance.new("Frame")
-	right.BackgroundColor3 = color or C.ink
-	right.BorderSizePixel = 0
-	right.Position = UDim2.new(1, 0, 0, o)
-	right.Size = UDim2.new(0, o, 1, 0)
-	right.Parent = holder
-	local bottom = right:Clone()
-	bottom.Position = UDim2.new(0, o, 1, 0)
-	bottom.Size = UDim2.new(1, -o, 0, o)
-	bottom.Parent = holder
-	return holder
+-- the chevron pattern tile over a surface (skipped until the tile image is uploaded)
+local function chevrons(obj: GuiObject, transparency: number, radius: number)
+	local old = obj:FindFirstChild("Chevrons")
+	if old then
+		(old :: ImageLabel).ImageTransparency = transparency
+		return
+	end
+	if Icons.Chevron == 0 then
+		return
+	end
+	local img = Instance.new("ImageLabel")
+	img.Name = "Chevrons"
+	img.BackgroundTransparency = 1
+	img.Size = UDim2.fromScale(1, 1)
+	img.Image = `rbxassetid://{Icons.Chevron}`
+	img.ScaleType = Enum.ScaleType.Tile
+	img.TileSize = UDim2.fromOffset(P.ChevronTile[1], P.ChevronTile[2])
+	img.ImageTransparency = transparency
+	img.ZIndex = obj.ZIndex
+	img.Parent = obj
+	Style.corner(img, radius)
 end
 
--- recolour a shadow made by Style.shadow
-function Style.setShadow(obj: GuiObject, color: Color3)
-	local holder = obj:FindFirstChild("Shadow")
-	if holder then
-		for _, f in holder:GetChildren() do
-			(f :: Frame).BackgroundColor3 = color
-		end
+-- Colour an object as a surface of colour c: lighter top, the colour, a darker band at the bottom, chevrons,
+-- the darker inner ring, the ink outline and the hard shadow. The gradient also tints the object's own text, so
+-- surfaces never carry text themselves: buttons draw theirs in a child label (Style.button).
+function Style.surface(obj: GuiObject, c: Color3, radius: number?): GuiObject
+	local r = radius or P.CornerTile
+	obj.BackgroundColor3 = WHITE
+	obj.BackgroundTransparency = 0
+	obj.BorderSizePixel = 0
+	Style.corner(obj, r)
+	local top = Style.shade(c, P.TopLight)
+	local band = Style.shade(c, -P.BandDark)
+	local g = (obj:FindFirstChild("Surface") or Instance.new("UIGradient")) :: UIGradient
+	g.Name = "Surface"
+	g.Rotation = 90
+	g.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, top),
+		ColorSequenceKeypoint.new(P.TopEnd, c),
+		ColorSequenceKeypoint.new(P.BandAt - 0.001, c),
+		ColorSequenceKeypoint.new(P.BandAt, band),
+		ColorSequenceKeypoint.new(1, band),
+	})
+	g.Parent = obj
+	local outline = (
+		obj:FindFirstChild("Outline") or Style.stroke(obj, C.ink, P.Outline)
+	) :: UIStroke
+	outline.Name = "Outline"
+	local ring = (obj:FindFirstChild("Ring") or Style.stroke(obj, C.ink, P.Ring)) :: UIStroke
+	ring.Name = "Ring"
+	ring.Color = Style.shade(c, -P.RingDark)
+	ring.BorderStrokePosition = Enum.BorderStrokePosition.Inner
+	Style.shadow(obj)
+	chevrons(obj, P.Chevron, r)
+	obj:SetAttribute("Surface", c:ToHex())
+	return obj
+end
+
+-- show a surface, card or swatch as picked: a white ring outside it, then ink (the hard shadow becomes the ink line)
+function Style.select(obj: GuiObject, on: boolean)
+	local outline = obj:FindFirstChild("Outline") :: UIStroke?
+	if outline then
+		outline.Color = if on then WHITE else C.ink
+		outline.Thickness = if on then P.SelectRing else P.Outline
+	end
+	local drop = obj:FindFirstChildOfClass("UIShadow")
+	if drop then
+		drop.Offset = if on then UDim2.fromOffset(0, 0) else UDim2.fromOffset(0, P.DropY)
+		drop.Spread = if on
+			then UDim2.fromOffset(P.SelectRing + P.Outline, P.SelectRing + P.Outline)
+			else UDim2.fromOffset(0, 0)
+		drop.Transparency = if on then 0 else P.DropTransparency
+		drop.BlurRadius = UDim.new(0, if on then 0 else 1)
 	end
 end
 
--- a dashed lane line along the top or bottom edge (or a vertical one with vertical = true)
-function Style.dashes(
-	parent: Instance,
-	color: Color3?,
-	vertical: boolean?,
-	thickness: number?
-): Frame
-	local t = thickness or 3
-	local line = Instance.new("Frame")
-	line.Name = "Dashes"
-	line.BackgroundTransparency = 1
-	line.ClipsDescendants = true
-	line.Size = if vertical then UDim2.new(0, t, 1, 0) else UDim2.new(1, 0, 0, t)
-	line.Parent = parent
-	local list = Instance.new("UIListLayout")
-	list.FillDirection = if vertical
-		then Enum.FillDirection.Vertical
-		else Enum.FillDirection.Horizontal
-	list.Padding = UDim.new(0, 7)
-	list.Parent = line
-	for _ = 1, 60 do
-		local dash = Instance.new("Frame")
-		dash.BackgroundColor3 = color or C.yellow
-		dash.BorderSizePixel = 0
-		dash.Size = if vertical then UDim2.fromOffset(t, 12) else UDim2.fromOffset(16, t)
-		dash.Parent = line
-	end
-	return line
+---------------------------------------------------------------------------------------------------------------
+-- text
+
+-- the ink stroke on white text: thicker for big text
+local function strokeFor(size: number): number
+	return if size >= 30 then P.TextStroke elseif size >= 18 then P.TextStrokeSmall else 3
 end
 
--- text: white heavy italic by default
+-- text: white Fredoka by default
 function Style.label(
 	parent: Instance,
 	text: string,
@@ -302,72 +374,189 @@ function Style.fitText(l: TextLabel | TextButton, padX: number, padY: number)
 	fit()
 end
 
--- a solid ink outline so text reads over the world
-function Style.outline(l: TextLabel | TextButton, thickness: number?)
-	local s = Instance.new("UIStroke")
+-- the ink stroke round white text, so it reads over anything; its width follows the text size
+function Style.outline(l: TextLabel | TextButton, thickness: number?): UIStroke
+	local s = (l:FindFirstChild("TextStroke") or Instance.new("UIStroke")) :: UIStroke
+	s.Name = "TextStroke"
 	s.Color = C.ink
-	s.Thickness = thickness or 2
+	s.Thickness = math.max(thickness or 0, strokeFor(l.TextSize))
 	s.Transparency = 0
-	s.LineJoinMode = Enum.LineJoinMode.Miter
+	s.LineJoinMode = Enum.LineJoinMode.Round
 	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
 	s.Parent = l
+	return s
 end
 
--- an asphalt plate: flat black, square, hard shadow. radius is ignored (kept for older callers).
+-- a title in stroked white (the kit's "ts" text)
+function Style.title(parent: Instance, text: string, size: number): TextLabel
+	local l = Style.label(parent, text, size, F.display, C.text)
+	Style.outline(l)
+	return l
+end
+
+---------------------------------------------------------------------------------------------------------------
+-- cards and panels
+
+-- a slate card with the darker card peeking out behind it (the panel every menu and pop-up sits on)
 function Style.panel(parent: Instance, _radius: number?, transparency: number?): Frame
 	local f = Instance.new("Frame")
-	f.BackgroundColor3 = C.panel
+	f.BackgroundColor3 = C.slate
 	f.BackgroundTransparency = transparency or 0
 	f.BorderSizePixel = 0
 	f.Parent = parent
-	Style.shadow(f)
+	Style.corner(f, P.CornerCard)
+	local o = Style.stroke(f, C.ink, P.Outline)
+	o.Name = "Outline"
+	local back = Instance.new("UIShadow")
+	back.Name = "BackCard"
+	back.Color = C.slateDeep
+	back.Transparency = 0
+	back.Offset = UDim2.fromOffset(P.BackCard[1], P.BackCard[2])
+	back.Parent = f
+	chevrons(f, P.ChevronCard, P.CornerCard)
 	return f
 end
 
--- a card inside a panel: lighter asphalt, no shadow
+-- a well inside a card: deep slate with a darker ring
 function Style.card(parent: Instance, _radius: number?): Frame
 	local f = Instance.new("Frame")
-	f.BackgroundColor3 = C.card
+	f.BackgroundColor3 = C.slateDeep
 	f.BorderSizePixel = 0
 	f.Parent = parent
+	Style.corner(f, P.CornerWell)
+	local ring = Style.stroke(f, C.slateLine, 2)
+	ring.Name = "Ring"
+	ring.BorderStrokePosition = Enum.BorderStrokePosition.Inner
 	return f
 end
+Style.well = Style.card
+
+---------------------------------------------------------------------------------------------------------------
+-- buttons
 
 local function press(b: GuiButton)
 	local scale = Instance.new("UIScale")
+	scale.Name = "Press"
 	scale.Parent = b
 	local function to(v: number, t: number)
 		TweenService:Create(scale, TweenInfo.new(t, Enum.EasingStyle.Back), { Scale = v }):Play()
 	end
 	b.MouseEnter:Connect(function()
-		to(1.05, 0.12)
+		to(P.Hover, 0.12)
 	end)
 	b.MouseLeave:Connect(function()
 		to(1, 0.12)
 	end)
 	b.MouseButton1Down:Connect(function()
-		to(0.9, 0.06)
+		to(P.Press, 0.06)
 	end)
 	b.MouseButton1Up:Connect(function()
-		to(1.05, 0.18)
+		to(P.Hover, 0.18)
 	end)
 end
 
--- a flat paint-coloured button in Luckiest Guy with an ink edge and a hard shadow; squashes on press
+-- button colours by kind (older kind names map onto the palette)
+local KINDS: { [string]: Color3 } = {
+	red = C.red,
+	orange = C.amber,
+	gold = C.amber,
+	amber = C.amber,
+	green = C.green,
+	blue = C.blue,
+	purple = C.purple,
+	dark = C.steel,
+	steel = C.steel,
+	done = C.done,
+}
+
+-- The button's own text stays invisible (the surface gradient would tint it); a child label draws it in white
+-- with an ink stroke and follows the button's Text, TextSize, TextColor3, FontFace and TextTransparency.
+local MIRRORED = {
+	"Text",
+	"TextSize",
+	"TextColor3",
+	"FontFace",
+	"TextTransparency",
+	"TextXAlignment",
+	"TextYAlignment",
+	"TextWrapped",
+	"TextScaled",
+	"RichText",
+	"LineHeight",
+}
+local function mirrorText(b: TextButton): TextLabel
+	local l = Instance.new("TextLabel")
+	l.Name = "Label"
+	l.BackgroundTransparency = 1
+	l.Size = UDim2.fromScale(1, 1)
+	l.ZIndex = b.ZIndex + 2
+	l.Parent = b
+	local busy = false
+	local function copy(prop: string)
+		if busy then
+			return
+		end
+		busy = true
+		if prop == "TextTransparency" then
+			local t = (b :: any).TextTransparency
+			if t < 1 then
+				l.TextTransparency = t
+				b.TextTransparency = 1
+			end
+		else
+			(l :: any)[prop] = (b :: any)[prop]
+		end
+		busy = false
+		if prop == "TextSize" then
+			Style.outline(l)
+		end
+	end
+	for _, prop in MIRRORED do
+		copy(prop)
+		b:GetPropertyChangedSignal(prop):Connect(function()
+			copy(prop)
+		end)
+	end
+	b:GetPropertyChangedSignal("ZIndex"):Connect(function()
+		l.ZIndex = b.ZIndex + 2
+	end)
+	l.TextTransparency = 0
+	b.TextTransparency = 1
+	Style.outline(l)
+	return l
+end
+
+-- a colour button: surface recipe, white stroked text, squashes on press
 function Style.button(parent: Instance, text: string, kind: string?, size: number?): TextButton
-	local look = KINDS[kind or "red"] or KINDS.red
 	local b = Instance.new("TextButton")
 	b.AutoButtonColor = false
-	b.BackgroundColor3 = look[1]
+	b.Text = text
+	b.TextSize = size or P.ButtonText
+	b.FontFace = F.display
+	b.TextColor3 = C.text
+	b.Parent = parent
+	Style.surface(b, KINDS[kind or "green"] or C.green, P.CornerSmall)
+	mirrorText(b)
+	press(b)
+	return b
+end
+
+-- the quiet "No thanks" button: steel, no gradient, never green
+function Style.quietButton(parent: Instance, text: string): TextButton
+	local b = Instance.new("TextButton")
+	b.AutoButtonColor = false
+	b.BackgroundColor3 = C.steel
 	b.BorderSizePixel = 0
 	b.Text = text
-	b.TextSize = size or 17
-	b.FontFace = F.display
-	b.TextColor3 = look[2]
+	b.TextSize = P.ButtonText
+	b.FontFace = F.medium
+	b.TextColor3 = C.text
+	b.Size = UDim2.fromOffset(P.QuietWidth, P.QuietButton)
 	b.Parent = parent
-	local edge = Style.stroke(b, C.ink, 2, 0)
-	edge.Name = "Edge"
-	Style.shadow(b, C.ink, 4)
+	Style.corner(b, P.CornerTile)
+	local o = Style.stroke(b, C.ink, P.Outline)
+	o.Name = "Outline"
+	Style.shadow(b)
 	press(b)
 	return b
 end
@@ -390,64 +579,83 @@ function Style.onTap(button: GuiButton, action: () -> ())
 	end
 end
 
--- recolour a button made by Style.button
-function Style.setKind(b: TextButton, kind: string)
-	local look = KINDS[kind] or KINDS.red
-	b.BackgroundColor3 = look[1]
-	b.TextColor3 = look[2]
+-- recolour a surface or a button made by Style.button
+function Style.setKind(b: GuiObject, kind: string)
+	Style.surface(
+		b,
+		KINDS[kind] or C.green,
+		(b:FindFirstChildOfClass("UICorner") :: UICorner?)
+				and (b:FindFirstChildOfClass("UICorner") :: UICorner).CornerRadius.Offset
+			or P.CornerSmall
+	)
 end
 
--- a flat progress bar: dark track, paint fill; returns the back and the fill
+---------------------------------------------------------------------------------------------------------------
+-- bars, tags, badges
+
+-- a progress bar: deep slate track with dark stripes and an ink outline, a glossy rounded fill; returns both
 function Style.bar(parent: Instance, color: Color3?): (Frame, Frame)
 	local back = Instance.new("Frame")
-	back.BackgroundColor3 = C.ink
-	back.BackgroundTransparency = 0.2
+	back.Name = "Bar"
+	back.BackgroundColor3 = C.slateDeep
 	back.BorderSizePixel = 0
+	back.ClipsDescendants = true
 	back.Parent = parent
+	Style.corner(back, P.Bar / 2)
+	local o = Style.stroke(back, C.ink, P.Outline)
+	o.Name = "Outline"
 	local fill = Instance.new("Frame")
+	fill.Name = "Fill"
 	fill.Size = UDim2.fromScale(0, 1)
-	fill.BackgroundColor3 = color or C.money
 	fill.BorderSizePixel = 0
 	fill.Parent = back
+	Style.corner(fill, P.Bar / 2)
+	Style.setBarColor(fill, color or C.green)
 	return back, fill
 end
 
--- cut gaps across a bar every 14 px so it reads as a painted lane line (the gaps take the colour behind)
-function Style.laneGaps(back: Frame, behind: Color3)
-	back.ClipsDescendants = true
-	for x = 10, 600, 14 do
-		local gap = Instance.new("Frame")
-		gap.BackgroundColor3 = behind
-		gap.BorderSizePixel = 0
-		gap.Position = UDim2.fromOffset(x, 0)
-		gap.Size = UDim2.new(0, 4, 1, 0)
-		gap.ZIndex = 2
-		gap.Parent = back
+-- recolour a bar's fill
+function Style.setBarColor(fill: Frame, c: Color3)
+	Style.gradient(fill, Style.shade(c, 0.4), c)
+	local g = fill:FindFirstChildOfClass("UIGradient")
+	if g then
+		g.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Style.shade(c, 0.4)),
+			ColorSequenceKeypoint.new(0.6, c),
+			ColorSequenceKeypoint.new(1, c),
+		})
 	end
 end
 
--- a yellow-and-ink hazard band across the top of a card; the stripes are drawn `width` layout px across
-function Style.hazard(parent: Instance, width: number, height: number): Frame
+-- kept for older callers: the road look's lane gaps, dashes and hazard bands are gone
+function Style.laneGaps(_back: Frame, _behind: Color3) end
+
+function Style.dashes(
+	parent: Instance,
+	_color: Color3?,
+	vertical: boolean?,
+	thickness: number?
+): Frame
+	local t = thickness or 3
+	local line = Instance.new("Frame")
+	line.Name = "Dashes"
+	line.BackgroundTransparency = 1
+	line.Size = if vertical then UDim2.new(0, t, 1, 0) else UDim2.new(1, 0, 0, t)
+	line.Parent = parent
+	return line
+end
+
+function Style.hazard(parent: Instance, _width: number, height: number): Frame
 	local band = Instance.new("Frame")
 	band.Name = "Hazard"
-	band.BackgroundColor3 = C.yellow
-	band.BorderSizePixel = 0
+	band.BackgroundTransparency = 1
 	band.Size = UDim2.new(1, 0, 0, height)
-	band.ClipsDescendants = true
+	band.Visible = false
 	band.Parent = parent
-	for x = -20, width + 20, 28 do
-		local stripe = Instance.new("Frame")
-		stripe.BackgroundColor3 = C.ink
-		stripe.BorderSizePixel = 0
-		stripe.Position = UDim2.fromOffset(x, -10)
-		stripe.Size = UDim2.fromOffset(12, height + 26)
-		stripe.Rotation = 40
-		stripe.Parent = band
-	end
 	return band
 end
 
--- one of the HUD's shape images (Config/Icons), fitted into its box; color tints the white ones
+-- one image from Config/Icons, fitted into its box; color tints the white ones
 function Style.image(parent: Instance, id: number, color: Color3?): ImageLabel
 	local img = Instance.new("ImageLabel")
 	img.BackgroundTransparency = 1
@@ -458,30 +666,115 @@ function Style.image(parent: Instance, id: number, color: Color3?): ImageLabel
 	return img
 end
 
--- a square paint tag ("TUTORIAL", "HOURLY")
-function Style.pill(parent: Instance, text: string, color: Color3): TextLabel
-	local p = Style.label(parent, text, 12, F.heavy, C.ink)
-	p.BackgroundColor3 = color
-	p.BackgroundTransparency = 0
+-- one icon from the icon sheet (Config/Icons.Sheet), by name
+function Style.icon(parent: Instance, name: string, size: number?): ImageLabel
+	local img = Instance.new("ImageLabel")
+	img.Name = "Icon"
+	img.BackgroundTransparency = 1
+	img.ScaleType = Enum.ScaleType.Fit
+	img.Size = UDim2.fromOffset(size or P.Icon, size or P.Icon)
+	img.Parent = parent
+	Style.setIcon(img, name)
+	return img
+end
+
+function Style.setIcon(img: ImageLabel, name: string)
+	local cell = Icons.Cells[name]
+	if Icons.Sheet == 0 or not cell then
+		img.Image = ""
+		return
+	end
+	local n = Icons.Cell
+	img.Image = `rbxassetid://{Icons.Sheet}`
+	img.ImageRectSize = Vector2.new(n, n)
+	img.ImageRectOffset = Vector2.new(cell[1] * n, cell[2] * n)
+end
+
+-- a small tag ("TUTORIAL", "HOURLY", "Driving"): a dark rounded chip, or a colour one, with stroked text
+function Style.pill(parent: Instance, text: string, color: Color3?): TextLabel
+	local p = Style.label(parent, text, P.TagText, F.display, C.text)
+	p.BackgroundColor3 = color or C.ink
+	p.BackgroundTransparency = if color then 0 else 0.45
 	p.AutomaticSize = Enum.AutomaticSize.X
-	p.Size = UDim2.fromOffset(0, 18)
+	p.Size = UDim2.fromOffset(0, P.Tag)
+	Style.corner(p, P.Tag / 2)
+	local o = Style.stroke(p, C.ink, P.Outline)
+	o.Name = "Outline"
+	o.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	local ts = Instance.new("UIStroke")
+	ts.Name = "TextStroke"
+	ts.Color = C.ink
+	ts.Thickness = 3
+	ts.LineJoinMode = Enum.LineJoinMode.Round
+	ts.Parent = p
 	local pad = Instance.new("UIPadding")
-	pad.PaddingLeft = UDim.new(0, 7)
-	pad.PaddingRight = UDim.new(0, 9)
+	pad.PaddingLeft = UDim.new(0, P.TagPad)
+	pad.PaddingRight = UDim.new(0, P.TagPad)
 	pad.Parent = p
 	return p
 end
 
--- the X in a card's top right corner: every pop-up has one
+-- a red count or "-25%" badge on an object's top right corner
+function Style.badge(parent: GuiObject, text: string): TextLabel
+	local b = Style.label(parent, text, P.BadgeText, F.display, C.text)
+	b.Name = "Badge"
+	b.AnchorPoint = Vector2.new(0.5, 0.5)
+	b.Position = UDim2.new(1, -P.BadgeInset, 0, P.BadgeInset)
+	b.AutomaticSize = Enum.AutomaticSize.X
+	b.Size = UDim2.fromOffset(P.Badge, P.Badge)
+	b.BackgroundColor3 = C.red
+	b.BackgroundTransparency = 0
+	b.ZIndex = parent.ZIndex + 5
+	Style.corner(b, P.Badge / 2)
+	local o = Style.stroke(b, C.ink, P.Outline)
+	o.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	local pad = Instance.new("UIPadding")
+	pad.PaddingLeft = UDim.new(0, P.BadgePad)
+	pad.PaddingRight = UDim.new(0, P.BadgePad)
+	pad.Parent = b
+	local ts = Instance.new("UIStroke")
+	ts.Color = C.ink
+	ts.Thickness = 3
+	ts.LineJoinMode = Enum.LineJoinMode.Round
+	ts.Parent = b
+	Style.shadow(b)
+	return b
+end
+
+-- the red X on a card's top right corner: every pop-up and sheet has one
 function Style.closeX(card: GuiObject, onClose: () -> ()): TextButton
-	local x = Style.button(card, "X", "dark", 22)
+	local x = Style.button(card, "X", "red", P.MainText)
 	x.Name = "CloseX"
-	x.AnchorPoint = Vector2.new(1, 0)
-	x.Position = UDim2.new(1, -8, 0, 8)
-	x.Size = UDim2.fromOffset(42, 42)
+	x.AnchorPoint = Vector2.new(0.5, 0.5)
+	x.Position = UDim2.new(1, -P.CloseInset, 0, P.CloseInset)
+	x.Size = UDim2.fromOffset(P.CloseSize, P.CloseSize)
 	x.ZIndex = card.ZIndex + 10
 	Style.onTap(x, onClose)
 	return x
+end
+
+-- a card's title across its top edge: an icon breaking the edge, then the stroked name
+function Style.cardTitle(card: GuiObject, text: string, icon: string?): Frame
+	local t = Instance.new("Frame")
+	t.Name = "Title"
+	t.BackgroundTransparency = 1
+	t.Position = UDim2.fromOffset(P.TitleAt[1], P.TitleAt[2])
+	t.Size = UDim2.fromOffset(P.TitleWidth, P.TitleIcon)
+	t.ZIndex = card.ZIndex + 4
+	t.Parent = card
+	local x = 0
+	if icon then
+		local i = Style.icon(t, icon, P.TitleIcon)
+		i.ZIndex = t.ZIndex
+		x = P.TitleIcon + P.TitleGap
+	end
+	local l = Style.title(t, text, P.TitleSize)
+	l.Name = "Text"
+	l.TextXAlignment = Enum.TextXAlignment.Left
+	l.Position = UDim2.fromOffset(x, 0)
+	l.Size = UDim2.new(1, -x, 1, 0)
+	l.ZIndex = t.ZIndex
+	return t
 end
 
 function Style.money(n: number): string
