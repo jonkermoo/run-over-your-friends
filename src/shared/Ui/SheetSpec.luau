@@ -553,6 +553,129 @@ function SheetSpec.store(m: Store): Node
 end
 
 ---------------------------------------------------------------------------------------------------------------
+-- goals: side tabs (CHALLENGES, GIFTS, SERVER, HOURLY, DAILY) and one scrolling well of rows under headings
+
+export type GoalRow = {
+	id: string,
+	icon: string,
+	kind: string, -- tile colour: "p" to do, "o" act now, "own" done
+	text: string,
+	value: number?, -- a bar under the text (0..100)
+	label: string?,
+	key: string?, -- a key on the right (OPEN CHEST, CLAIM)
+	keyStyle: string?,
+	chip: string?, -- or a chip (DONE, a timer)
+	chipStyle: string?,
+	pin: string?, -- or a pin key: "b" (pin it) or "o" (pinned)
+	prize: string?, -- or a prize icon (a chest)
+}
+export type GoalSection = { head: string, right: string?, rows: { GoalRow } }
+export type Goals = {
+	sub: string,
+	tabs: { { label: string, badge: string? } },
+	tab: number,
+	sections: { GoalSection },
+	note: string?, -- a yellow line under the last row
+}
+
+function SheetSpec.goals(m: Goals): Node
+	local kids: { Node } = {}
+	for i, t in m.tabs do
+		local y = 84 + (i - 1) * 63
+		table.insert(
+			kids,
+			Kit.key(18, y, 198, 54, if i == m.tab then "w" else "b", t.label, {
+				s = 12,
+				flat = i == m.tab,
+				name = "Tab" .. i,
+			})
+		)
+		table.insert(
+			kids,
+			Kit.chip(192, y - 6, t.badge or "0", "r", { w = 30, lap = true, name = "Badge" .. i })
+		)
+	end
+	local page: { Node } = {}
+	local y = 18
+	for n, sec in m.sections do
+		table.insert(page, Kit.text(15, y, 330, 12, sec.head, { raw = true }))
+		table.insert(
+			page,
+			Kit.text(
+				348,
+				y,
+				306,
+				12,
+				sec.right or "",
+				{ c = "p", al = "r", name = "Right" .. n, raw = true }
+			)
+		)
+		y += 24
+		for _, r in sec.rows do
+			local textW = 360
+			local right: Node? = nil
+			if r.key then
+				right = Kit.key(
+					444,
+					12,
+					195,
+					45,
+					r.keyStyle or "o",
+					r.key,
+					{ s = 12, name = "Key" .. r.id }
+				)
+			elseif r.chip then
+				local w = Kit.len(r.chip) * 12 + 18
+				right = Kit.chip(
+					639 - w,
+					21,
+					r.chip,
+					r.chipStyle or "gy",
+					{ w = w, h = 30, name = "Chip" .. r.id }
+				)
+				textW = math.min(480, 639 - w - 12 - 63)
+			elseif r.pin then
+				right = Kit.keyIcon(591, 9, 48, r.pin, "pin", { sc = 2, name = "Pin" .. r.id })
+				textW = 510
+			elseif r.prize then
+				right = Kit.icon(r.prize, 600, 15, 3)
+				textW = 510
+			end
+			local bar = r.value ~= nil
+			local row: { Node } = {
+				Kit.icon(r.icon, 15, 15, 3, if r.kind == "own" then "#2f8a1c" else "ink"),
+				Kit.text(63, 9, textW, 12, r.text, {
+					c = "ink",
+					ol = false,
+					lines = if bar then 2 else 3,
+					vc = not bar,
+					raw = true,
+				}),
+			}
+			if bar then
+				table.insert(
+					row,
+					Kit.bar(63, 42, 240, 21, r.value or 0, "o", r.label, { name = "Bar" .. r.id })
+				)
+			end
+			if right then
+				table.insert(row, right)
+			end
+			table.insert(page, Kit.tile(9, y, 651, 72, r.kind, row, { name = "Row" .. r.id }))
+			y += 81
+		end
+		y += 9
+	end
+	if m.note then
+		table.insert(page, Kit.text(15, y, 636, 12, m.note, { c = "y", lines = 2, raw = true }))
+		y += 39
+	end
+	table.insert(kids, Kit.well(234, 84, 669, 399, page, { canvas = y + 24, name = "Page" }))
+	table.insert(kids, Kit.fade(237, 456, 657, 24))
+	return SheetSpec.sheet("GOALS", "flag", kids, { sub = m.sub, name = "GoalsCard" })
+end
+
+---------------------------------------------------------------------------------------------------------------
 -- settings: three tiles (music, show UI, who can ride)
 
 export type Settings = {

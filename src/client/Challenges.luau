@@ -1,7 +1,7 @@
 --!strict
 -- Daily and weekly challenges on the client (server/ChallengeService, Config/Challenges):
 -- - their section at the top of the GOALS sheet: today's three with a countdown to the new ones, this week's one,
---   and the chests waiting to be opened, each with an OPEN button (Goals.luau calls Challenges.build);
+--   and the chests waiting to be opened, each with an OPEN button (Goals.luau reads Challenges.sections);
 -- - the chest card in the middle of the screen: the chest shakes, bursts open and shows what it held;
 -- - on join, a card saying today's challenges are new (or that chests are waiting), through the Popups queue,
 --   and a mark on the GOALS tab until the sheet is opened (or while chests wait).
@@ -21,6 +21,7 @@ local Rules = require(ReplicatedStorage.Shared.Rules.Challenges)
 local Vehicles = require(ReplicatedStorage.Shared.Config.Vehicles)
 local Pad = require(script.Parent.Pad)
 local Popups = require(script.Parent.Popups)
+local SheetSpec = require(ReplicatedStorage.Shared.Ui.SheetSpec)
 local Style = require(script.Parent.Style)
 
 local player = Players.LocalPlayer
@@ -47,11 +48,6 @@ type State = {
 	day: number,
 }
 
-local SECTION_H = 42
-local ROW_H = 76
-local CHEST_H = 64
-local DAILY_COLOR, WEEKLY_COLOR = C.purple, C.orange
-
 local state: State? = nil
 local clockOffset = 0
 local changed = Instance.new("BindableEvent")
@@ -59,8 +55,6 @@ Challenges.changed = changed.Event -- the section's rows or chests changed: the 
 Challenges.onOpenGoals = nil :: (() -> ())? -- set by init: opens the GOALS sheet
 
 -- the rows built in the sheet, updated in place while only progress moves
-local views: { { fill: Frame, amount: TextLabel, view: View } } = {}
-local countdowns: { daily: TextLabel?, weekly: TextLabel? } = {}
 local seen = { sheet = false, nudged = false }
 
 local function fmt(seconds: number): string
@@ -106,18 +100,6 @@ local function line(v: View): string
 	return if out == key then v.text else out
 end
 
-local function label(
-	parent: Instance,
-	text: string,
-	size: number,
-	font: Font,
-	color: Color3
-): TextLabel
-	local l = Style.label(parent, text, size, font, color)
-	l.TextXAlignment = Enum.TextXAlignment.Left
-	return l
-end
-
 ---------------- the GOALS sheet's section
 
 function Challenges.shape(): string
@@ -134,163 +116,101 @@ function Challenges.shape(): string
 	return table.concat(parts, "|")
 end
 
-local function chestRows(s: State): number
-	return (if s.chests.Daily > 0 then 1 else 0) + (if s.chests.Weekly > 0 then 1 else 0)
-end
-
-function Challenges.height(): number
+-- chests waiting to be opened
+function Challenges.chests(): number
 	local s = state
-	if not s then
-		return 0
+	return if s then s.chests.Daily + s.chests.Weekly else 0
+end
+
+local function challengeRow(v: View, prize: string): SheetSpec.GoalRow
+	local row: SheetSpec.GoalRow = {
+		id = v.id,
+		icon = if v.done then "check" else "flag",
+		kind = if v.done then "own" else "p",
+		text = Style.upper(line(v)),
+	}
+	if v.done then
+		row.chip = Style.upper(Loc.source("DONE"))
+	else
+		row.value = math.clamp(v.progress / math.max(v.target, 1), 0, 1) * 100
+		row.label = `{number(v.progress)}/{number(v.target)}`
+		row.prize = prize
 	end
-	return 2 * SECTION_H + (#s.daily + #s.weekly) * ROW_H + chestRows(s) * CHEST_H + 4
+	return row
 end
 
-local function heading(
-	body: Instance,
-	y: number,
-	text: string,
-	_color: Color3,
-	_ink: Color3
-): TextLabel
-	local head = Style.title(body, text, 22)
-	head.AutomaticSize = Enum.AutomaticSize.X
-	head.Position = UDim2.fromOffset(12, y + 4)
-	head.Size = UDim2.fromOffset(0, 30)
-	local pad = Instance.new("UIPadding")
-	pad.PaddingLeft = UDim.new(0, 10)
-	pad.PaddingRight = UDim.new(0, 10)
-	pad.PaddingTop = UDim.new(0, 4)
-	pad.Parent = head
-	local cd = Style.label(body, "", 16, F.medium, C.mist)
-	cd.AnchorPoint = Vector2.new(1, 0)
-	cd.Position = UDim2.new(1, -14, 0, y + 10)
-	cd.Size = UDim2.fromOffset(160, 18)
-	cd.TextXAlignment = Enum.TextXAlignment.Right
-	return cd
-end
-
-local function row(body: Instance, y: number, v: View, color: Color3, prize: string)
-	local r = Instance.new("Frame")
-	r.Parent = body
-	Style.surface(r, if v.done then C.done else C.blue, Style.P.CornerTile)
-	r.Name = "Challenge" .. v.id
-	r.Position = UDim2.fromOffset(12, y)
-	r.Size = UDim2.new(1, -24, 0, ROW_H - 8)
-	local text = label(r, line(v), 18, F.display, C.text)
-	Style.outline(text)
-	text.AutoLocalize = false
-	text.Position = UDim2.fromOffset(12, 8)
-	text.Size = UDim2.new(1, -130, 0, 20)
-	text.TextTruncate = Enum.TextTruncate.AtEnd
-	local pill = Style.pill(r, if v.done then "DONE" else prize, if v.done then C.green else color)
-	pill.TextSize = 15
-	pill.Size = UDim2.fromOffset(0, 22)
-	pill.AnchorPoint = Vector2.new(1, 0)
-	pill.Position = UDim2.new(1, -12, 0, 8)
-	local back, fill = Style.bar(r, if v.done then C.green else color)
-	back.Position = UDim2.fromOffset(12, 34)
-	back.Size = UDim2.new(1, -24, 0, 12)
-	fill.Size = UDim2.fromScale(math.clamp(v.progress / math.max(v.target, 1), 0, 1), 1)
-	local amount = label(r, `{number(v.progress)} / {number(v.target)}`, 15, F.display, C.text)
-	Style.outline(amount)
-	amount.AutoLocalize = false
-	amount.Position = UDim2.fromOffset(12, 48)
-	amount.Size = UDim2.fromOffset(200, 16)
-	table.insert(views, { fill = fill, amount = amount, view = v })
-end
-
-local function chestRow(body: Instance, y: number, set: "Daily" | "Weekly", count: number)
-	local r = Instance.new("Frame")
-	r.Parent = body
-	Style.surface(r, C.amber, Style.P.CornerTile)
-	r.Name = set .. "Chests"
-	r.Position = UDim2.fromOffset(12, y)
-	r.Size = UDim2.new(1, -24, 0, CHEST_H - 8)
-	local name =
-		label(r, if set == "Daily" then "DAILY CHEST" else "WEEKLY CHEST", 20, F.display, C.text)
-	name.Position = UDim2.fromOffset(12, 6)
-	name.Size = UDim2.new(1, -150, 0, 24)
-	name.AutomaticSize = Enum.AutomaticSize.None
-	local holds = label(r, "", 15, F.display, C.text)
-	Style.outline(holds)
-	holds.Position = UDim2.fromOffset(12, 32)
-	holds.Size = UDim2.new(1, -150, 0, 16)
-	holds.TextTruncate = Enum.TextTruncate.AtEnd
-	if set == "Daily" then
-		Loc.set(
-			holds,
+local function chestRow(set: "Daily" | "Weekly", count: number): SheetSpec.GoalRow
+	local holds = if set == "Daily"
+		then Loc.text(
 			"ChestDailyHolds",
 			{ pct = tostring(math.floor(Rules.odds("Daily", Cfg).paint * 100 + 0.5)) }
 		)
-	else
-		Loc.set(holds, "ChestWeeklyHolds", { n = Style.money(Cfg.Chests.Weekly.Cash[1].amount) })
-	end
-	local open = Style.button(r, "Open", "green", 20)
-	open.Name = "Open" .. set
-	open.AnchorPoint = Vector2.new(1, 0.5)
-	open.Position = UDim2.new(1, -12, 0.5, 0)
-	open.Size = UDim2.fromOffset(110, 40)
-	local badge = Style.pill(open, "x" .. count, C.red)
-	badge.AutoLocalize = false
-	badge.TextSize = 14
-	badge.AnchorPoint = Vector2.new(0.5, 0.5)
-	badge.Position = UDim2.new(0, 0, 0, 0)
-	badge.Size = UDim2.fromOffset(0, 20)
-	badge.ZIndex = 3
-	Style.onTap(open, function()
-		Challenges.open(set)
-	end)
+		else Loc.text(
+			"ChestWeeklyHolds",
+			{ n = Style.money(Cfg.Chests.Weekly.Cash[1].amount) }
+		)
+	local name = Loc.source(if set == "Daily" then "DAILY CHEST" else "WEEKLY CHEST")
+	return {
+		id = "Open" .. set,
+		icon = "chest",
+		kind = "o",
+		text = Style.upper(`{name} x{count}: {holds}`),
+		key = Style.upper(Loc.source("Open chest")),
+		keyStyle = "o",
+	}
 end
 
--- build the section into the sheet's body from y; returns the y under it
-function Challenges.build(body: Instance, y: number): number
-	table.clear(views)
-	countdowns.daily, countdowns.weekly = nil, nil
+local function untilText(ends: number): string
+	return fmt(ends - (os.time() + clockOffset))
+end
+
+-- The CHALLENGES tab's sections (Shared.Ui.SheetSpec.goals): today's challenges and this week's, each with its
+-- bar and the chest it gives, then the chests waiting (their keys' ids are "OpenDaily" and "OpenWeekly").
+function Challenges.sections(): { SheetSpec.GoalSection }
 	local s = state
 	if not s then
-		return y
+		return {}
 	end
-	countdowns.daily = heading(body, y, "CHALLENGES", DAILY_COLOR, C.text)
-	y += SECTION_H
-	for _, v in s.daily do
-		row(body, y, v, DAILY_COLOR, "CHEST")
-		y += ROW_H
-	end
-	countdowns.weekly = heading(body, y, "THIS WEEK", WEEKLY_COLOR, C.ink)
-	y += SECTION_H
-	for _, v in s.weekly do
-		row(body, y, v, WEEKLY_COLOR, "BIG CHEST")
-		y += ROW_H
-	end
+	local today: SheetSpec.GoalSection = {
+		head = Style.upper(Loc.source("CHALLENGES")),
+		right = Style.upper(Loc.text("GoalsNewIn", { time = untilText(s.dailyEnds) })),
+		rows = {},
+	}
 	if s.chests.Daily > 0 then
-		chestRow(body, y, "Daily", s.chests.Daily)
-		y += CHEST_H
+		table.insert(today.rows, chestRow("Daily", s.chests.Daily))
 	end
+	for _, v in s.daily do
+		table.insert(today.rows, challengeRow(v, "chest"))
+	end
+	local week: SheetSpec.GoalSection = {
+		head = Style.upper(Loc.source("THIS WEEK")),
+		right = Style.upper(Loc.text("GoalsEndsIn", { time = untilText(s.weeklyEnds) })),
+		rows = {},
+	}
 	if s.chests.Weekly > 0 then
-		chestRow(body, y, "Weekly", s.chests.Weekly)
-		y += CHEST_H
+		table.insert(week.rows, chestRow("Weekly", s.chests.Weekly))
 	end
-	Challenges.tick()
-	return y + 4
+	for _, v in s.weekly do
+		table.insert(week.rows, challengeRow(v, "chest"))
+	end
+	return { today, week }
 end
 
--- the countdowns to the new day's and week's challenges
-function Challenges.tick()
+-- everything the rows show except the clocks: the sheet rebuilds when it changes
+function Challenges.key(): string
 	local s = state
 	if not s then
-		return
+		return "none"
 	end
-	local now = os.time() + clockOffset
-	if countdowns.daily and countdowns.daily.Parent then
-		Loc.set(countdowns.daily, "GoalsNewIn", { time = fmt(s.dailyEnds - now) })
+	local parts = { Challenges.shape() }
+	for _, list in { s.daily, s.weekly } do
+		for _, v in list do
+			table.insert(parts, number(v.progress))
+		end
 	end
-	if countdowns.weekly and countdowns.weekly.Parent then
-		Loc.set(countdowns.weekly, "GoalsEndsIn", { time = fmt(s.weeklyEnds - now) })
-	end
+	return table.concat(parts, "|")
 end
 
--- the sheet was opened: today's challenges aren't news any more
 function Challenges.sheetOpened()
 	seen.sheet = true
 end
@@ -312,7 +232,6 @@ card.Position = UDim2.fromScale(0.5, 0.5)
 card.Size = UDim2.fromOffset(W, H)
 card.Visible = false
 Style.stroke(card, C.yellow, 4, 0)
-Style.setShadow(card, DAILY_COLOR)
 local cardScale = Instance.new("UIScale")
 cardScale.Parent = card
 Style.hazard(card, W, 14)
@@ -449,7 +368,6 @@ function Challenges.open(set: "Daily" | "Weekly")
 	resetChest()
 	cardTitle.Text = if set == "Daily" then "DAILY CHEST" else "WEEKLY CHEST"
 	cardTitle.TextColor3 = if set == "Daily" then C.yellow else C.orange
-	Style.setShadow(card, if set == "Daily" then DAILY_COLOR else WEEKLY_COLOR)
 	card.Visible = true
 	cardScale.Scale = 0.8
 	tween(cardScale, 0.25, { Scale = 1 }, Enum.EasingStyle.Back)
@@ -538,7 +456,6 @@ nudge.Position = UDim2.fromScale(0.5, 0.5)
 nudge.Size = UDim2.fromOffset(NUDGE_W, NUDGE_H)
 nudge.Visible = false
 Style.stroke(nudge, C.yellow, 4, 0)
-Style.setShadow(nudge, DAILY_COLOR)
 Style.hazard(nudge, NUDGE_W, 12)
 local nTitle = Style.label(nudge, "DAILY CHALLENGES", 34, F.display, C.yellow)
 nTitle.Position = UDim2.fromOffset(0, 26)
@@ -653,25 +570,9 @@ function Challenges.start()
 		if typeof(serverNow) == "number" then
 			clockOffset = serverNow - os.time()
 		end
+		-- the sheet redraws when the rows changed; it reads progress itself (Challenges.key)
 		if Challenges.shape() ~= before then
 			changed:Fire()
-		else
-			-- only progress moved: the bars and numbers in place
-			local all = {}
-			for _, v in s.daily do
-				all[v.id] = v
-			end
-			for _, v in s.weekly do
-				all[v.id] = v
-			end
-			for _, rv in views do
-				local v = all[rv.view.id]
-				if v and rv.fill.Parent then
-					rv.fill.Size =
-						UDim2.fromScale(math.clamp(v.progress / math.max(v.target, 1), 0, 1), 1)
-					rv.amount.Text = `{number(v.progress)} / {number(v.target)}`
-				end
-			end
 		end
 		maybeNudge()
 		updateMark()
@@ -689,7 +590,6 @@ function Challenges.start()
 			return
 		end
 		last = now
-		Challenges.tick()
 		updateMark()
 	end)
 end

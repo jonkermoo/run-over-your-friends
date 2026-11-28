@@ -763,4 +763,113 @@ return function(check: (string, boolean) -> ())
 			no = "SEGUIR MANEJANDO",
 		})
 	)
+
+	-- the goals sheet: every kind of row, the longest lines
+	local goalTabs = {
+		{ label = "DESAFÍOS", badge = "3" },
+		{ label = "REGALOS", badge = "!" },
+		{ label = "SERVIDOR" },
+		{ label = "POR HORA" },
+		{ label = "DIARIAS" },
+	}
+	local goalRows = {}
+	for i, text in goals do
+		table.insert(goalRows, {
+			id = "Hourly" .. i,
+			icon = "clock",
+			kind = if i % 3 == 0 then "own" else "p",
+			text = text,
+			value = 40,
+			label = "12.5K/25.0K",
+			chip = if i % 3 == 0 then "HECHA" else nil,
+			pin = if i % 3 == 1 then "b" elseif i % 3 == 2 then "o" else nil,
+		})
+	end
+	sheet(
+		"sheet: goals, hourly",
+		SheetSpec.goals({
+			sub = "MÁX. 3 FIJADAS",
+			tabs = goalTabs,
+			tab = 4,
+			sections = { { head = "POR HORA", right = "NUEVAS EN 59:59", rows = goalRows } },
+		})
+	)
+	sheet(
+		"sheet: goals, challenges",
+		SheetSpec.goals({
+			sub = "12 / 16 HECHAS",
+			tabs = goalTabs,
+			tab = 1,
+			sections = {
+				{
+					head = "DESAFÍOS",
+					right = "NUEVAS EN 23H 59M",
+					rows = {
+						{
+							id = "OpenDaily",
+							icon = "chest",
+							kind = "o",
+							text = "COFRE DIARIO X3: DINERO, O UNA PINTURA EXCLUSIVA DE COFRE (15% DE PROBABILIDAD)",
+							key = "ABRIR COFRE",
+						},
+						{
+							id = "A",
+							icon = "flag",
+							kind = "p",
+							text = "FLATTEN 30 PEOPLE IN THE ICE-CREAM TRUCK",
+							value = 33,
+							label = "10/30",
+							prize = "chest",
+						},
+						{
+							id = "B",
+							icon = "check",
+							kind = "own",
+							text = "LAND A 360",
+							chip = "HECHO",
+						},
+					},
+				},
+				{ head = "ESTA SEMANA", right = "TERMINA EN 6D 23H", rows = {} },
+			},
+		})
+	)
+	sheet(
+		"sheet: goals, gifts",
+		SheetSpec.goals({
+			sub = "0 / 16 DONE",
+			tabs = goalTabs,
+			tab = 2,
+			sections = {
+				{
+					head = "REGALOS POR JUGAR",
+					rows = {
+						{
+							id = "Gift1",
+							icon = "check",
+							kind = "own",
+							text = "REGALO 5 MIN: $500",
+							chip = "RECLAMADO",
+						},
+						{
+							id = "ClaimGift",
+							icon = "gift",
+							kind = "o",
+							text = "REGALO 10 MIN: PINTURA MIDNIGHT PURPLE",
+							key = "RECLAMAR",
+							keyStyle = "g",
+						},
+						{
+							id = "Gift3",
+							icon = "gift",
+							kind = "p",
+							text = "REGALO 15 MIN: $2,500",
+							chip = "14:59",
+						},
+					},
+				},
+			},
+			note = "VUELVE MAÑANA: EL DÍA 2 PAGA $500",
+		})
+	)
 end

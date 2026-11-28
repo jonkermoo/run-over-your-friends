@@ -1,10 +1,9 @@
 --!strict
--- The goals sheet: today's and this week's challenges and their chests on top (Challenges.luau builds them), the
--- shared SERVER goal on its own card, then HOURLY and DAILY sets with reset countdowns, progress
--- and rewards. It hangs from the top left under the menu strip, opens from the GOALS tab and closes from its X, the
--- tab or B on a gamepad. Not
--- available until the tutorial's goal step. Each unfinished goal,
--- the server goal included, has a pin button that puts it on screen (PinnedGoals, up to three).
+-- The GOALS sheet (laid out in Shared.Ui.SheetSpec.goals): side tabs over one scrolling well of rows.
+-- CHALLENGES (client/Challenges: today's and this week's, the chests waiting), GIFTS (client/GiftRows: the
+-- play-time gifts), then the goal sets the server sends: SERVER (the shared goal), HOURLY and DAILY, each row
+-- with its bar and a pin key (client/PinnedGoals shows pinned goals in the HUD). The sheet is rebuilt when a
+-- row changes; the clocks tick in place.
 
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
@@ -13,10 +12,10 @@ local RunService = game:GetService("RunService")
 
 local Loc = require(ReplicatedStorage.Shared.Loc)
 local Net = require(ReplicatedStorage.Shared.Net)
-local LayoutConfig = require(ReplicatedStorage.Shared.Config.Layout)
 local Onboarding = require(ReplicatedStorage.Shared.Config.Onboarding)
 local OnboardingRules = require(ReplicatedStorage.Shared.Rules.Onboarding)
 local QuestConfig = require(ReplicatedStorage.Shared.Config.Quests)
+local SheetSpec = require(ReplicatedStorage.Shared.Ui.SheetSpec)
 local Challenges = require(script.Parent.Challenges)
 local GiftRows = require(script.Parent.GiftRows)
 local Pad = require(script.Parent.Pad)
@@ -24,86 +23,27 @@ local PinnedGoals = require(script.Parent.PinnedGoals)
 local Style = require(script.Parent.Style)
 
 local player = Players.LocalPlayer
-local playerGui = player:WaitForChild("PlayerGui") :: PlayerGui
-local C, F = Style.colors, Style.fonts
 
 local Goals = {}
 
 type GoalView = { text: string, target: number, reward: number, progress: number, done: boolean }
 type SetView = { goals: { GoalView }, endsAt: number }
 
-local ORDER = { "Server", "Hourly", "Daily" }
-local COLORS = { Server = C.gold, Hourly = C.blue, Daily = C.red }
-local HERO_H = 112 -- the server goal's card (and the gap under it)
-local SECTION_H = 42 -- an HOURLY / DAILY heading
-local ROW_H = 76 -- a goal row (and the gap under it)
-local PIN = 36 -- the pin button
+local TABS = { "Challenges", "Gifts", "Server", "Hourly", "Daily" }
+local ICONS = { Server = "people", Hourly = "clock", Daily = "flag" }
 
-local gui = Instance.new("ScreenGui")
-gui.Name = "Goals"
-gui.ResetOnSpawn = false
-gui.Parent = playerGui
-Style.fit(gui)
-
-local TOP, BOTTOM_MARGIN = LayoutConfig.SheetTop, LayoutConfig.SheetBottom
-
--- a menu sheet in the middle of the screen over a dimmed game: "Goals" across its top edge, the red X on its
--- corner, the done count, then every set in one scrolling well
-local SP = Style.P.SheetPad
-local dim = Instance.new("Frame")
-dim.Name = "Dim"
-dim.BackgroundColor3 = C.ink
-dim.BackgroundTransparency = 0.5
-dim.BorderSizePixel = 0
-dim.Size = UDim2.fromScale(1, 1)
-dim.Visible = false
-dim.Parent = gui
-local panel = Style.panel(gui)
-panel.Name = "GoalsSheet"
-panel.AnchorPoint = Vector2.new(0.5, 0.5)
-panel.Position = UDim2.new(0.5, 0, 0.5, (TOP - BOTTOM_MARGIN) / 2)
-panel.Size = UDim2.fromOffset(Style.P.Sheet[1], Style.P.Sheet[2])
-panel.Visible = false
-panel:GetPropertyChangedSignal("Visible"):Connect(function()
-	dim.Visible = panel.Visible
-end)
-Style.cardTitle(panel, "Goals", "flag")
-local countPill = Style.label(panel, "", 20, F.medium, C.text)
-countPill.AutoLocalize = false
-countPill.TextXAlignment = Enum.TextXAlignment.Left
-countPill.Position = UDim2.fromOffset(SP[2], SP[1] - 12)
-countPill.Size = UDim2.new(1, -SP[2] * 2, 0, 28)
-local close = Style.closeX(panel, function() end)
-close.Name = "Close"
-local closeHint = Pad.chip(panel, { Enum.KeyCode.ButtonB }, "close")
-closeHint.AnchorPoint = Vector2.new(1, 0.5)
-closeHint.Position = UDim2.new(1, -(Style.P.CloseSize + 6), 0, Style.P.CloseInset)
-local well = Style.well(panel)
-well.Position = UDim2.fromOffset(SP[2], SP[1] + 28)
-well.Size = UDim2.new(1, -SP[2] * 2, 1, -(SP[1] + 28 + SP[3]))
-well.ClipsDescendants = true
-
--- the rows scroll when the sheet is taller than the screen has room for (phones)
-local body = Instance.new("ScrollingFrame")
-body.Name = "Body"
-body.BackgroundTransparency = 1
-body.BorderSizePixel = 0
-body.Position = UDim2.fromOffset(0, 8)
-body.Size = UDim2.new(1, 0, 1, -8)
-body.CanvasSize = UDim2.new()
-body.ScrollBarThickness = 5
-body.ScrollBarImageColor3 = C.ink
-body.ScrollBarImageTransparency = 0.75
-body.ScrollingDirection = Enum.ScrollingDirection.Y
-body.Parent = well
+local gui = Style.gui("Goals", 2) -- over the HUD
 
 local state: { [string]: SetView } = {}
 local serverSet: SetView? = nil -- from its own remote; kept when the player's sets arrive
 local clockOffset = 0 -- server unix time minus local unix time
 local open = false
-local forGifts = false -- opened from the gift chip: shows even before the tutorial's goals step
-local fullUntil = 0 -- the count pill says "MAX 3 PINNED" until then, after a pin past the limit
-local countdowns: { [string]: TextLabel } = {}
+local forGifts = false -- opened from the gift key: shows even before the tutorial's goals step
+local fullUntil = 0 -- the header says "MAX 3 PINNED" until then, after a pin past the limit
+local tab = 1
+local modal: Style.Card? = nil
+local builtKey = ""
+
 local function fmt(seconds: number): string
 	seconds = math.max(0, math.floor(seconds))
 	local h, m, s = math.floor(seconds / 3600), math.floor(seconds / 60) % 60, seconds % 60
@@ -111,52 +51,6 @@ local function fmt(seconds: number): string
 		return string.format("%dh %02dm", h, m)
 	end
 	return string.format("%d:%02d", m, s)
-end
-
--- the bar and the numbers of each goal row, updated in place while only progress changes
-local rowViews: { { fill: Frame, amount: TextLabel } } = {}
-local builtShape = ""
-
--- the screen's GUI height in layout pixels (the drawn scale undone)
-local function guiHeight(): number
-	local fit = gui:FindFirstChild("ScreenFit") :: UIScale?
-	return gui.AbsoluteSize.Y / (if fit then fit.Scale else Style.scale())
-end
-
--- layout pixels the whole sheet may take on this screen
-local function maxHeight(): number
-	return math.floor(guiHeight()) - TOP - BOTTOM_MARGIN
-end
-
-local function shape(): string
-	local parts = { tostring(open), tostring(maxHeight()), Challenges.shape(), GiftRows.key() }
-	for _, name in ORDER do
-		local set = state[name]
-		if set then
-			for i, g in set.goals do
-				table.insert(parts, `{name}:{g.text}:{g.done}:{PinnedGoals.isPinned(name, i)}`)
-			end
-		end
-	end
-	return table.concat(parts, "|")
-end
-
-local function tickCountdowns()
-	local t = os.time() + clockOffset
-	for name, cd in countdowns do
-		local set = state[name]
-		if set then
-			local left = fmt(set.endsAt - t)
-			Loc.set(
-				cd,
-				if name ~= "Server"
-					then "GoalsNewIn"
-					elseif not set.goals[1] or set.goals[1].done then "GoalsNextIn"
-					else "GoalsEndsIn",
-				{ time = left }
-			)
-		end
-	end
 end
 
 local function shortNumber(n: number): string
@@ -168,196 +62,216 @@ local function shortNumber(n: number): string
 	return tostring(math.floor(n))
 end
 
-local function label(
-	parent: Instance,
-	text: string,
-	size: number,
-	font: Font,
-	color: Color3
-): TextLabel
-	local l = Style.label(parent, text, size, font, color)
-	l.TextXAlignment = Enum.TextXAlignment.Left
-	return l
+-- a goal set's clock: "NEW IN 12:40", or for the server goal how long it has left / until the next
+local function clockOf(name: string, set: SetView): string
+	local left = fmt(set.endsAt - (os.time() + clockOffset))
+	local key = if name ~= "Server"
+		then "GoalsNewIn"
+		elseif not set.goals[1] or set.goals[1].done then "GoalsNextIn"
+		else "GoalsEndsIn"
+	return Style.upper(Loc.text(key, { time = left }))
 end
 
--- a goal's progress bar: a dark track with the set's paint in lane-line dashes
-local function goalBar(
-	parent: Instance,
-	g: GoalView,
-	color: Color3,
-	x: number,
-	y: number,
-	h: number,
-	inset: number
-): Frame
-	local back, fill = Style.bar(parent, if g.done then C.green else color)
-	back.BackgroundColor3 = C.ink
-	back.BackgroundTransparency = 0
-	back.Position = UDim2.fromOffset(x, y)
-	back.Size = UDim2.new(1, -(x + 12 + inset), 0, h)
-	Style.laneGaps(back, C.ink)
-	fill.Size = UDim2.fromScale(math.clamp(g.progress / math.max(g.target, 1), 0, 1), 1)
-	return fill
-end
-
--- the pin button that puts an unfinished goal on screen (PinnedGoals, up to three)
-local function pinButton(parent: Instance, name: string, i: number): TextButton
-	local pinned = PinnedGoals.isPinned(name, i)
-	local b = Style.button(parent, "", if pinned then "gold" else "dark", 14)
-	b.Name = `Pin{name}{i}`
-	b.Size = UDim2.fromOffset(PIN, PIN)
-	PinnedGoals.pinIcon(b, PIN - 4, if pinned then C.ink else C.dim)
-	Style.onTap(b, function()
-		if PinnedGoals.toggle(name, i) == "full" then
-			fullUntil = os.clock() + 2
+-- a goal set's section: each goal with its bar; DONE, or a pin key while it can be pinned
+local function setSection(name: string): SheetSpec.GoalSection?
+	local set = state[name]
+	if not set then
+		return nil
+	end
+	local rows: { SheetSpec.GoalRow } = {}
+	for i, g in set.goals do
+		local row: SheetSpec.GoalRow = {
+			id = name .. i,
+			icon = if g.done then "check" else ICONS[name] or "flag",
+			kind = if g.done then "own" else "p",
+			text = Style.upper(Loc.goal(g, name == "Server")),
+			value = math.clamp(g.progress / math.max(g.target, 1), 0, 1) * 100,
+			label = `{shortNumber(g.progress)}/{shortNumber(g.target)}`,
+		}
+		if g.done then
+			row.chip = Style.upper(Loc.source("DONE"))
+		elseif PinnedGoals.colors[name] ~= nil then
+			row.pin = if PinnedGoals.isPinned(name, i) then "o" else "b"
+		else
+			row.chip = "$" .. shortNumber(g.reward)
+			row.chipStyle = "y"
 		end
-	end)
-	return b
+		table.insert(rows, row)
+	end
+	return {
+		head = Style.upper(Loc.source(string.upper(name))),
+		right = clockOf(name, set),
+		rows = rows,
+	}
+end
+
+local function sections(): ({ SheetSpec.GoalSection }, string?)
+	if tab == 1 then
+		return Challenges.sections(), nil
+	elseif tab == 2 then
+		-- first day: what coming back tomorrow pays (DailyService publishes it once today's reward is in)
+		local pay = player:GetAttribute("TomorrowPays")
+		local note = if typeof(pay) == "number"
+			then Style.upper(
+				Loc.text(
+					"TomorrowPays",
+					{ n = player:GetAttribute("TomorrowDay") or 2, pay = Style.money(pay) }
+				)
+			)
+			else nil
+		local gifts = GiftRows.section()
+		return if gifts then { gifts } else {}, note
+	end
+	local sec = setSection(TABS[tab])
+	return if sec then { sec } else {}, nil
+end
+
+local function model(): SheetSpec.Goals
+	local done, total = 0, 0
+	for _, set in state do
+		for _, g in set.goals do
+			total += 1
+			done += if g.done then 1 else 0
+		end
+	end
+	local chests = Challenges.chests()
+	local tabs = {}
+	for i, name in TABS do
+		tabs[i] = {
+			label = Style.upper(Loc.source(string.upper(name))),
+			badge = if i == 1 and chests > 0
+				then tostring(chests)
+				elseif i == 2 and GiftRows.ready() then "!"
+				else nil,
+		}
+	end
+	local list, note = sections()
+	return {
+		sub = if os.clock() < fullUntil
+			then Style.upper(Loc.text("MaxPinned", { n = QuestConfig.Pins.Max }))
+			else Style.upper(Loc.text("GoalsDone", { done = done, total = total })),
+		tabs = tabs,
+		tab = tab,
+		sections = list,
+		note = note,
+	}
+end
+
+-- everything the sheet shows except its clocks and gift timers
+local function keyOf(): string
+	local parts =
+		{ tostring(tab), Challenges.key(), GiftRows.key(), tostring(os.clock() < fullUntil) }
+	table.insert(parts, tostring(player:GetAttribute("TomorrowPays")))
+	for _, name in { "Server", "Hourly", "Daily" } do
+		local set = state[name]
+		if set then
+			for i, g in set.goals do
+				table.insert(
+					parts,
+					`{name}:{g.text}:{g.done}:{shortNumber(g.progress)}:{PinnedGoals.isPinned(
+						name,
+						i
+					)}`
+				)
+			end
+		end
+	end
+	return table.concat(parts, "|")
+end
+
+local function scroller(m: Style.Card?): ScrollingFrame?
+	local page = m and m.refs.Page
+	return page and page:FindFirstChild("View") :: ScrollingFrame?
 end
 
 local function rebuild()
-	builtShape = shape()
-	-- a rebuild replaces every button: a gamepad selection moves to the new one with the same name
+	builtKey = keyOf()
+	-- a rebuild replaces every key: the scroll place and a gamepad selection carry over by name
+	local old = scroller(modal)
+	local at = if old then old.CanvasPosition else Vector2.zero
 	local selected = GuiService.SelectedObject
-	local keep = if selected and selected:IsDescendantOf(body) then selected.Name else nil
-	body:ClearAllChildren()
-	table.clear(countdowns)
-	table.clear(rowViews)
-	local y, done, total = 0, 0, 0
-	y = GiftRows.build(body, y)
-	y = Challenges.build(body, y)
-	-- first day: what coming back tomorrow pays (DailyService publishes it once today's reward is in)
-	local tomorrowPay = player:GetAttribute("TomorrowPays")
-	if typeof(tomorrowPay) == "number" then
-		local line = Style.label(body, "", 16, F.heavy, C.yellow)
-		Loc.set(
-			line,
-			"TomorrowPays",
-			{ n = player:GetAttribute("TomorrowDay") or 2, pay = Style.money(tomorrowPay) }
-		)
-		line.Position = UDim2.fromOffset(12, y + 6)
-		line.Size = UDim2.new(1, -24, 0, 22)
-		y += 32
+	local keep = if selected
+			and modal
+			and selected:IsDescendantOf(modal.cover)
+		then selected.Name
+		else nil
+	if modal then
+		modal.destroy()
 	end
-	for _, name in ORDER do
-		local set = state[name]
-		if not set then
-			continue
-		end
-		local color = COLORS[name]
-		if name ~= "Server" then
-			-- the set's heading: its name painted in its colour, and when it renews
-			local head = Style.label(body, string.upper(name), 22, F.display, C.text)
-			head.BackgroundColor3 = color
-			head.BackgroundTransparency = 0
-			head.AutomaticSize = Enum.AutomaticSize.X
-			head.Position = UDim2.fromOffset(12, y + 4)
-			head.Size = UDim2.fromOffset(0, 30)
-			local pad = Instance.new("UIPadding")
-			pad.PaddingLeft = UDim.new(0, 10)
-			pad.PaddingRight = UDim.new(0, 10)
-			pad.PaddingTop = UDim.new(0, 4)
-			pad.Parent = head
-			local cd = Style.label(body, "", 14, F.bold, C.dim)
-			cd.AnchorPoint = Vector2.new(1, 0)
-			cd.Position = UDim2.new(1, -14, 0, y + 10)
-			cd.Size = UDim2.fromOffset(160, 18)
-			cd.TextXAlignment = Enum.TextXAlignment.Right
-			countdowns[name] = cd
-			y += SECTION_H
-		end
-		for i, g in set.goals do
-			total += 1
-			if g.done then
-				done += 1
-			end
-			local pinnable = not g.done and PinnedGoals.colors[name] ~= nil
-			local inset = if pinnable then PIN + 14 else 0
-			local amountText = `{shortNumber(g.progress)} / {shortNumber(g.target)}`
-			local row = Instance.new("Frame")
-			row.Parent = body
-			row.Position = UDim2.fromOffset(12, y)
-			Style.surface(
-				row,
-				if g.done then C.done else COLORS[name] or C.blue,
-				Style.P.CornerTile
-			)
-			local reward = Style.pill(
-				row,
-				if g.done then "DONE" else "$" .. shortNumber(g.reward),
-				if g.done then C.green else C.gold
-			)
-			reward.TextSize = 15
-			reward.Size = UDim2.fromOffset(0, 22)
-			reward.AnchorPoint = Vector2.new(1, 0)
-			local fill: Frame, amount: TextLabel
-			if name == "Server" then
-				-- the shared goal: a card of its own with a yellow edge and a thick bar
-				row.Size = UDim2.new(1, -24, 0, HERO_H - 12)
-				local edge = Instance.new("Frame")
-				edge.BackgroundColor3 = color
-				edge.BorderSizePixel = 0
-				edge.Size = UDim2.new(0, 8, 1, 0)
-				edge.Parent = row
-				local kicker = label(row, "SERVER GOAL  ·  EVERYONE HERE", 14, F.heavy, color)
-				kicker.Position = UDim2.fromOffset(20, 8)
-				kicker.Size = UDim2.new(1, -150, 0, 18)
-				local text = label(row, Loc.upper(Loc.goal(g, true)), 22, F.display, C.text)
-				text.AutoLocalize = false
-				text.Position = UDim2.fromOffset(20, 28)
-				text.Size = UDim2.new(1, -32 - inset, 0, 26)
-				text.TextScaled = true -- long shared goals shrink to fit beside the pin
-				local fit = Instance.new("UITextSizeConstraint")
-				fit.MaxTextSize = 22
-				fit.MinTextSize = 15
-				fit.Parent = text
-				reward.Position = UDim2.new(1, -12 - inset, 0, 8)
-				fill = goalBar(row, g, color, 20, 58, 14, 0)
-				amount = label(row, amountText, 14, F.bold, C.dim)
-				amount.Position = UDim2.fromOffset(20, 76)
-				amount.Size = UDim2.fromOffset(160, 18)
-				local cd = Style.label(row, "", 14, F.bold, C.dim)
-				cd.AnchorPoint = Vector2.new(1, 0)
-				cd.Position = UDim2.new(1, -12, 0, 76)
-				cd.Size = UDim2.fromOffset(160, 18)
-				cd.TextXAlignment = Enum.TextXAlignment.Right
-				countdowns[name] = cd
-				if pinnable then
-					local b = pinButton(row, name, i)
-					b.AnchorPoint = Vector2.new(1, 0)
-					b.Position = UDim2.new(1, -12, 0, 8)
-				end
-				y += HERO_H
-			else
-				row.Size = UDim2.new(1, -24, 0, ROW_H - 8)
-				local text = label(row, Loc.goal(g), 16, F.heavy, if g.done then C.dim else C.text)
-				text.AutoLocalize = false
-				text.Position = UDim2.fromOffset(12, 8)
-				text.Size = UDim2.new(1, -100 - inset, 0, 20)
-				text.TextTruncate = Enum.TextTruncate.AtEnd
-				reward.Position = UDim2.new(1, -12 - inset, 0, 8)
-				fill = goalBar(row, g, color, 12, 34, 10, inset)
-				amount = label(row, amountText, 14, F.bold, C.dim)
-				amount.Position = UDim2.fromOffset(12, 48)
-				amount.Size = UDim2.fromOffset(160, 16)
-				if pinnable then
-					local b = pinButton(row, name, i)
-					b.AnchorPoint = Vector2.new(1, 0.5)
-					b.Position = UDim2.new(1, -12, 0.5, 0)
-				end
-				y += ROW_H
-			end
-			table.insert(rowViews, { fill = fill, amount = amount })
-		end
-		y += 2
+	local data = model()
+	local m = Style.modal(gui, SheetSpec.goals(data), "GoalsSheet")
+	modal = m
+	local refs = m.refs
+	Style.setText(refs.Title, Loc.source("Goals"))
+	for i, t in data.tabs do
+		refs["Badge" .. i].Visible = t.badge ~= nil
+		Style.onTap(refs["Tab" .. i], function()
+			tab = i
+			rebuild()
+		end)
 	end
-	Loc.set(countPill, "GoalsDone", { done = done, total = total })
-	tickCountdowns()
-	body.CanvasSize = UDim2.fromOffset(0, y + Style.P.WellFade)
+	Style.onTap(refs.Close, Goals.close)
+	for _, sec in data.sections do
+		for _, r in sec.rows do
+			if r.id == "ClaimGift" then
+				Style.onTap(refs.KeyClaimGift, function()
+					Net.waitFor("ClaimGift"):FireServer()
+				end)
+			elseif r.id == "OpenDaily" or r.id == "OpenWeekly" then
+				local key = refs["Key" .. r.id]
+				key.Name = r.id
+				Style.onTap(key, function()
+					Challenges.open(if r.id == "OpenDaily" then "Daily" else "Weekly")
+				end)
+			elseif r.pin then
+				local name, index = string.match(r.id, "^(%a+)(%d+)$")
+				Style.onTap(refs["Pin" .. r.id], function()
+					if PinnedGoals.toggle(name :: string, tonumber(index) :: number) == "full" then
+						fullUntil = os.clock() + 2
+						rebuild()
+					end
+				end)
+			end
+		end
+	end
+	local view = scroller(m)
+	if view then
+		view.CanvasPosition = at
+	end
+	-- gamepad: B closes; it starts on a chest's key, else the open tab
+	Pad.menu(m.card, {
+		first = function()
+			return m.cover:FindFirstChild("OpenDaily", true) :: GuiObject?
+				or m.cover:FindFirstChild("OpenWeekly", true) :: GuiObject?
+				or refs["Tab" .. tab]
+		end,
+		close = Goals.close,
+	})
 	if keep then
-		local again = body:FindFirstChild(keep, true)
+		local again = m.cover:FindFirstChild(keep, true)
 		if again and again:IsA("GuiObject") then
 			GuiService.SelectedObject = again
+		end
+	end
+end
+
+-- the clocks and the gift timers, in place
+local function tick()
+	local m = modal
+	if not m then
+		return
+	end
+	local list = sections()
+	for n, sec in list do
+		local right = m.refs["Right" .. n]
+		if right and sec.right then
+			Style.setText(right, sec.right)
+		end
+		for _, r in sec.rows do
+			local chip = m.refs["Chip" .. r.id]
+			if chip and r.chip then
+				Style.setChip(chip, r.chip)
+			end
 		end
 	end
 end
@@ -366,12 +280,14 @@ function Goals.toggle()
 	open = not open
 	if not open then
 		forGifts = false
-	end
-	if open then
+	else
 		Challenges.sheetOpened()
+		if not forGifts then
+			tab = 1
+		end
+		rebuild()
 	end
 	PinnedGoals.setSheetOpen(open)
-	rebuild()
 end
 
 function Goals.open()
@@ -380,10 +296,15 @@ function Goals.open()
 	end
 end
 
--- from the HUD gift chip: the sheet with its PLAY GIFTS section, even early in the tutorial
+-- from the HUD's gift key: the sheet on its GIFTS tab, even early in the tutorial
 function Goals.openGifts()
 	forGifts = true
-	Goals.open()
+	tab = 2
+	if open then
+		rebuild()
+	else
+		Goals.toggle()
+	end
 end
 
 function Goals.close()
@@ -392,52 +313,9 @@ function Goals.close()
 	end
 end
 
-close.Activated:Connect(Goals.close)
 GiftRows.changed = function()
-	if open and shape() ~= builtShape then
+	if open then
 		rebuild()
-	end
-end
-
--- gamepad: B closes; a gamepad player starts on a chest's OPEN, else the first pin, else the X
-Pad.menu(panel, {
-	first = function()
-		local chest = body:FindFirstChild("OpenDaily", true)
-			or body:FindFirstChild("OpenWeekly", true)
-		if chest and chest:IsA("GuiObject") then
-			return chest
-		end
-		for _, d in body:GetDescendants() do
-			if d:IsA("TextButton") and string.sub(d.Name, 1, 3) == "Pin" then
-				return d
-			end
-		end
-		return close
-	end,
-	close = Goals.close,
-})
-
--- new state from the server: rebuild when the list changed, else just move the bars and numbers
-local function apply()
-	state.Server = serverSet
-	if shape() ~= builtShape then
-		rebuild()
-		return
-	end
-	local i = 0
-	for _, name in ORDER do
-		local set = state[name]
-		if set then
-			for _, g in set.goals do
-				i += 1
-				local view = rowViews[i]
-				if view then
-					view.fill.Size =
-						UDim2.fromScale(math.clamp(g.progress / math.max(g.target, 1), 0, 1), 1)
-					view.amount.Text = `{shortNumber(g.progress)}/{shortNumber(g.target)}`
-				end
-			end
-		end
 	end
 end
 
@@ -445,55 +323,41 @@ function Goals.start()
 	Net.waitFor("Goals").OnClientEvent:Connect(function(newState, serverNow)
 		if typeof(newState) == "table" then
 			state = newState
+			state.Server = serverSet
 			if typeof(serverNow) == "number" then
 				clockOffset = serverNow - os.time()
 			end
 			PinnedGoals.setGoals(newState)
-			apply()
 		end
 	end)
 	Net.waitFor("ServerGoal").OnClientEvent:Connect(function(set, serverNow)
 		serverSet = if typeof(set) == "table" and typeof(set.goals) == "table" then set else nil
+		state.Server = serverSet
 		if typeof(serverNow) == "number" then
 			clockOffset = serverNow - os.time()
 		end
 		PinnedGoals.setServer(serverSet, if typeof(serverNow) == "number" then serverNow else nil)
-		apply()
-	end)
-	-- challenges or chests changed: redraw
-	Challenges.changed:Connect(function()
-		if open and shape() ~= builtShape then
-			rebuild()
-		end
-	end)
-	-- pins changed (here or from a card's X): redraw the pin buttons
-	PinnedGoals.changed:Connect(function()
-		if open then
-			rebuild()
-		end
 	end)
 	local last = 0
 	RunService.RenderStepped:Connect(function()
+		local m = modal
 		local step = (player:GetAttribute("Tutorial") or 99) :: number
-		panel.Visible = open
-			and player:GetAttribute("DataReady") == true
-			and (forGifts or OnboardingRules.reached(step, Onboarding.Steps.Goal, Onboarding))
-			and (forGifts or next(state) ~= nil)
+		if m then
+			m.cover.Visible = open
+				and player:GetAttribute("DataReady") == true
+				and (forGifts or OnboardingRules.reached(step, Onboarding.Steps.Goal, Onboarding))
+				and (forGifts or next(state) ~= nil)
+		end
 		local now = os.clock()
-		if now - last < 0.5 then
+		if not open or now - last < 0.5 then
 			return
 		end
 		last = now
-		if open and shape() ~= builtShape then
-			rebuild() -- the screen changed size: refit the sheet
-		end
-		tickCountdowns()
-		if now < fullUntil then
-			Loc.set(countPill, "MaxPinned", { n = QuestConfig.Pins.Max })
-			countPill.BackgroundColor3 = C.red
-		elseif countPill.BackgroundColor3 == C.red then
-			countPill.BackgroundColor3 = C.gold
+		-- a row changed (progress, a pin, a chest, a gift): redraw; else just the clocks
+		if keyOf() ~= builtKey then
 			rebuild()
+		else
+			tick()
 		end
 	end)
 end
