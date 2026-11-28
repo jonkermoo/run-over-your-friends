@@ -8,6 +8,8 @@
 -- goes on behind it; it counts as a menu (Popups.addBusy), so the phone driving buttons hide while it's open.
 -- The server sends spots once a second only while it's open (MapOpen / MapDots, server/CityMapService); dots
 -- slide between updates. Your own arrow follows your character every frame.
+-- Purple squares mark the areas you can teleport to (Config/Teleport): tap one and its panel's TELEPORT key
+-- sends you there, car and all (server/TeleportService), then counts down the cooldown.
 
 local ContextActionService = game:GetService("ContextActionService")
 local Players = game:GetService("Players")
@@ -16,6 +18,11 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local Cfg = require(ReplicatedStorage.Shared.Config.CityMap)
+local Country = require(ReplicatedStorage.Shared.Config.Country)
+local Suburbs = require(ReplicatedStorage.Shared.Config.Suburbs)
+local TeleportCfg = require(ReplicatedStorage.Shared.Config.Teleport)
+local TeleportRules = require(ReplicatedStorage.Shared.Rules.Teleport)
+local World = require(ReplicatedStorage.Shared.Config.World)
 local Loc = require(ReplicatedStorage.Shared.Loc)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Rules = require(ReplicatedStorage.Shared.Rules.CityMap)
@@ -51,8 +58,10 @@ local modal = Style.modal(
 			{ icon = "pinw", label = Style.upper(Loc.source("PLAYER")) },
 			{ icon = "crown", label = Style.upper(Loc.source("EVENT LEADER")) },
 			{ icon = "trophy", label = Style.upper(Loc.source("LIVE EVENT")) },
+			{ box = TeleportCfg.RingColour, label = Style.upper(Loc.source("TELEPORT")) },
 		},
 		me = Style.upper(Loc.source("ME")),
+		teleport = Style.upper(Loc.source("TELEPORT")),
 	}),
 	"Sheet"
 )
@@ -109,6 +118,9 @@ local function layer(name: string, z: number): Frame
 	return f
 end
 local placesLayer = layer("Places", 2)
+-- every mark is ZIndex 1 in its layer, so layers stack in the order made: the teleport squares go in before the
+-- players' marks, so one never hides a player (your own arrow at the spawn plaza)
+local teleportLayer = layer("Teleports", 2)
 local othersLayer = layer("Others", 3)
 local friendsLayer = layer("Friends", 4)
 local selfLayer = layer("You", 6)
@@ -155,9 +167,49 @@ local function placeLabel(parent: Instance, text: string, u: number, v: number):
 	return holder
 end
 
+-- the teleport areas (Config/Teleport) and their squares; a place label on the same spot gives way to the square
+local areas = TeleportRules.areas(TeleportCfg.Places, World.Map, Suburbs.Hoods, Country.Moto.Rect)
+local rings: { [string]: { holder: Frame, ring: GuiObject, name: Frame } } = {}
+
 for _, p in Cfg.Places do
-	local u, v = Rules.toMap(p.x, p.z, Cfg)
-	placeLabel(placesLayer, p.name, u, v).Name = p.key
+	if not TeleportRules.find(areas, p.key) then
+		local u, v = Rules.toMap(p.x, p.z, Cfg)
+		placeLabel(placesLayer, p.name, u, v).Name = p.key
+	end
+end
+
+for _, a in areas do
+	local u, v = Rules.toMap(a.x, a.z, Cfg)
+	local holder = Instance.new("Frame")
+	holder.Name = a.key
+	holder.BackgroundTransparency = 1
+	holder.AnchorPoint = Vector2.new(0.5, 0.5)
+	holder.Position = UDim2.fromScale(u, v)
+	holder.Size = UDim2.fromOffset(TeleportCfg.RingPicked, TeleportCfg.RingPicked)
+	holder.Parent = teleportLayer
+	-- a kit box: purple with an ink edge (the picked one is yellow and bigger)
+	local ring = Style.build(
+		holder,
+		Style.Kit.box(
+			0,
+			0,
+			TeleportCfg.RingPicked,
+			TeleportCfg.RingPicked,
+			TeleportCfg.RingColour,
+			{ shine = true }
+		)
+	)
+	ring.Name = "Ring"
+	ring.AnchorPoint = Vector2.new(0.5, 0.5)
+	ring.Position = UDim2.fromScale(0.5, 0.5)
+	local grow = Instance.new("UIScale")
+	grow.Scale = TeleportCfg.Ring / TeleportCfg.RingPicked
+	grow.Parent = ring
+	-- its name shows under it while it's picked
+	local name = placeLabel(holder, a.name, 0.5, 1)
+	name.Position = UDim2.new(0.5, 0, 1, 12)
+	name.Visible = false
+	rings[a.key] = { holder = holder, ring = ring, name = name }
 end
 
 local eventPin = Instance.new("Frame")
@@ -204,6 +256,8 @@ local dots: { [number]: Dot } = {}
 local friends: { [number]: boolean } = {}
 local leaderId = 0
 local selectedId: number? = nil
+local selectedArea: TeleportRules.Area? = nil
+local tpAnswer = "" -- the server's last refusal, shown on the panel until the next pick
 local isOpen = false
 
 -- whether a player is one of yours (asked once each; Studio test players count when Config says so)
@@ -379,7 +433,7 @@ end
 
 local function refreshCard()
 	local p = selectedId and Players:GetPlayerByUserId(selectedId)
-	refs.Picked.Visible = p ~= nil
+	refs.Picked.Visible = p ~= nil and selectedArea == nil
 	if not p then
 		return
 	end
@@ -417,9 +471,69 @@ local function refreshCard()
 	Style.setText(refs.PickedLine, if tag then tag .. " | " .. line else line)
 end
 
+-- the teleport panel: the picked area, and the key's cooldown or why the server said no
+local REFUSED = {
+	Cooldown = "NOT READY YET",
+	Passenger = "ONLY THE DRIVER CAN",
+	Event = "TOO CLOSE TO THE EVENT",
+	Dead = "WAIT TO RESPAWN",
+	Unknown = "NO ROOM THERE, TRY AGAIN",
+}
+local goKey = refs.Go :: GuiButton
+refs.Area.Visible = false
+local function refreshTeleport()
+	local a = selectedArea
+	refs.Area.Visible = a ~= nil
+	if not a then
+		return
+	end
+	refs.Picked.Visible = false
+	Style.setText(refs.AreaName, Loc.source(a.name))
+	local readyAt = player:GetAttribute("TeleportReadyAt")
+	local left = TeleportRules.secondsLeft(
+		workspace:GetServerTimeNow(),
+		if typeof(readyAt) == "number" then readyAt else 0
+	)
+	local words = if left > 0
+		then Loc.text("TeleportReady", { time = string.format("%d:%02d", left // 60, left % 60) })
+		else Loc.source("TELEPORT")
+	Style.setKeyText(goKey, words, Style.keySize(words, 300, { 18, 12 }))
+	Style.setKey(goKey, if left > 0 then "gy" else "o", left > 0)
+	Style.setText(
+		refs.AreaLine,
+		Loc.source(if tpAnswer ~= "" then tpAnswer else "YOU AND YOUR CAR")
+	)
+end
+
+local function showRings()
+	for key, r in rings do
+		local on = selectedArea ~= nil and selectedArea.key == key
+		local grow = r.ring:FindFirstChildOfClass("UIScale")
+		if grow then
+			grow.Scale = if on then 1 else TeleportCfg.Ring / TeleportCfg.RingPicked
+		end
+		Style.setBox(
+			r.ring,
+			Color3.fromHex(if on then TeleportCfg.RingPickedColour else TeleportCfg.RingColour)
+		)
+		r.name.Visible = on
+		r.holder.ZIndex = if on then 2 else 1
+	end
+end
+
+local function pickArea(a: TeleportRules.Area?)
+	selectedArea = a
+	tpAnswer = ""
+	showRings()
+	refreshTeleport()
+end
+
 local function pick(id: number?)
 	selectedId = id
 	setRing(id)
+	if selectedArea then
+		pickArea(nil)
+	end
 	refreshCard()
 end
 
@@ -480,6 +594,21 @@ local function pickAt(pos: Vector2)
 	local a, sz = picture.AbsolutePosition, picture.AbsoluteSize
 	if pos.X < a.X or pos.Y < a.Y or pos.X > a.X + sz.X or pos.Y > a.Y + sz.Y then
 		return
+	end
+	-- a teleport square beats a player's mark
+	do
+		local rpts, keys = {}, {}
+		for key, r in rings do
+			local m = r.ring.AbsolutePosition + r.ring.AbsoluteSize / 2
+			table.insert(rpts, { x = m.X, y = m.Y })
+			table.insert(keys, key)
+		end
+		local i = Rules.pick(rpts, pos.X, pos.Y, TeleportCfg.TapRadius * Style.scale())
+		if i then
+			pick(nil)
+			pickArea(TeleportRules.find(areas, keys[i]))
+			return
+		end
 	end
 	local pts, ids = {}, {}
 	for id, d in dots do
@@ -698,7 +827,7 @@ local function draw()
 		local u, v = Rules.toMap(d.x, d.z, Cfg)
 		d.holder.Position = UDim2.fromScale(u, v)
 		if d.mark.Name == "Arrow" then
-			d.mark.Rotation = d.h + 180
+			d.mark.Rotation = d.h -- the pixel arrow points up the screen at heading 0
 		end
 		d.crown.Visible = d.id == leaderId
 	end
@@ -714,6 +843,7 @@ local function draw()
 			end
 		end
 		refreshCard()
+		refreshTeleport()
 	end
 end
 
@@ -777,6 +907,22 @@ end
 function CityMap.start()
 	Net.waitFor("MapDots").OnClientEvent:Connect(onDots)
 	close.Activated:Connect(CityMap.close)
+	Style.onTap(goKey, function()
+		local a = selectedArea
+		if a then
+			tpAnswer = ""
+			Net.remote("Teleport"):FireServer(a.key)
+		end
+	end)
+	Net.waitFor("Teleport").OnClientEvent:Connect(function(ok: any, reason: any)
+		if ok == true then
+			pickArea(nil)
+			CityMap.close()
+			return
+		end
+		tpAnswer = if typeof(reason) == "string" then REFUSED[reason] or "" else ""
+		refreshTeleport()
+	end)
 	Popups.addBusy(CityMap.isOpen)
 	Pad.menu(sheet, {
 		first = function()

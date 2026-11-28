@@ -677,33 +677,68 @@ end
 
 ---------------------------------------------------------------------------------------------------------------
 -- city map: one well holding the map (drawn by the client into the "Map" slot), with the zoom keys, the key to
--- the marks and the picked player's panel over it
+-- the marks and, top left, the picked player's panel or the picked teleport area's (its name, a line, TELEPORT)
 
-export type CityMap = { sub: string, legend: { { icon: string, label: string } }, me: string }
+-- a mark in the key: a pixel icon, or a plain square in `box` colour (a teleport ring)
+export type MapMark = { icon: string?, box: string?, label: string }
+export type CityMap = {
+	sub: string,
+	legend: { MapMark },
+	me: string,
+	teleport: string, -- the TELEPORT key's words (the longest it will show)
+}
 
 SheetSpec.MapWindow = { 879, 393 }
+SheetSpec.MapKeyPer = 3 -- marks per row of the key once there are more than five
 
 function SheetSpec.cityMap(m: CityMap): Node
+	-- the key: one row, or rows of three in columns as wide as their longest word
+	local per = if #m.legend > 5 then SheetSpec.MapKeyPer else #m.legend
+	local colW: { number } = {}
+	for i, it in m.legend do
+		local col = (i - 1) % per + 1
+		colW[col] = math.max(colW[col] or 0, 30 + Kit.len(it.label) * 12 + 18)
+	end
 	local key: { Node } = {}
-	local x = 12
-	for _, it in m.legend do
-		table.insert(key, Kit.icon(it.icon, x, 12, 2, "w"))
+	local rows = math.ceil(#m.legend / per)
+	for i, it in m.legend do
+		local col, row = (i - 1) % per + 1, (i - 1) // per
+		local x = 12
+		for c = 1, col - 1 do
+			x += colW[c]
+		end
+		local y = 12 + row * 30
+		if it.box then
+			table.insert(key, Kit.box(x + 3, y + 3, 18, 18, it.box))
+		else
+			table.insert(key, Kit.icon(it.icon or "pinw", x, y, 2, "w"))
+		end
 		table.insert(
 			key,
-			Kit.text(x + 30, 18, Kit.len(it.label) * 12, 12, it.label, { raw = true })
+			Kit.text(x + 30, y + 6, Kit.len(it.label) * 12, 12, it.label, { raw = true })
 		)
-		x += 30 + Kit.len(it.label) * 12 + 18
 	end
+	local keyW = 12 - 6
+	for _, w in colW do
+		keyW += w
+	end
+	local keyH = 48 + (rows - 1) * 30
 	local well = Kit.well(18, 84, 885, 399, {
 		Kit.slot(3, 3, SheetSpec.MapWindow[1], SheetSpec.MapWindow[2], "Map"),
 		Kit.keyIcon(819, 12, 48, "b", "plus", { sc = 2, name = "ZoomIn" }),
 		Kit.keyIcon(819, 66, 48, "b", "minus", { sc = 2, name = "ZoomOut" }),
 		Kit.key(795, 336, 72, 48, "w", m.me, { s = 12, name = "ZoomMe" }),
-		Kit.panel(12, 336, Kit.snap(x - 6 + 2), 48, key, { name = "Key" }),
+		Kit.panel(12, 384 - keyH, Kit.snap(keyW + 2), keyH, key, { name = "Key" }),
 		Kit.panel(12, 12, 330, 78, {
 			Kit.text(15, 15, 300, 18, "", { name = "PickedName", raw = true }),
 			Kit.text(15, 45, 300, 12, "", { c = "y", name = "PickedLine", raw = true }),
 		}, { name = "Picked" }),
+		-- in the picked player's place while a teleport ring is picked
+		Kit.panel(12, 12, 330, 135, {
+			Kit.text(15, 15, 300, 18, "", { name = "AreaName", raw = true }),
+			Kit.text(15, 45, 300, 12, "", { c = "y", name = "AreaLine", raw = true }),
+			Kit.key(15, 69, 300, 48, "o", m.teleport, { s = 18, name = "Go" }),
+		}, { name = "Area", lap = true }),
 	}, { name = "MapWell" })
 	return SheetSpec.sheet("CITY MAP", "map", { well }, { sub = m.sub, name = "MapCard" })
 end

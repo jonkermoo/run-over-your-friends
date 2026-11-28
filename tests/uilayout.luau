@@ -1039,8 +1039,10 @@ return function(check: (string, boolean) -> ())
 				{ icon = "pinw", label = "JUGADOR" },
 				{ icon = "crown", label = "LÍDER DEL EVENTO" },
 				{ icon = "trophy", label = "EVENTO EN VIVO" },
+				{ box = "#9b6bff", label = "TELETRANSPORTE" },
 			},
 			me = "YO",
+			teleport = "TELETRANSPORTE",
 		})
 	)
 end

@@ -189,3 +189,5 @@ DealEnds,DEAL ENDS IN {time},,,LA OFERTA TERMINA EN {time},A OFERTA ACABA EM {ti
 MoneyFree,{money} FREE,,,{money} GRATIS,{money} GRÁTIS
 CostsHave,THE {car} COSTS {price}. YOU HAVE {cash}.,,,EL {car} CUESTA {price}. TIENES {cash}.,O {car} CUSTA {price}. VOCÊ TEM {cash}.
 PlusCash,+{money} CASH,,,+{money} EN EFECTIVO,+{money} EM DINHEIRO
+TourNextCarReady,"You have {cash}: you can buy it now! Finish the tutorial for +{bonus} more.",,,"Tienes {cash}: ¡ya puedes comprarlo! Termina el tutorial y gana +{bonus} más.","Você tem {cash}: já pode comprar! Termine o tutorial e ganhe mais +{bonus}."
+TeleportReady,READY IN {time},,,LISTO EN {time},PRONTO EM {time}
