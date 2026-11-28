@@ -57,15 +57,14 @@ function PadControls.start(gui: ScreenGui, opts: Options)
 
 	local card = Style.panel(gui)
 	card.Name = "PadControls"
-	card.AnchorPoint = Vector2.new(1, 1)
-	card.Position = UDim2.new(1, -CFG.Margin, 1, -CFG.Margin)
+	card.AnchorPoint = Vector2.new(0, 1)
+	card.Position = UDim2.new(0, CFG.Margin, 1, -CFG.Margin)
 	card.Visible = false
 	local edge = Instance.new("Frame")
-	edge.BackgroundColor3 = C.pink
-	edge.BorderSizePixel = 0
+	edge.BackgroundTransparency = 1
 	edge.Size = UDim2.new(0, 4, 1, 0)
 	edge.Parent = card
-	local title = Style.label(card, "CONTROLS", 17, F.display, C.pink)
+	local title = Style.title(card, "Controls", 20)
 	title.TextXAlignment = Enum.TextXAlignment.Left
 	title.Position = UDim2.fromOffset(PAD + 4, PAD - 2)
 	title.Size = UDim2.fromOffset(100, CFG.TitleHeight)
@@ -94,7 +93,7 @@ function PadControls.start(gui: ScreenGui, opts: Options)
 				)
 				row.Size = UDim2.new(1, -PAD * 2 - 4, 0, CFG.PadRowHeight)
 				row.Parent = card
-				local label = Style.label(row, r.label, 14, F.bold, C.text)
+				local label = Style.label(row, r.label, 18, F.medium, C.text)
 				label.AutoLocalize = false
 				label.TextXAlignment = Enum.TextXAlignment.Left
 				label.Size = UDim2.new(0, 200, 1, 0)

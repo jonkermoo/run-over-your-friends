@@ -1,5 +1,5 @@
 --!strict
--- The SETTINGS tile left of the cash box (it took the MUSIC and UI tiles' place) and its panel
+-- The SETTINGS tile (a gear tile in the HUD menu's sixth slot) and its panel
 -- (Config/Settings): Music on/off (client/Music, saved), Show UI on/off (client/HideUi; U still toggles it)
 -- and who can ride in my car (Config/Riders, saved with SetRideMode; the server enforces it). The tile stays
 -- up while the UI is hidden. Tap or click it, or press the gamepad's View button; X, the tile again or B
@@ -34,23 +34,32 @@ Style.fit(gui)
 
 ---------------------------------------------------------------- the tile
 
-local tile = Instance.new("TextButton")
+-- a steel gear tile in the HUD menu's sixth slot (client/HudGroups leaves it empty); it lives in this gui so it
+-- stays up while the UI is hidden
+local tile = Style.tile(gui, C.steel, "gear", "Settings")
 tile.Name = "SettingsButton"
-tile.AutoButtonColor = false
-tile.BackgroundColor3 = C.panel
-tile.BorderSizePixel = 0
-tile.Text = ""
-tile.AnchorPoint = Vector2.new(1, 0)
-tile.Position = UDim2.new(1, -(14 + 196 + Cfg.TileGap), 0, 8)
-tile.Size = UDim2.fromOffset(Cfg.TileWidth, Cfg.TileHeight)
-tile.Parent = gui
-Style.shadow(tile)
-local tileTag = Style.label(tile, "GAME", 11, F.heavy, C.yellow)
-tileTag.Position = UDim2.fromOffset(0, 6)
-tileTag.Size = UDim2.new(1, 0, 0, 12)
-local tileWord = Style.label(tile, "SETTINGS", 19, F.display, C.text)
-tileWord.Position = UDim2.fromOffset(0, 20)
-tileWord.Size = UDim2.new(1, 0, 0, 26)
+local function follow(slot: GuiObject)
+	local function place()
+		local k = Style.scale()
+		local at = slot.AbsolutePosition - gui.AbsolutePosition
+		tile.Position = UDim2.fromOffset(at.X / k, at.Y / k)
+		local name = tile:FindFirstChild("Name") :: GuiObject?
+		local hudName = slot.Parent and slot.Parent:FindFirstChild("GarageButton")
+		local shown = hudName and hudName:FindFirstChild("Name") :: GuiObject?
+		if name and shown then
+			name.Visible = shown.Visible
+		end
+	end
+	slot:GetPropertyChangedSignal("AbsolutePosition"):Connect(place)
+	gui:GetPropertyChangedSignal("AbsolutePosition"):Connect(place)
+	place()
+end
+task.spawn(function()
+	local hud = player:WaitForChild("PlayerGui"):WaitForChild("Hud")
+	follow(
+		hud:WaitForChild("LeftGroup"):WaitForChild("Menu"):WaitForChild("SettingsSlot") :: GuiObject
+	)
+end)
 
 ---------------------------------------------------------------- the panel
 

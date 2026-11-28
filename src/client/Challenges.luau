@@ -622,7 +622,7 @@ local function maybeNudge()
 end
 
 -- a mark on the GOALS tab: chests wait, or today's challenges are new and the sheet wasn't opened yet
-local mark: Frame? = nil
+local mark: TextLabel? = nil
 local function updateMark()
 	local s = state
 	if not mark then
@@ -631,20 +631,11 @@ local function updateMark()
 		if not tab then
 			return
 		end
-		local m = Instance.new("Frame")
+		local m = Style.badge(tab :: GuiObject, "!")
 		m.Name = "ChallengeMark"
-		m.AnchorPoint = Vector2.new(0.5, 0.5)
-		m.Position = UDim2.new(1, -2, 0, 2)
-		m.Size = UDim2.fromOffset(14, 14)
-		m.Rotation = 45
-		m.BackgroundColor3 = C.pink
-		m.BorderSizePixel = 0
-		m.ZIndex = 5
-		Style.stroke(m, C.ink, 2, 0)
-		m.Parent = tab
 		mark = m
 	end
-	local m = mark :: Frame
+	local m = mark :: TextLabel
 	m.Visible = s ~= nil and (waiting(s) > 0 or (fresh(s) and not seen.sheet))
 end
 

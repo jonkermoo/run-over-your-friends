@@ -7,6 +7,7 @@ type Config = {
 	RefWidth: number,
 	RefHeight: number,
 	MinScale: number,
+	MaxScale: number,
 	SmallScreen: number,
 	ThumbZoneWidth: number,
 	ThumbZoneTop: number,
@@ -15,9 +16,13 @@ type Config = {
 }
 type Jump = { size: number, right: number, bottom: number }
 
--- the scale for a screen with this much GUI area: 1 when the layout fits, smaller when it doesn't
+-- the scale for a screen with this much GUI area: 1 at the reference size, smaller or bigger with the screen
 function Layout.scale(width: number, height: number, cfg: Config): number
-	return math.clamp(math.min(width / cfg.RefWidth, height / cfg.RefHeight), cfg.MinScale, 1)
+	return math.clamp(
+		math.min(width / cfg.RefWidth, height / cfg.RefHeight),
+		cfg.MinScale,
+		cfg.MaxScale
+	)
 end
 
 -- where a menu sheet's middle goes, from the GUI's top (layout px): the middle of the screen, nudged down

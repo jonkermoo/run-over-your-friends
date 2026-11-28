@@ -286,7 +286,8 @@ end
 
 -- Colour an object as a surface of colour c: lighter top, the colour, a darker band at the bottom, chevrons,
 -- the darker inner ring, the ink outline and the hard shadow. The gradient also tints the object's own text, so
--- surfaces never carry text themselves: buttons draw theirs in a child label (Style.button).
+-- surfaces never carry text themselves: buttons draw theirs in a child label (Style.button). The chevrons are a
+-- child ImageLabel, so a UIListLayout/UIGridLayout must sit in an inner frame, never in the surface itself.
 function Style.surface(obj: GuiObject, c: Color3, radius: number?): GuiObject
 	local r = radius or P.CornerTile
 	obj.BackgroundColor3 = WHITE
@@ -774,6 +775,122 @@ function Style.cardTitle(card: GuiObject, text: string, icon: string?): Frame
 	l.Position = UDim2.fromOffset(x, 0)
 	l.Size = UDim2.new(1, -x, 1, 0)
 	l.ZIndex = t.ZIndex
+	return t
+end
+
+---------------------------------------------------------------------------------------------------------------
+-- HUD pieces (sizes in Config/HudLayout)
+
+local HL = require(ReplicatedStorage.Shared.Config.HudLayout)
+
+-- a menu tile: a colour surface with its icon poking out of the top and its name hanging across the bottom edge
+function Style.tile(parent: Instance, c: Color3, icon: string, name: string?): TextButton
+	local b = Instance.new("TextButton")
+	b.AutoButtonColor = false
+	b.Text = ""
+	b.Size = UDim2.fromOffset(HL.Tile, HL.Tile)
+	b.Parent = parent
+	Style.surface(b, c, P.CornerTile)
+	local i = Style.icon(b, icon, HL.TileIcon)
+	i.AnchorPoint = Vector2.new(0.5, 0.5)
+	i.Position = UDim2.new(0.5, 0, 0.5, -HL.IconRaise)
+	i.ZIndex = b.ZIndex + 2
+	if name then
+		local l = Style.title(b, name, HL.TileName)
+		l.Name = "Name"
+		l.AnchorPoint = Vector2.new(0.5, 1)
+		l.Position = UDim2.new(0.5, 0, 1, HL.NameDrop)
+		l.Size = UDim2.fromOffset(HL.Tile, HL.TileName + 4)
+		l.ZIndex = b.ZIndex + 3
+	end
+	press(b)
+	return b
+end
+
+export type Tracker = {
+	frame: TextButton,
+	icon: ImageLabel,
+	name: TextLabel,
+	value: TextLabel,
+	bar: Frame,
+	fill: Frame,
+}
+
+-- a bare HUD row: an icon, a stroked name and number, and a bar under them (next car, pinned goals)
+function Style.tracker(parent: Instance, icon: string, barColor: Color3): Tracker
+	local f = Instance.new("TextButton")
+	f.Name = "Tracker"
+	f.AutoButtonColor = false
+	f.Text = ""
+	f.BackgroundTransparency = 1
+	local h = HL.TrackText + 4 + HL.TrackLine + P.Bar
+	f.Size = UDim2.fromOffset(HL.RightWidth, h)
+	f.Parent = parent
+	local i = Style.icon(f, icon, HL.TrackIcon)
+	i.AnchorPoint = Vector2.new(0, 0.5)
+	i.Position = UDim2.fromScale(0, 0.5)
+	local x = HL.TrackIcon + HL.TrackGap
+	local name = Style.title(f, "", HL.TrackText)
+	name.Name = "Name"
+	name.AutoLocalize = false
+	name.TextXAlignment = Enum.TextXAlignment.Left
+	name.TextTruncate = Enum.TextTruncate.AtEnd
+	name.Position = UDim2.fromOffset(x, 0)
+	name.Size = UDim2.new(0.68, -x, 0, HL.TrackText + 4)
+	local value = Style.title(f, "", HL.TrackText)
+	value.Name = "Value"
+	value.AutoLocalize = false
+	value.TextXAlignment = Enum.TextXAlignment.Right
+	value.AnchorPoint = Vector2.new(1, 0)
+	value.Position = UDim2.fromScale(1, 0)
+	value.Size = UDim2.new(0.32, 0, 0, HL.TrackText + 4)
+	value.TextColor3 = Style.shade(barColor, 0.45)
+	local back, fill = Style.bar(f, barColor)
+	back.Position = UDim2.new(0, x, 1, -P.Bar)
+	back.Size = UDim2.new(1, -x, 0, P.Bar)
+	Style.shadow(back)
+	return { frame = f, icon = i, name = name, value = value, bar = back, fill = fill }
+end
+
+-- a toast: a colour surface pill with an icon breaking its left edge and stroked words (and an optional number)
+function Style.toast(
+	parent: Instance,
+	c: Color3,
+	icon: string?,
+	text: string,
+	small: boolean?
+): Frame
+	local h = if small then HL.ToastSmall else HL.ToastHeight
+	local size = if small then HL.ToastTextSmall else HL.ToastText
+	local iconSize = if small then HL.ToastIconSmall else HL.ToastIcon
+	local t = Instance.new("Frame")
+	t.Name = "Toast"
+	t.Size = UDim2.fromOffset(0, h)
+	t.Parent = parent
+	Style.surface(t, c, P.CornerButton)
+	local left = 20
+	if icon then
+		local i = Style.icon(t, icon, iconSize)
+		i.AnchorPoint = Vector2.new(0, 0.5)
+		i.Position = UDim2.new(0, 2, 0.5, -6)
+		i.ZIndex = t.ZIndex + 2
+		left = iconSize + 2
+	end
+	local l = Style.title(t, text, size)
+	l.Name = "Text"
+	l.AutoLocalize = false
+	l.RichText = true
+	l.TextXAlignment = Enum.TextXAlignment.Left
+	l.Position = UDim2.fromOffset(left, 0)
+	l.Size = UDim2.new(1, -left, 1, 0)
+	l.ZIndex = t.ZIndex + 2
+	local function fit()
+		local pop = t:FindFirstChildOfClass("UIScale")
+		local s = currentScale * (if pop then pop.Scale else 1)
+		t.Size = UDim2.fromOffset(math.ceil(left + l.TextBounds.X / s + 20), h)
+	end
+	l:GetPropertyChangedSignal("TextBounds"):Connect(fit)
+	fit()
 	return t
 end
 

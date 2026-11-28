@@ -21,6 +21,7 @@ local DriveHudRules = require(ReplicatedStorage.Shared.Rules.DriveHud)
 local DailyRules = require(ReplicatedStorage.Shared.Rules.Daily)
 local Economy = require(ReplicatedStorage.Shared.Config.Economy)
 local GarageRules = require(ReplicatedStorage.Shared.Rules.Garage)
+local HudLayout = require(ReplicatedStorage.Shared.Config.HudLayout)
 local Icons = require(ReplicatedStorage.Shared.Config.Icons)
 local LayoutConfig = require(ReplicatedStorage.Shared.Config.Layout)
 local LayoutRules = require(ReplicatedStorage.Shared.Rules.Layout)
@@ -60,52 +61,45 @@ Style.fit(gui)
 
 ---------------------------------------------------------------- money and pop-ups
 
--- top right: the money in a parking-bay box (white painted lines round asphalt)
-local moneyBox = Style.panel(gui)
-moneyBox.AnchorPoint = Vector2.new(1, 0)
-moneyBox.Position = UDim2.new(1, -14, 0, 8)
-moneyBox.Size = UDim2.fromOffset(196, 54)
-Style.stroke(moneyBox, C.text, 3, 0)
-local moneyScale = Instance.new("UIScale")
-moneyScale.Parent = moneyBox
-local cashTag = Style.label(moneyBox, "CASH", 11, F.heavy, C.yellow)
-cashTag.AnchorPoint = Vector2.new(1, 0)
-cashTag.Position = UDim2.new(1, -12, 0, 5)
-cashTag.Size = UDim2.fromOffset(60, 12)
-cashTag.TextXAlignment = Enum.TextXAlignment.Right
-local moneyLabel = Style.label(moneyBox, "$0", 30, F.display, C.money)
-moneyLabel.AnchorPoint = Vector2.new(1, 0)
-moneyLabel.Position = UDim2.new(1, -12, 0, 17)
-moneyLabel.Size = UDim2.new(1, -20, 0, 32)
-moneyLabel.TextXAlignment = Enum.TextXAlignment.Right
-moneyLabel.TextScaled = true
-local moneyFit = Instance.new("UITextSizeConstraint")
-moneyFit.MaxTextSize = 30
-moneyFit.Parent = moneyLabel
-
--- the feed under the money: gains and messages stack downwards and fade, the newest on top
-local feed = Instance.new("Frame")
-feed.BackgroundTransparency = 1
-feed.AnchorPoint = Vector2.new(1, 0)
-feed.Position = UDim2.new(1, -14, 0, 172)
-feed.Size = UDim2.fromOffset(320, 260)
-feed.Parent = gui
+-- the driving HUD's groups (client/HudGroups): cash and menu on the left, a column on the right, toasts bottom left
+local groups = require(script.Parent.HudGroups).build(gui)
+local moneyBox = groups.cash
+local moneyScale = groups.cashScale
+local moneyLabel = groups.cashLabel
+local feed = groups.toasts
 local feedItems: { GuiObject } = {}
 
--- under the money: the friend bonus chip while Roblox friends are in the server (the feed moves down for it)
-local friendChip = Style.pill(gui, "", C.pink)
+-- bottom left: the friend bonus line while Roblox friends are in the server (the toasts stack above it)
+local friendChip = Style.toast(gui, C.green, "people", "", true)
 friendChip.Name = "FriendChip"
-friendChip.TextColor3 = C.text
-friendChip.AnchorPoint = Vector2.new(1, 0)
-friendChip.Position = UDim2.new(1, -14, 0, 166) -- under the next-car bar and gift chip (client/NextCar, GiftChip)
+friendChip.AnchorPoint = Vector2.new(0, 1)
+friendChip.Position = UDim2.new(0, HudLayout.Toasts[1], 1, -HudLayout.Toasts[2])
 friendChip.Visible = false
 local function refreshFriends()
 	local n = (player:GetAttribute("Friends") or 0) :: number
 	local pct =
 		SocialRules.friendPercent(n, SocialConfig.FriendBonusPer, SocialConfig.FriendBonusMax)
-	Loc.set(friendChip, if n == 1 then "FriendsHere1" else "FriendsHere", { n = n, pct = pct })
+	Loc.set(
+		friendChip:FindFirstChild("Text") :: TextLabel,
+		if n == 1 then "FriendsHere1" else "FriendsHere",
+		{ n = n, pct = pct }
+	)
 	friendChip.Visible = n > 0
-	feed.Position = UDim2.new(1, -14, 0, if n > 0 then 194 else 172)
+	Hud.placeToasts()
+end
+
+-- the toasts and the friend line stack above whatever sits at the bottom left (the controls card or KEYS chip)
+local bottomLeft: { GuiObject } = {}
+function Hud.placeToasts()
+	local base = HudLayout.Toasts[2]
+	for _, g in bottomLeft do
+		if g.Visible then
+			base = math.max(base, HudLayout.Toasts[2] + g.Size.Y.Offset + HudLayout.ToastGap)
+		end
+	end
+	friendChip.Position = UDim2.new(0, HudLayout.Toasts[1], 1, -base)
+	local up = if friendChip.Visible then HudLayout.ToastSmall + HudLayout.ToastGap else 0
+	feed.Position = UDim2.new(0, HudLayout.Toasts[1], 1, -base - up)
 end
 
 local function fadeOut(obj: GuiObject, seconds: number)
@@ -114,19 +108,22 @@ local function fadeOut(obj: GuiObject, seconds: number)
 		if d:IsA("TextLabel") then
 			TweenService:Create(d, info, { TextTransparency = 1, BackgroundTransparency = 1 })
 				:Play()
+		elseif d:IsA("ImageLabel") then
+			TweenService:Create(d, info, { ImageTransparency = 1 }):Play()
 		elseif d:IsA("Frame") and d.BackgroundTransparency < 1 then
 			TweenService:Create(d, info, { BackgroundTransparency = 1 }):Play()
-		elseif d:IsA("UIStroke") then
+		elseif d:IsA("UIStroke") or d:IsA("UIShadow") then
 			TweenService:Create(d, info, { Transparency = 1 }):Play()
 		end
 	end
 end
 
+-- toasts stack upward from the bottom left, the newest at the bottom
 local function pushFeed(item: GuiObject, hold: number, height: number)
-	local h = height + 10
+	local h = height + HudLayout.ToastGap
 	for _, other in feedItems do
 		TweenService:Create(other, TweenInfo.new(0.18, Enum.EasingStyle.Quad), {
-			Position = other.Position + UDim2.fromOffset(0, h),
+			Position = other.Position - UDim2.fromOffset(0, h),
 		}):Play()
 	end
 	table.insert(feedItems, item)
@@ -146,88 +143,47 @@ local function pushFeed(item: GuiObject, hold: number, height: number)
 	end)
 end
 
--- one feed plate: paint colour, text colour, size, and a picture at its front (Config/Icons), tinted when given
-local function plate(
-	text: string,
-	fill: Color3,
-	ink: Color3,
-	size: number,
-	font: Font,
-	icon: number?,
-	tint: Color3?
-): TextLabel
-	local l = Style.label(feed, text, size, font, ink)
-	l.AutoLocalize = false -- already in the player's language (popup)
-	l.BackgroundColor3 = fill
-	l.BackgroundTransparency = 0
-	l.AnchorPoint = Vector2.new(1, 0)
-	l.Position = UDim2.fromScale(1, 0)
-	local iconW = if icon then size + 10 else 0
-	if icon then
-		-- the padding keeps the words clear of the picture, which sits in the padded strip
-		local pad = Instance.new("UIPadding")
-		pad.PaddingLeft = UDim.new(0, iconW)
-		pad.Parent = l
-		local img = Style.image(l, icon, tint)
-		img.AnchorPoint = Vector2.new(0, 0.5)
-		img.Position = UDim2.new(0, -iconW + 4, 0.5, 0)
-		img.Size = UDim2.fromOffset(size + 6, size + 6)
-	end
-	-- TextBounds are real pixels: undo the screen's scale and the pop-in's (pushFeed grows the plate in)
-	local function fit()
-		local pop = l:FindFirstChildOfClass("UIScale")
-		local s = Style.scale() * (if pop then pop.Scale else 1)
-		l.Size = UDim2.fromOffset(l.TextBounds.X / s + 24 + iconW, l.TextBounds.Y / s + 8)
-	end
-	l:GetPropertyChangedSignal("TextBounds"):Connect(fit)
-	fit()
-	Style.shadow(l, C.ink, 4)
-	return l
+-- one toast: its colour, its icon (Config/Icons cell), small for money gains
+local function plate(text: string, fill: Color3, icon: string?, small: boolean?): Frame
+	local t = Style.toast(feed, fill, icon, text, small)
+	t.AnchorPoint = Vector2.new(0, 1)
+	t.Position = UDim2.fromScale(0, 1)
+	return t
 end
 
 -- text: English (matched in the translation table) or a Loc.msg line from the server (src/shared/Loc)
 local function popup(line: string | Loc.Msg, kind: string)
 	local text = Loc.resolve(line)
-	local item: TextLabel
+	local item: Frame
 	local hold = 1.4
 	if kind == "goal" then
-		item = plate(
-			`<font color="#FFD000">{Loc.text("GoalDone")}</font>   {text}`,
-			C.panel,
-			C.text,
-			15,
-			F.heavy,
-			Icons.Pin,
-			C.yellow
-		)
-		item.RichText = true
+		item = plate(`{Loc.text("GoalDone")}  {text}`, C.red, "flagWhite")
 		hold = 3
 	elseif kind == "big" then
-		item = plate(text, C.yellow, C.ink, 26, F.display)
+		item = plate(text, C.amber, "coin")
 		hold = 2.4
 	elseif kind == "social" then
-		item = plate(text, C.pink, C.text, 18, F.display, Icons.Sign)
+		item = plate(text, C.purple, "people")
 		hold = 2.6
 	elseif kind == "info" then
-		item = plate(text, C.panel, C.text, 15, F.heavy, Icons.Sign, C.yellow)
+		item = plate(text, C.blue, "warn")
 		hold = 2.4
 	else
-		item = plate(text, C.money, C.ink, 24, F.display, Icons.Coin)
+		item = plate(text, C.green, "coin", true)
 	end
-	pushFeed(item, hold, item.TextSize + 8)
+	pushFeed(item, hold, item.Size.Y.Offset)
 end
 
 local shownMoney = 0
--- coins flying up out of the cash box on a big gain
+-- coins flying up out of the cash on a big gain
 local function sparkle()
 	for i = 1, Callouts.CashSparks do
-		local coin = Style.image(moneyBox, if i % 2 == 0 then Icons.Coin else Icons.Bill)
+		local coin =
+			Style.icon(moneyBox, if i % 2 == 0 then "coin" else "bill", Callouts.CashSparkSize)
 		coin.AnchorPoint = Vector2.new(0.5, 0.5)
 		coin.Rotation = math.random(-20, 20)
-		coin.Size = UDim2.fromOffset(Callouts.CashSparkSize, Callouts.CashSparkSize)
 		coin.Position = UDim2.fromScale(0.3 + math.random() * 0.6, 0.6)
 		coin.ZIndex = 5
-		coin.Parent = moneyBox
 		local fly = TweenService:Create(
 			coin,
 			TweenInfo.new(0.5 + math.random() * 0.3, Enum.EasingStyle.Quad),
@@ -235,7 +191,7 @@ local function sparkle()
 				Position = UDim2.new(
 					coin.Position.X.Scale + (math.random() - 0.5) * 0.6,
 					0,
-					-0.6 - math.random() * 0.6,
+					1.2 + math.random() * 0.6,
 					0
 				),
 				Rotation = math.random(-180, 180),
@@ -255,7 +211,7 @@ local function refreshMoney()
 	local from = shownMoney
 	shownMoney = target
 	if target > from then
-		-- every gain bumps the box; a big one bumps harder, flashes green and throws coins
+		-- every gain bumps the cash; a big one bumps harder, flashes gold and throws coins
 		local big = target - from >= Callouts.CashBigGain
 		moneyScale.Scale = if big then 1.3 else 1.12
 		TweenService:Create(
@@ -264,8 +220,8 @@ local function refreshMoney()
 			{ Scale = 1 }
 		):Play()
 		if big then
-			moneyBox.BackgroundColor3 = C.money
-			TweenService:Create(moneyBox, TweenInfo.new(0.5), { BackgroundColor3 = C.panel }):Play()
+			moneyLabel.TextColor3 = C.gold
+			TweenService:Create(moneyLabel, TweenInfo.new(0.5), { TextColor3 = C.money }):Play()
 			sparkle()
 		end
 	end
@@ -288,112 +244,88 @@ end
 
 ---------------------------------------------------------------- speedometer
 
--- bottom centre: an asphalt plate with a yellow lane line along the top, a gear chip, the big number and a
--- yellow MPH; flight and thruster meters run under it as dashed lane bars
-local DASH_W, DASH_H, METER_H = 220, 70, 12
-local dash = Style.panel(gui)
+-- bottom centre: the speed, bare (a big stroked number and "mph"), an R chip while reversing, and the flight
+-- and thruster meters under it as small bars
+local DASH_W, METER_H = 200, 14
+local DASH_H = HudLayout.SpeedText + 4
+local dash = Instance.new("Frame")
 dash.Name = "Speedometer"
+dash.BackgroundTransparency = 1
 dash.AnchorPoint = Vector2.new(0.5, 1)
-dash.Position = UDim2.new(0.5, 0, 1, -18)
+dash.Position = UDim2.new(0.5, 0, 1, -HudLayout.SpeedBottom)
 dash.Size = UDim2.fromOffset(DASH_W, DASH_H)
 dash.Visible = false
-local dashTop = Instance.new("Frame")
-dashTop.BackgroundColor3 = C.yellow
-dashTop.BorderSizePixel = 0
-dashTop.Size = UDim2.new(1, 0, 0, 4)
-dashTop.Parent = dash
-local gearLabel = Style.label(dash, "D", 28, F.display, C.text)
-gearLabel.BackgroundColor3 = C.blue
-gearLabel.BackgroundTransparency = 0
-gearLabel.Position = UDim2.fromOffset(10, 14)
-gearLabel.Size = UDim2.fromOffset(38, 46)
-local speedLabel = Style.label(dash, "0", 54, F.display, C.text)
+dash.Parent = gui
+local gearLabel = Style.pill(dash, "R", C.red)
+gearLabel.AnchorPoint = Vector2.new(1, 1)
+gearLabel.Position = UDim2.new(0, 2, 1, -14)
+local speedLabel = Style.title(dash, "0", HudLayout.SpeedText)
+speedLabel.AutoLocalize = false
 speedLabel.TextXAlignment = Enum.TextXAlignment.Right
-speedLabel.Position = UDim2.fromOffset(54, 12)
-speedLabel.Size = UDim2.new(1, -54 - 58, 0, DASH_H - 12)
-local unitLabel = Style.label(dash, "MPH", 18, F.display, C.yellow)
+speedLabel.Size = UDim2.new(0.62, 0, 0, DASH_H)
+local unitLabel = Style.title(dash, "mph", HudLayout.SpeedUnit)
 unitLabel.TextXAlignment = Enum.TextXAlignment.Left
 unitLabel.TextYAlignment = Enum.TextYAlignment.Bottom
-unitLabel.Position = UDim2.new(1, -52, 0, 14)
-unitLabel.Size = UDim2.fromOffset(46, 40)
+unitLabel.Position = UDim2.new(0.62, 8, 0, 0)
+unitLabel.Size = UDim2.new(0.38, -8, 0, DASH_H - 12)
 
 local function meter(color: Color3): (Frame, Frame)
 	local back, fill = Style.bar(dash, color)
-	back.BackgroundColor3 = C.card
-	back.BackgroundTransparency = 0
-	back.Size = UDim2.new(1, -16, 0, 6)
+	back.Size = UDim2.new(1, 0, 0, METER_H - 4)
 	back.Visible = false
-	-- gaps every 14 px make it a painted lane line
-	for x = 10, DASH_W, 14 do
-		local gap = Instance.new("Frame")
-		gap.BackgroundColor3 = C.panel
-		gap.BorderSizePixel = 0
-		gap.Position = UDim2.fromOffset(x, 0)
-		gap.Size = UDim2.new(0, 4, 1, 0)
-		gap.ZIndex = 2
-		gap.Parent = back
-	end
-	back.ClipsDescendants = true
 	return back, fill
 end
 local jetBar, jetFill = meter(C.blue)
 local thrustBar, thrustFill = meter(C.orange)
 
--- lay the meters out under the number and grow the plate to fit them
+-- lay the meters out under the number and grow the frame to fit them
 local function layoutMeters()
 	local y = DASH_H + 2
 	for _, bar in { jetBar, thrustBar } do
 		if bar.Visible then
-			bar.Position = UDim2.fromOffset(8, y)
+			bar.Position = UDim2.fromOffset(0, y)
 			y += METER_H
 		end
 	end
-	dash.Size = UDim2.fromOffset(DASH_W, if y > DASH_H + 2 then y + 4 else DASH_H)
+	dash.Size = UDim2.fromOffset(DASH_W, if y > DASH_H + 2 then y + 2 else DASH_H)
 end
 
 ---------------------------------------------------------------- key caps (keyboard players)
 
--- a key cap: lighter asphalt with a yellow rim and a thicker lip along the bottom, the key in yellow
+-- a key cap: a small steel key with an ink edge and a darker bottom band, the key in stroked white
 local function keyCap(parent: Instance, text: string, color: Color3?): TextLabel
-	local ink = color or C.yellow
-	local cap = Style.label(parent, text, 15, F.display, ink)
+	local cap = Style.label(parent, text, 18, F.display, C.text)
 	cap.Name = "Cap"
-	cap.BackgroundColor3 = C.card
+	cap.BackgroundColor3 = color or C.steel
 	cap.BackgroundTransparency = 0
-	Style.stroke(cap, ink, 2, 0)
+	Style.corner(cap, 8)
+	Style.stroke(cap, C.ink, 2, 0).ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	Style.outline(cap)
+	Style.shadow(cap)
 	local pad = Instance.new("UIPadding")
-	pad.PaddingBottom = UDim.new(0, 4)
+	pad.PaddingBottom = UDim.new(0, 2)
 	pad.Parent = cap
-	local lip = Instance.new("Frame")
-	lip.Name = "Lip"
-	lip.BackgroundColor3 = ink
-	lip.BorderSizePixel = 0
-	lip.AnchorPoint = Vector2.new(0, 1)
-	lip.Position = UDim2.new(0, 0, 1, 4) -- the padding moves children up; this puts it on the bottom edge
-	lip.Size = UDim2.new(1, 0, 0, 4)
-	lip.Parent = cap
-	Style.fitText(cap, 7, 5)
+	Style.fitText(cap, 8, 4)
 	return cap
 end
 
--- bottom right: the controls card, open for your first drives (Config/DriveHud), then folded into a
+-- bottom left (the right column is the HUD's): the controls card, open for your first drives (Config/DriveHud), then folded into a
 -- KEYS chip; K or a click opens and folds it
 local controls = Style.panel(gui)
 controls.Name = "Controls"
-controls.AnchorPoint = Vector2.new(1, 1)
-controls.Position = UDim2.new(1, -DriveHudConfig.Margin, 1, -DriveHudConfig.Margin)
+controls.AnchorPoint = Vector2.new(0, 1)
+controls.Position = UDim2.new(0, DriveHudConfig.Margin, 1, -DriveHudConfig.Margin)
 controls.Visible = false
 local controlsEdge = Instance.new("Frame")
-controlsEdge.BackgroundColor3 = C.pink
-controlsEdge.BorderSizePixel = 0
+controlsEdge.BackgroundTransparency = 1
 controlsEdge.Size = UDim2.new(0, 4, 1, 0)
 controlsEdge.Parent = controls
 local PAD = DriveHudConfig.CardPad
-local controlsTitle = Style.label(controls, "CONTROLS", 17, F.display, C.pink)
+local controlsTitle = Style.title(controls, "Controls", 20)
 controlsTitle.TextXAlignment = Enum.TextXAlignment.Left
 controlsTitle.Position = UDim2.fromOffset(PAD + 4, PAD - 2)
 controlsTitle.Size = UDim2.fromOffset(100, DriveHudConfig.TitleHeight)
-local foldHint = Style.label(controls, DriveHudConfig.ToggleKey .. " to hide", 12, F.bold, C.dim)
+local foldHint = Style.label(controls, DriveHudConfig.ToggleKey .. " to hide", 15, F.medium, C.dim)
 foldHint.TextXAlignment = Enum.TextXAlignment.Right
 foldHint.AnchorPoint = Vector2.new(1, 0)
 foldHint.Position = UDim2.new(1, -PAD, 0, PAD - 2)
@@ -435,7 +367,7 @@ local function setRows(rows: { DriveHudRules.Row })
 			local cap = keyCap(row, r.key)
 			cap.AnchorPoint = Vector2.new(0, 0.5)
 			cap.Position = UDim2.fromScale(0, 0.5)
-			local label = Style.label(row, r.label, 14, F.bold, C.text)
+			local label = Style.label(row, r.label, 18, F.medium, C.text)
 			label.TextXAlignment = Enum.TextXAlignment.Left
 			label.Size = UDim2.new(0, 200, 1, 0)
 			table.insert(keyRows, { row = row, cap = cap, label = label })
@@ -476,9 +408,11 @@ local keysChip = Instance.new("TextButton")
 keysChip.Name = "KeysChip"
 keysChip.Text = ""
 keysChip.AutoButtonColor = false
-keysChip.BackgroundColor3 = C.panel
+keysChip.BackgroundColor3 = C.slate
 keysChip.BorderSizePixel = 0
-keysChip.AnchorPoint = Vector2.new(1, 1)
+Style.corner(keysChip, Style.P.CornerTile)
+Style.stroke(keysChip, C.ink, 2, 0)
+keysChip.AnchorPoint = Vector2.new(0, 1)
 keysChip.Position = controls.Position
 keysChip.Size = UDim2.fromOffset(104, 42)
 keysChip.Visible = false
@@ -489,10 +423,16 @@ chipEdge.Parent = keysChip
 local chipCap = keyCap(keysChip, DriveHudConfig.ToggleKey)
 chipCap.AnchorPoint = Vector2.new(0, 0.5)
 chipCap.Position = UDim2.new(0, 14, 0.5, 0)
-local chipText = Style.label(keysChip, "KEYS", 17, F.display, C.text)
+local chipText = Style.title(keysChip, "Keys", 20)
 chipText.TextXAlignment = Enum.TextXAlignment.Left
 chipText.Position = UDim2.fromOffset(48, 0)
 chipText.Size = UDim2.new(1, -48, 1, 0)
+
+for _, g in { controls, keysChip } do
+	table.insert(bottomLeft, g)
+	g:GetPropertyChangedSignal("Visible"):Connect(Hud.placeToasts)
+	g:GetPropertyChangedSignal("Size"):Connect(Hud.placeToasts)
+end
 
 -- open for the first drives each time you join; once you open or fold it yourself, that sticks
 local controlsOpen = false
@@ -533,8 +473,7 @@ hint.Position = UDim2.new(0.5, 0, 1, -104)
 hint.Size = UDim2.fromOffset(260, 38)
 hint.Visible = false
 local hintEdge = Instance.new("Frame")
-hintEdge.BackgroundColor3 = C.yellow
-hintEdge.BorderSizePixel = 0
+hintEdge.BackgroundTransparency = 1
 hintEdge.AnchorPoint = Vector2.new(0, 1)
 hintEdge.Position = UDim2.fromScale(0, 1)
 hintEdge.Size = UDim2.new(1, 0, 0, 3)
@@ -542,7 +481,8 @@ hintEdge.Parent = hint
 local hintCap = keyCap(hint, "T")
 hintCap.AnchorPoint = Vector2.new(0, 0.5)
 hintCap.Position = UDim2.new(0, 10, 0.5, -1)
-local hintText = Style.label(hint, "Stuck? Back on the road", 15, F.heavy, C.yellow)
+local hintText = Style.title(hint, "Stuck? Back on the road", 18)
+hintText.TextColor3 = C.gold
 hintText.TextXAlignment = Enum.TextXAlignment.Left
 hintText.Position = UDim2.fromOffset(44, 0)
 hintText.Size = UDim2.new(1, -44, 1, -3)
@@ -563,88 +503,42 @@ end
 
 ---------------------------------------------------------------- side buttons and panels
 
--- top left: one asphalt strip of tabs split by dashed lane lines (the left middle of the screen is
--- the phone thumbstick's, so no buttons there)
-local strip = Style.panel(gui)
-strip.Name = "Menu"
-strip.Position = UDim2.fromOffset(14, 8)
-strip.Size = UDim2.fromOffset(0, 46)
-Style.setShadow(strip, C.pink)
-local tabRow = Instance.new("Frame") -- the layout lives in here so it doesn't move the shadow
-tabRow.BackgroundTransparency = 1
-tabRow.Size = UDim2.fromScale(0, 1)
-tabRow.AutomaticSize = Enum.AutomaticSize.X
-tabRow.Parent = strip
-tabRow:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
-	strip.Size = UDim2.fromOffset(tabRow.AbsoluteSize.X / Style.scale(), 46)
-end)
-local stripList = Instance.new("UIListLayout")
-stripList.FillDirection = Enum.FillDirection.Horizontal
-stripList.SortOrder = Enum.SortOrder.LayoutOrder
-stripList.Parent = tabRow
-
+-- the menu tiles (client/HudGroups lays them out: a 2 x 3 block under the cash on a computer, one row in the top
+-- bar on a touch screen): each a colour of its own, an icon and its name
+local strip = groups.menu
+local tabRow = strip
 local tabs: { TextButton } = {}
-local function tab(text: string, order: number): TextButton
-	if order > 1 then
-		local divider = Style.dashes(tabRow, C.yellow, true, 3)
-		divider.LayoutOrder = order * 2 - 1
-		divider.Size = UDim2.new(0, 3, 1, 0)
-	end
-	local b = Instance.new("TextButton")
-	b.AutoButtonColor = false
-	b.BackgroundColor3 = C.yellow
-	b.BackgroundTransparency = 1
-	b.BorderSizePixel = 0
-	b.Text = text
-	b.TextSize = 21
-	b.FontFace = F.display
-	b.TextColor3 = C.text
-	b.AutomaticSize = Enum.AutomaticSize.X
-	b.Size = UDim2.fromOffset(0, 46)
-	b.LayoutOrder = order * 2
-	b.Parent = tabRow
-	local pad = Instance.new("UIPadding")
-	pad.PaddingLeft = UDim.new(0, 16)
-	pad.PaddingRight = UDim.new(0, 16)
-	pad.PaddingTop = UDim.new(0, 5)
-	pad.Parent = b
+local function tab(
+	name: string,
+	color: Color3,
+	icon: string,
+	text: string,
+	order: number
+): TextButton
+	local b = groups.tile(name, color, icon, text, order)
 	table.insert(tabs, b)
 	return b
 end
-local garageButton = tab("GARAGE", 1)
-garageButton.Name = "GarageButton"
-local storeButton = tab("STORE", 2)
-local goalsButton = tab("GOALS", 3)
-goalsButton.Name = "GoalsButton"
+local garageButton = tab("GarageButton", C.blue, "car", "Garage", 1)
+local storeButton = tab("StoreButton", C.green, "bag", "Store", 2)
+local goalsButton = tab("GoalsButton", C.red, "flagWhite", "Goals", 3)
 goalsButton.Visible = false
+local mapButton = tab("MapButton", C.amber, "map", "Map", 4) -- the full-screen city map (client/CityMap)
 -- invite friends (Config/Social): Roblox's invite prompt; a friend who joins from it pays you a bonus
-local mapButton = tab("MAP", 4) -- the full-screen city map (client/CityMap)
-mapButton.Name = "MapButton"
-local inviteButton = tab("INVITE", 5)
-inviteButton.Name = "InviteButton"
-inviteButton.TextColor3 = C.pink
+local inviteButton = tab("InviteButton", C.purple, "people", "Invite", 5)
+groups.slot("SettingsSlot", 6) -- client/Settings draws its tile here, in its own gui
 -- after a "No thanks" to the tutorial offer: starts the tutorial again (client/TutorialOffer shows it and
 -- handles the press)
-do
-	local b = tab("TUTORIAL", 6)
-	b.Name = "TutorialButton"
-	b.TextColor3 = C.yellow
-	b.Visible = false
-end
--- gamepad: D-pad right puts the selection on the tabs (client/Pad)
+tab("TutorialButton", C.amber, "cone", "Tutorial", 7).Visible = false
+-- gamepad: D-pad right puts the selection on the tiles (client/Pad)
 Pad.strip(tabRow, Enum.KeyCode.DPadRight, function()
 	return garageButton
 end)
 
--- the open tab is painted yellow
+-- the open tab gets a white ring
 local function markTab(active: TextButton?)
 	for _, b in tabs do
-		b.BackgroundTransparency = if b == active then 0 else 1
-		b.TextColor3 = if b == active
-			then C.ink
-			elseif b == inviteButton then C.pink
-			elseif b.Name == "TutorialButton" then C.yellow
-			else C.text
+		Style.select(b, b == active)
 	end
 end
 
@@ -2298,11 +2192,11 @@ end
 
 local RIM = {
 	blue = C.blue,
-	gold = C.yellow,
+	gold = C.mist,
 	orange = C.orange,
 	red = C.red,
-	pink = C.pink,
-	dark = C.yellow,
+	pink = C.purple,
+	dark = C.mist,
 }
 local function holdButton(
 	text: string,
@@ -2311,45 +2205,39 @@ local function holdButton(
 	down: () -> (),
 	up: () -> ()
 ): TextButton
-	-- a big key cap like the controls card's: an asphalt plate with a rim and a thick bottom lip in the
-	-- button's colour (yellow for most, orange BOOST, blue FLY, pink STUCK?). The touch area is the 74 px
-	-- square; the plate is drawn a little inside it so neighbours keep a clear gap.
-	local b = Style.button(touch, text, "dark", 16)
+	-- a plain round button: a dark see-through face, a white rim, and a ring inside it in the button's colour
+	-- (orange BOOST, blue FLY, purple STUCK?). The touch area is the 74 px square; the face sits a little inside
+	-- it so neighbours keep a clear gap.
+	local b = Instance.new("TextButton")
+	b.AutoButtonColor = false
 	b.BackgroundTransparency = 1
-	b.TextTransparency = 1 -- the label below shows the text; code keeps setting b.Text
+	b.Text = text
+	b.TextTransparency = 1 -- the caption below shows the text; code keeps setting b.Text
+	b.Parent = touch
 	b.AnchorPoint = Vector2.new(0.5, 0.5)
 	b.Size = UDim2.fromOffset(LayoutConfig.TouchKey, LayoutConfig.TouchKey)
 	Instance.new("UIScale").Parent = b -- placeTouch keeps it at least TouchMinScale
 	slotOf[b] = slot
-	for _, extra in { b:FindFirstChild("Edge"), b:FindFirstChild("Shadow") } do
-		extra:Destroy()
-	end
 	local face = Instance.new("Frame")
 	face.Name = "Face"
-	face.BackgroundColor3 = C.panel
+	face.BackgroundColor3 = C.ink
+	face.BackgroundTransparency = 0.45
 	face.BorderSizePixel = 0
 	face.AnchorPoint = Vector2.new(0.5, 0.5)
 	face.Position = UDim2.fromScale(0.5, 0.5)
-	face.Size = UDim2.new(1, -10, 1, -10)
+	face.Size = UDim2.new(1, -8, 1, -8)
 	face.Parent = b
-	local rim = RIM[kind] or C.yellow
-	Style.stroke(face, rim, 2, 0)
-	Style.shadow(face, C.ink, 3)
-	local lip = Instance.new("Frame")
-	lip.Name = "Lip"
-	lip.BackgroundColor3 = rim
-	lip.BorderSizePixel = 0
-	lip.AnchorPoint = Vector2.new(0, 1)
-	lip.Position = UDim2.fromScale(0, 1)
-	lip.Size = UDim2.new(1, 0, 0, 7)
-	lip.Parent = face
-	local caption = Style.label(face, text, 16, F.display, C.text)
-	caption.Size = UDim2.new(1, -6, 1, -7)
-	caption.Position = UDim2.fromOffset(3, 0)
+	Style.corner(face, LayoutConfig.TouchKey)
+	Style.stroke(face, C.text, 3, 0)
+	local ring = Style.stroke(face, RIM[kind] or C.mist, 3, 0.2)
+	ring.BorderStrokePosition = Enum.BorderStrokePosition.Inner
+	local caption = Style.title(face, text, 18)
+	caption.Size = UDim2.new(1, -12, 1, 0)
+	caption.Position = UDim2.fromOffset(6, 0)
 	-- a longer word in another language (¿ATORADO?) shrinks to fit the key
 	caption.TextScaled = true
 	local fit = Instance.new("UITextSizeConstraint")
-	fit.MaxTextSize = 16
+	fit.MaxTextSize = 18
 	fit.Parent = caption
 	b:GetPropertyChangedSignal("Text"):Connect(function()
 		caption.Text = b.Text
@@ -2456,8 +2344,7 @@ RunService.RenderStepped:Connect(function()
 	end
 	local stats = Vehicles.ById[s.vehicleId]
 	speedLabel.Text = tostring(s.speedMph)
-	gearLabel.Text = if s.reverse then "R" else "D"
-	gearLabel.BackgroundColor3 = if s.reverse then C.red else C.blue
+	gearLabel.Visible = s.reverse
 	local hasJet = stats ~= nil and Vehicles.has(stats, "Jet")
 	local hasThruster = stats ~= nil and Vehicles.has(stats, "Thruster")
 	local feature: string? = nil

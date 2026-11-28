@@ -530,6 +530,7 @@ require("./upgrades")(check)
 require("./cardetail")(check)
 require("./trial")(check)
 require("./palette")(check)
+require("./hudlayout")(check)
 require("./economy")(check)
 require("./spread")(check)
 require("./horizon")(check)
@@ -3277,10 +3278,13 @@ checkRookiePay()
 do
 	local Layout = require("../src/shared/Rules/Layout")
 	local cfg = require("../src/shared/Config/Layout")
-	check("layout: a desktop screen is not scaled", Layout.scale(1920, 1019, cfg) == 1)
-	check("layout: a laptop screen is not scaled", Layout.scale(1280, 640, cfg) == 1)
+	check(
+		"layout: a big desktop grows up to the maximum",
+		Layout.scale(1920, 1019, cfg) == cfg.MaxScale
+	)
+	check("layout: a 1280 x 720 screen is drawn at 1", Layout.scale(1280, 662, cfg) == 1)
 	local phone = Layout.scale(848, 395, cfg)
-	check("layout: a phone is scaled by its height", math.abs(phone - 395 / 560) < 1e-6)
+	check("layout: a phone stops at the minimum", phone == cfg.MinScale)
 	check("layout: a tiny screen stops at the minimum", Layout.scale(300, 200, cfg) == cfg.MinScale)
 	check(
 		"layout: the store opens on its first section",
@@ -3294,7 +3298,10 @@ do
 		"layout: scrolled to the end shows the last section",
 		Layout.sectionAt({ -900, -500, 200 }, 40, true) == 3
 	)
-	check("layout: a narrow screen scales by width", Layout.scale(800, 900, cfg) == 0.8)
+	check(
+		"layout: a narrow screen scales by width",
+		math.abs(Layout.scale(900, 900, cfg) - 900 / 1100) < 1e-6
+	)
 	check("layout: garage row fits the phone canvas", 395 / phone - 86 - 84 >= 310)
 	local top, bottom = cfg.SheetTop, cfg.SheetBottom
 	check(
@@ -3326,7 +3333,7 @@ do
 	)
 	-- the touch keys fan out from the jump button (real GUI px under Roblox's top bar, measured in Studio's
 	-- emulator: iPhone 14 749x323; iPhone SE about 667x317): every key stays on screen, off the jump button,
-	-- off the others, right of the speedometer (bottom middle, 300 layout px wide) and under the cash box
+	-- off the others, right of the speed (bottom middle, about 200 layout px wide) and under the cash box
 	-- (in its own function: the test chunk is at Luau's 200 local registers)
 	local fanChecked = (function()
 		for _, screen in { { 667, 317 }, { 749, 323 }, { 858, 338 }, { 1024, 732 }, { 1366, 960 } } do
@@ -3349,7 +3356,7 @@ do
 				)
 				check(
 					`{tag} right of the speedometer`,
-					x - key / 2 > w / 2 + 150 * s or y + key / 2 < h - 100 * s
+					x - key / 2 > w / 2 + 100 * s or y + key / 2 < h - 100 * s
 				)
 				check(`{tag} under the cash box`, y - key / 2 > 100 * s)
 				for _, o in spots do

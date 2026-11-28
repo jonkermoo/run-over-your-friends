@@ -10,8 +10,8 @@ return table.freeze({
 	OpenDrivesReturning = 1,
 	ToggleKey = "K", -- opens and folds the card (a KeyCode name)
 
-	Margin = 20, -- the card's gap from the right and bottom edges
-	RowHeight = 26,
+	Margin = 24, -- the card's gap from the right and bottom edges
+	RowHeight = 30,
 	RowGap = 6,
 	CardPad = 12,
 	TitleHeight = 24,

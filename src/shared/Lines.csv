@@ -16,6 +16,7 @@ GiftNext,{m} MIN GIFT,,,REGALO {m} MIN,PRESENTE {m} MIN
 GiftOpen,OPEN YOUR GIFT!,,,¡ABRE TU REGALO!,ABRA SEU PRESENTE!
 GiftTap,TAP TO CLAIM,,,TOCA PARA RECLAMAR,TOQUE PARA PEGAR
 GiftTomorrow,ALL GIFTS OPENED,,,REGALOS ABIERTOS,PRESENTES ABERTOS
+GiftReady,Open!,,,¡Abrir!,Abrir!
 GiftPaint,{paint} PAINT,,,PINTURA {paint},PINTURA {paint}
 GiftPay,{m} MINUTE GIFT  +${pay},,,REGALO DE {m} MINUTOS  +${pay},PRESENTE DE {m} MINUTOS  +${pay}
 TomorrowPays,Come back tomorrow: Day {n} pays {pay},,,Vuelve mañana: el día {n} paga {pay},Volte amanhã: o dia {n} paga {pay}
@@ -117,8 +118,8 @@ GoalsNextIn,next in {time},,,la próxima en {time},a próxima em {time}
 GoalsEndsIn,ends in {time},,,termina en {time},acaba em {time}
 ClaimReward,CLAIM ${n},,,COBRAR ${n},RESGATAR ${n}
 MaxPinned,MAX {n} PINNED,,,MÁX. {n} FIJADAS,MÁX. {n} FIXADAS
-CollectReward,COLLECT {money},,,COBRAR {money},PEGAR {money}
-StreakDay,DAY {n},,,DÍA {n},DIA {n}
+CollectReward,Collect {money},,,Cobrar {money},Pegar {money}
+StreakDay,Day {n},,,Día {n},Dia {n}
 StreakSub,Day {n} in a row! Come back tomorrow for {money},,,¡{n} días seguidos! Vuelve mañana por {money},{n} dias seguidos! Volte amanhã para ganhar {money}
 StarterWorth,WORTH {money}  ·  {times}x VALUE,,,VALE {money}  ·  {times}x MÁS,VALE {money}  ·  {times}x MAIS
 StarterWorthLine,Worth {money}. Once per account.,,,Vale {money}. Una vez por cuenta.,Vale {money}. Uma vez por conta.

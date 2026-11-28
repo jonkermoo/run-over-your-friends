@@ -1,6 +1,6 @@
 --!strict
--- The next car to buy, under the cash: "SEDAN $1,240 / $3,000" with a bar, BUY NOW once the cash covers it (a
--- tap opens the garage on that car), and a red dot on the GARAGE tab while it can be bought. Same pick as the
+-- The next car to buy, the first row of the HUD's right column: "Sedan 41%" with a bar, BUY! once the cash covers
+-- it (a tap opens the garage on that car), and a red "!" on the GARAGE tile while it can be bought. Same pick as the
 -- garage's NEXT UP and the tutorial: the cheapest car not owned, never the Scooter or Cart (a step down) or a pass
 -- car.
 
@@ -16,12 +16,11 @@ local Vehicles = require(ReplicatedStorage.Shared.Config.Vehicles)
 local Hud = require(script.Parent.Hud)
 local Style = require(script.Parent.Style)
 
-local C, F = Style.colors, Style.fonts
+local C = Style.colors
 local player = Players.LocalPlayer
 
 local NOT_FOR_CASH = { Roadster = true } -- the pass is the way to it
 local FIRST_STEP_UP = (Vehicles.ById[Economy.RookieUntil] or { price = 0 }).price
-local TOP, WIDTH, HEIGHT = 68, 196, 46 -- layout px, right under the cash box (Hud: 8 + 54 + 6)
 
 local NextCar = {}
 
@@ -48,60 +47,25 @@ end
 function NextCar.start()
 	local hud = player:WaitForChild("PlayerGui"):WaitForChild("Hud") :: ScreenGui
 
-	local bar = Instance.new("TextButton")
+	-- a row in the HUD's right column (client/HudGroups): the car's icon, its name and how far along you are,
+	-- and a green bar; BUY! once the cash covers it
+	local right = hud:WaitForChild("RightGroup")
+	local row = Style.tracker(right, "carGold", C.green)
+	local bar = row.frame
 	bar.Name = "NextCar"
-	bar.AutoButtonColor = false
-	bar.Text = ""
-	bar.BackgroundColor3 = C.panel
-	bar.BorderSizePixel = 0
-	bar.AnchorPoint = Vector2.new(1, 0)
-	bar.Position = UDim2.new(1, -14, 0, TOP)
-	bar.Size = UDim2.fromOffset(WIDTH, HEIGHT)
+	bar.LayoutOrder = 1
 	bar.Visible = false
-	bar.Parent = hud
-	local edge = Style.stroke(bar, C.text, 2, 0.35)
-	local tag = Style.label(bar, "NEXT CAR", 10, F.heavy, C.yellow)
-	tag.Position = UDim2.fromOffset(10, 5)
-	tag.Size = UDim2.fromOffset(90, 11)
-	local name = Style.label(bar, "", 17, F.display, C.text)
-	name.AutoLocalize = false
-	name.Position = UDim2.fromOffset(10, 15)
-	name.Size = UDim2.fromOffset(110, 18)
-	local progress = Style.label(bar, "", 12, F.heavy, C.dim)
-	progress.AutoLocalize = false
-	progress.AnchorPoint = Vector2.new(1, 0)
-	progress.Position = UDim2.new(1, -10, 0, 17)
-	progress.Size = UDim2.fromOffset(90, 14)
-	progress.TextXAlignment = Enum.TextXAlignment.Right
-	local buy = Style.pill(bar, "BUY NOW", C.yellow)
+	local name, progress, fill = row.name, row.value, row.fill
+	local buy = Style.pill(bar, "BUY!", C.green)
 	buy.AnchorPoint = Vector2.new(1, 0)
-	buy.Position = UDim2.new(1, -8, 0, 8)
-	buy.Size = UDim2.fromOffset(78, 24)
-	buy.TextSize = 14
-	local back, fill = Style.bar(bar, C.money)
-	back.Position = UDim2.new(0, 10, 1, -10)
-	back.Size = UDim2.new(1, -20, 0, 5)
+	buy.Position = UDim2.fromScale(1, 0)
+	buy.Visible = false
 
-	-- the GARAGE tab's red dot while the next car can be bought
+	-- a red "!" badge on the GARAGE tile while the next car can be bought
 	local garageButton = hud:FindFirstChild("GarageButton", true) :: GuiObject?
-	-- a red "!" badge on the tab's top right corner, clear of the letters (the tab's text stops 16 px short)
-	local dot = Instance.new("TextLabel")
+	local dot = Style.badge(garageButton or bar, "!")
 	dot.Name = "AffordDot"
-	dot.AnchorPoint = Vector2.new(0.5, 0.5)
-	dot.Position = UDim2.new(1, -3, 0, 3)
-	dot.Size = UDim2.fromOffset(20, 20)
-	dot.BackgroundColor3 = C.red
-	dot.BorderSizePixel = 0
-	dot.Text = "!"
-	dot.TextColor3 = C.text
-	dot.TextSize = 15
-	dot.FontFace = F.display
-	dot.ZIndex = 5
 	dot.Visible = false
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0.5, 0)
-	corner.Parent = dot
-	Style.stroke(dot, C.ink, 2, 0)
 	local pulse = Instance.new("UIScale")
 	pulse.Parent = dot
 	TweenService:Create(
@@ -109,7 +73,6 @@ function NextCar.start()
 		TweenInfo.new(0.6, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
 		{ Scale = 1.15 }
 	):Play()
-	dot.Parent = garageButton
 
 	local target: string? = nil
 	local function refresh()
@@ -124,13 +87,11 @@ function NextCar.start()
 			return
 		end
 		local v = Vehicles.ById[target]
-		name.Text = string.upper(v and v.name or target)
-		progress.Text = `{Style.money(math.min(cash, price))} / {Style.money(price)}`
+		name.Text = v and v.name or target
+		progress.Text = `{math.floor(math.clamp(cash / math.max(price, 1), 0, 1) * 100)}%`
 		progress.Visible = not ready
 		buy.Visible = ready
 		fill.Size = UDim2.fromScale(math.clamp(cash / math.max(price, 1), 0, 1), 1)
-		edge.Color = if ready then C.yellow else C.text
-		edge.Transparency = if ready then 0 else 0.35
 	end
 
 	Style.onTap(bar, function()

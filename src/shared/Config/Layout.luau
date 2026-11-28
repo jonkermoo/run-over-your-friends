@@ -3,9 +3,12 @@
 -- screen has less room than the layout needs (Rules/Layout, Style.fit). The numbers are GUI pixels.
 
 return table.freeze({
-	RefWidth = 1000, -- narrower than this and the UI shrinks
-	RefHeight = 560, -- shorter than this and the UI shrinks: the garage's SPAWN row needs this much
-	MinScale = 0.6, -- never smaller, so text stays readable
+	-- the UI is drawn for a 1280 x 720 screen: 662 px of GUI under Roblox's 58 px top bar. It scales with the
+	-- GUI height, and with the width below RefWidth (a menu sheet is 880 wide), between MinScale and MaxScale.
+	RefWidth = 1100,
+	RefHeight = 662,
+	MinScale = 0.7, -- never smaller, so text stays readable (a 64 tile stays 45 px)
+	MaxScale = 1.25, -- big screens grow the UI up to this
 
 	-- the menu sheets (Garage, Store, Goals) stay between the menu strip and the bottom margin and sit in
 	-- the middle of the screen when they're shorter than that (Rules/Layout.sheetCentre)
