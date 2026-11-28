@@ -24,7 +24,7 @@ export type Place = {
 }
 
 return table.freeze({
-	Cooldown = 60, -- seconds between teleports (free)
+	Cooldown = 10, -- seconds between teleports (free)
 	MinGap = 60, -- landing spots in one area stay at least this far apart
 	MaxSpots = 12, -- at most this many landing spots per area
 	Clear = 30, -- a spot with a player or car this close is taken
@@ -97,5 +97,5 @@ return table.freeze({
 	RingPicked = 36,
 	RingColour = "#9b6bff",
 	RingPickedColour = "#ffe066",
-	TapRadius = 30, -- a tap this close to a ring picks it (rings win over player dots)
+	TapRadius = 42, -- a tap this close to a square picks it (they win over player marks); 28 real px on a phone
 })

@@ -12,6 +12,7 @@
 -- sends you there, car and all (server/TeleportService), then counts down the cooldown.
 
 local ContextActionService = game:GetService("ContextActionService")
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -40,8 +41,8 @@ local C = Style.colors
 
 local gui = Style.gui("CityMap", Cfg.DisplayOrder)
 
--- the sheet (Shared.Ui.SheetSpec.cityMap): the map in one wide well, with the zoom keys, the key to the marks
--- and the picked player's panel over it
+-- the sheet (Shared.Ui.SheetSpec.cityMap): the map on the left with the zoom keys over it, and a column on the
+-- right with the picked player's or teleport area's panel and the key to the marks
 local modal = Style.modal(
 	gui,
 	SheetSpec.cityMap({
@@ -443,7 +444,7 @@ local function refreshCard()
 		then Loc.text("BoardYou")
 		elseif p.UserId == leaderId then Loc.source("LEADER")
 		else nil
-	Style.setText(refs.PickedName, string.sub(p.DisplayName, 1, 16))
+	Style.setText(refs.PickedName, string.sub(p.DisplayName, 1, SheetSpec.MapNameChars))
 	Style.setTextColour(refs.PickedName, if friend then "y" else "w")
 	-- driving their own car, riding in someone else's, or on foot
 	local d = dots[p.UserId]
@@ -497,7 +498,7 @@ local function refreshTeleport()
 	local words = if left > 0
 		then Loc.text("TeleportReady", { time = string.format("%d:%02d", left // 60, left % 60) })
 		else Loc.source("TELEPORT")
-	Style.setKeyText(goKey, words, Style.keySize(words, 300, { 18, 12 }))
+	Style.setKeyText(goKey, words, Style.keySize(words, 267, { 18, 12 }))
 	Style.setKey(goKey, if left > 0 then "gy" else "o", left > 0)
 	Style.setText(
 		refs.AreaLine,
@@ -781,16 +782,43 @@ local function order(): { number }
 	return list
 end
 
+-- LB / RB: through the players, then the teleport areas (Config/Teleport's order), and round again. On an area
+-- the selection goes to its TELEPORT key, so A sends you there
 local function step(dir: number)
 	local list = order()
-	if #list == 0 then
+	local n = #list + #areas
+	if n == 0 then
 		return
 	end
-	local at = table.find(list, selectedId or -math.huge)
-	local i = if at then (at - 1 + dir) % #list + 1 elseif dir > 0 then 1 else #list
-	pick(list[i])
+	local at: number? = nil
+	if selectedArea then
+		for k, a in areas do
+			if a.key == selectedArea.key then
+				at = #list + k
+			end
+		end
+	else
+		at = table.find(list, selectedId or -math.huge)
+	end
+	local i = if at then (at - 1 + dir) % n + 1 elseif dir > 0 then 1 else n
+	if i <= #list then
+		pick(list[i])
+		if Pad.usingGamepad() then
+			GuiService.SelectedObject = close
+		end
+		if zoom > 1 then
+			centreOnPlayer(list[i])
+		end
+		return
+	end
+	local a = areas[i - #list]
+	pick(nil)
+	pickArea(a)
+	if Pad.usingGamepad() then
+		GuiService.SelectedObject = goKey
+	end
 	if zoom > 1 then
-		centreOnPlayer(list[i])
+		centreOn(Rules.toMap(a.x, a.z, Cfg))
 	end
 end
 
