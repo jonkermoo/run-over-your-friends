@@ -13,7 +13,7 @@ local Loc = require(ReplicatedStorage.Shared.Loc)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Style = require(script.Parent.Style)
 
-local C, F = Style.colors, Style.fonts
+local C = Style.colors
 local player = Players.LocalPlayer
 
 local ROW_H, GAP = 46, 6
@@ -62,9 +62,7 @@ function GiftRows.build(body: Instance, y: number): number
 	if not played then
 		return y
 	end
-	local head = Style.label(body, "PLAY GIFTS", 22, F.display, C.ink)
-	head.BackgroundColor3 = C.yellow
-	head.BackgroundTransparency = 0
+	local head = Style.title(body, "Play gifts", 22)
 	head.AutomaticSize = Enum.AutomaticSize.X
 	head.Position = UDim2.fromOffset(12, y + 4)
 	head.Size = UDim2.fromOffset(0, 30)
@@ -76,26 +74,30 @@ function GiftRows.build(body: Instance, y: number): number
 	y += 40
 	local nextIndex = Gifts.nextIndex(claimed, Config.Minutes)
 	for i, minute in Config.Minutes do
-		local row = Style.card(body)
+		local row = Instance.new("Frame")
+		row.Parent = body
+		Style.surface(row, if i <= claimed then C.done else C.purple, Style.P.CornerTile)
 		row.Position = UDim2.fromOffset(12, y)
 		row.Size = UDim2.new(1, -24, 0, ROW_H)
-		local name = Style.label(row, "", 17, F.display, C.text)
+		local name = Style.title(row, "", 20)
+		name.TextXAlignment = Enum.TextXAlignment.Left
 		Loc.set(name, "GiftNext", { m = minute })
 		name.Position = UDim2.fromOffset(12, 5)
 		name.Size = UDim2.new(1, -150, 0, 20)
-		local prize = Style.label(row, prizeText(i), 14, F.heavy, C.money)
+		local prize = Style.title(row, prizeText(i), 16)
+		prize.TextColor3 = C.greenLight
+		prize.TextXAlignment = Enum.TextXAlignment.Left
 		prize.AutoLocalize = false
 		prize.Position = UDim2.fromOffset(12, 25)
 		prize.Size = UDim2.new(1, -150, 0, 16)
 		if i <= claimed then
-			local done = Style.label(row, "CLAIMED", 15, F.heavy, C.dim)
+			local done = Style.title(row, "Claimed", 18)
 			done.AnchorPoint = Vector2.new(1, 0.5)
 			done.Position = UDim2.new(1, -14, 0.5, 0)
 			done.Size = UDim2.fromOffset(120, 20)
 			done.TextXAlignment = Enum.TextXAlignment.Right
-			row.BackgroundTransparency = 0.5
 		elseif i == nextIndex and Gifts.open(i, played, Config.Minutes, 0) then
-			local claim = Style.button(row, "CLAIM", "green", 18)
+			local claim = Style.button(row, "Claim", "green", 18)
 			claim.Name = "ClaimGift"
 			claim.AnchorPoint = Vector2.new(1, 0.5)
 			claim.Position = UDim2.new(1, -8, 0.5, 0)
@@ -104,7 +106,7 @@ function GiftRows.build(body: Instance, y: number): number
 				Net.waitFor("ClaimGift"):FireServer()
 			end)
 		else
-			local t = Style.label(row, "", 16, F.heavy, C.dim)
+			local t = Style.title(row, "", 18)
 			t.AutoLocalize = false
 			t.AnchorPoint = Vector2.new(1, 0.5)
 			t.Position = UDim2.new(1, -14, 0.5, 0)

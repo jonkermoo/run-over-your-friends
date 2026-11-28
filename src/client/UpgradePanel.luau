@@ -3,7 +3,7 @@
 -- the 3D picture, STATS / UPGRADES / PAINT / DECALS tabs on the right (STATS is client/Hud's info, PAINT is
 -- client/PaintPicker's swatches, UPGRADES has the "mastery road": what each level opens), a yellow piece on the
 -- stat bars for the switched-on upgrades, five
--- mastery pips on the car's row, and the picture dressed with the car's upgrades and decal. Reads the player's
+-- mastery pips on the car's card, and the picture dressed with the car's upgrades and decal. Reads the player's
 -- Owned, VehicleId, Money, Paint, Mastery, Upgrades and Decals attributes (server/Data); asks the server through
 -- BuyUpgrade, SetUpgrade and SetDecal (server/UpgradeService).
 
@@ -125,19 +125,21 @@ function UpgradePanel.attach(p: Parts): Panel
 	-- mastery badge on the picture, beside the bay number
 	local badge = Instance.new("Frame")
 	badge.Name = "Mastery"
-	badge.BackgroundColor3 = C.card
+	badge.BackgroundTransparency = 1
 	badge.BorderSizePixel = 0
 	badge.Position = UDim2.fromOffset(12, 12)
-	badge.Size = UDim2.fromOffset(250, 50)
+	badge.Size = UDim2.fromOffset(180, 50)
 	badge.ZIndex = 2
 	badge.Parent = p.stage
-	local lvlBox = Style.label(badge, "0", 26, F.display, C.ink)
+	local lvlBox = Style.title(badge, "0", 24)
 	lvlBox.BackgroundTransparency = 0
-	lvlBox.BackgroundColor3 = C.yellow
+	lvlBox.BackgroundColor3 = C.amber
+	Style.corner(lvlBox, 10)
+	Style.stroke(lvlBox, C.ink, 2, 0).ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	lvlBox.Position = UDim2.fromOffset(5, 5)
 	lvlBox.Size = UDim2.fromOffset(40, 40)
 	lvlBox.ZIndex = 3
-	local lvlText = Style.label(badge, "", 16, F.heavy, C.dim)
+	local lvlText = Style.title(badge, "", 16)
 	lvlText.Position = UDim2.fromOffset(54, 5)
 	lvlText.Size = UDim2.new(1, -62, 0, 20)
 	lvlText.TextXAlignment = Enum.TextXAlignment.Left
@@ -160,24 +162,30 @@ function UpgradePanel.attach(p: Parts): Panel
 	upPage.Parent = p.bottom
 	local road = Instance.new("Frame")
 	road.Name = "MasteryRoad"
-	road.BackgroundColor3 = C.ink
+	road.BackgroundTransparency = 1
 	road.BorderSizePixel = 0
 	road.Size = UDim2.new(1, 0, 0, ROAD_H)
 	road.ZIndex = 2
 	road.Parent = upPage
 	local lane = Style.dashes(road, C.grey, false, 4)
+	lane.BackgroundTransparency = 0
+	lane.BackgroundColor3 = C.steel
 	lane.Position = UDim2.new(0.1, 0, 0, 18)
 	lane.Size = UDim2.new(0.8, 0, 0, 4)
 	lane.ZIndex = 2
 	local laneDone = Style.dashes(road, C.yellow, false, 4)
+	laneDone.BackgroundTransparency = 0
+	laneDone.BackgroundColor3 = C.amber
 	laneDone.Position = UDim2.new(0.1, 0, 0, 18)
 	laneDone.ZIndex = 2
 	local stops: { { dot: TextLabel, what: TextLabel } } = {}
 	for level = 1, Config.MaxLevel do
 		local x = 0.1 + 0.8 * (level - 1) / (Config.MaxLevel - 1)
-		local dot = Style.label(road, tostring(level), 19, F.display, C.dim)
+		local dot = Style.title(road, tostring(level), 18)
 		dot.BackgroundTransparency = 0
-		dot.BackgroundColor3 = C.grey
+		dot.BackgroundColor3 = C.steel
+		Style.corner(dot, 15)
+		Style.stroke(dot, C.ink, 2, 0).ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 		dot.AnchorPoint = Vector2.new(0.5, 0)
 		dot.Position = UDim2.new(x, 0, 0, 5)
 		dot.Size = UDim2.fromOffset(30, 30)
@@ -186,7 +194,7 @@ function UpgradePanel.attach(p: Parts): Panel
 		local what = if upgradeAt and ups[upgradeAt]
 			then string.upper(ups[upgradeAt].name)
 			else string.upper(Config.Decals[level].name)
-		local label = Style.label(road, what, 15, F.heavy, C.dim)
+		local label = Style.label(road, what, 15, F.display, C.mist)
 		label.AnchorPoint = Vector2.new(0.5, 0)
 		label.Position = UDim2.new(x, 0, 0, 40)
 		label.Size = UDim2.new(0.19, 0, 0, 20)
@@ -197,6 +205,13 @@ function UpgradePanel.attach(p: Parts): Panel
 		cap.Parent = label
 		table.insert(stops, { dot = dot, what = label })
 	end
+
+	-- the pages sit in one well under the tabs
+	local pageWell = Style.well(p.bottom)
+	pageWell.Name = "PageWell"
+	pageWell.Position = PAGE
+	pageWell.Size = PAGE_SIZE
+	pageWell.ZIndex = 0
 
 	-- four equal tabs across the top of the block beside the picture
 	local tabs = Instance.new("Frame")
@@ -213,26 +228,14 @@ function UpgradePanel.attach(p: Parts): Panel
 	local refresh: () -> ()
 	local TAB_NAMES = { "Stats", "Upgrades", "Paint", "Decals" }
 	for i, name in TAB_NAMES do
-		local b = Instance.new("TextButton")
+		local b = Style.button(tabs, name, "steel", 18)
 		b.Name = name
-		b.AutoButtonColor = false
-		b.BorderSizePixel = 0
-		b.FontFace = F.display
-		b.Text = string.upper(name)
-		-- a longer word in another language shrinks to fit the tab
-		b.TextScaled = true
+		b.TextScaled = true -- a longer word in another language shrinks to fit the tab
 		local cap = Instance.new("UITextSizeConstraint")
-		cap.MaxTextSize = 24
-		cap.Parent = b
+		cap.MaxTextSize = 18
+		cap.Parent = b:FindFirstChild("Label") :: TextLabel
 		b.Size = UDim2.new(1 / #TAB_NAMES, -6, 1, 0)
 		b.LayoutOrder = i
-		local pad = Instance.new("UIPadding")
-		pad.PaddingLeft = UDim.new(0, 8)
-		pad.PaddingRight = UDim.new(0, 8)
-		pad.PaddingTop = UDim.new(0, 14)
-		pad.PaddingBottom = UDim.new(0, 10)
-		pad.Parent = b
-		b.Parent = tabs
 		b.Activated:Connect(function()
 			tab = name
 			if p.onTab then
@@ -258,27 +261,28 @@ function UpgradePanel.attach(p: Parts): Panel
 	local cards: { { frame: Frame, name: TextLabel, eff: TextLabel, state: TextLabel, button: TextButton } } =
 		{}
 	for n, up in ups do
-		local f = Style.card(upFrame)
+		local f = Instance.new("Frame")
+		f.Parent = upFrame
+		Style.surface(f, C.blue, Style.P.CornerTile)
 		f.Name = "Upgrade" .. n
 		f.LayoutOrder = n
-		local roman = Style.label(f, ROMAN[n], 19, F.display, C.yellow)
+		local roman = Style.title(f, ROMAN[n], 18)
 		roman.Position = UDim2.fromOffset(10, 6)
 		roman.Size = UDim2.fromOffset(36, 22)
 		roman.TextXAlignment = Enum.TextXAlignment.Left
-		local state = Style.pill(f, "", C.yellow)
-		state.TextSize = 14
+		local state = Style.pill(f, "")
 		state.AnchorPoint = Vector2.new(1, 0)
 		state.Position = UDim2.new(1, -8, 0, 7)
 		state.Size = UDim2.fromOffset(0, 20)
-		local name = Style.label(f, string.upper(up.name), 22, F.display, C.text)
+		local name = Style.title(f, up.name, 20)
 		name.Position = UDim2.fromOffset(10, 28)
 		name.Size = UDim2.new(1, -18, 0, 24)
 		name.TextXAlignment = Enum.TextXAlignment.Left
 		name.TextScaled = true
 		local nameCap = Instance.new("UITextSizeConstraint")
-		nameCap.MaxTextSize = 22
+		nameCap.MaxTextSize = 20
 		nameCap.Parent = name
-		local eff = Style.label(f, up.text, 15, F.heavy, C.money)
+		local eff = Style.title(f, up.text, 15)
 		eff.Position = UDim2.fromOffset(10, 54)
 		eff.Size = UDim2.new(1, -18, 1, -(54 + 58))
 		eff.TextWrapped = true
@@ -389,25 +393,29 @@ function UpgradePanel.attach(p: Parts): Panel
 		end
 	end
 
-	-- five mastery pips on the car's row (in place of OWNED)
+	-- five mastery pips on the car's card, under its name
 	local pips = Instance.new("Frame")
 	pips.Name = "Pips"
 	pips.BackgroundTransparency = 1
-	pips.AnchorPoint = Vector2.new(1, 0.5)
-	pips.Position = UDim2.new(1, -16, 0.5, 0)
-	pips.Size = UDim2.fromOffset(64, 22)
+	pips.AnchorPoint = Vector2.new(0.5, 0)
+	pips.Position = UDim2.new(0.5, 0, 0, 74)
+	pips.Size = UDim2.fromOffset(Config.MaxLevel * 17, 12)
+	pips.ZIndex = p.row.ZIndex + 3
 	pips.Visible = false
 	pips.Parent = p.row
 	local pipList = Instance.new("UIListLayout")
 	pipList.FillDirection = Enum.FillDirection.Horizontal
-	pipList.HorizontalAlignment = Enum.HorizontalAlignment.Right
-	pipList.Padding = UDim.new(0, 3)
+	pipList.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	pipList.Padding = UDim.new(0, 5)
 	pipList.Parent = pips
 	local pipFrames: { Frame } = {}
 	for i = 1, Config.MaxLevel do
 		local pip = Instance.new("Frame")
 		pip.BorderSizePixel = 0
-		pip.Size = UDim2.fromOffset(9, 22)
+		pip.Size = UDim2.fromOffset(12, 12)
+		pip.ZIndex = p.row.ZIndex + 3
+		Style.corner(pip, 6)
+		Style.stroke(pip, C.ink, 2, 0)
 		pip.LayoutOrder = i
 		pip.Parent = pips
 		table.insert(pipFrames, pip)
@@ -444,9 +452,8 @@ function UpgradePanel.attach(p: Parts): Panel
 		)
 		for i, s in stops do
 			local done = level >= i
-			s.dot.BackgroundColor3 = if done then C.yellow else C.grey
-			s.dot.TextColor3 = if done then C.ink else C.dim
-			s.what.TextColor3 = if done then C.text else C.dim
+			s.dot.BackgroundColor3 = if done then C.amber else C.steel
+			s.what.TextColor3 = if done then C.text else C.mist
 		end
 
 		-- tabs: only for a car you own (else STATS shows alone, from the top); PAINT shows client/PaintPicker's
@@ -454,9 +461,10 @@ function UpgradePanel.attach(p: Parts): Panel
 		tabs.Visible = mine
 		tabs:SetAttribute("Tab", tab) -- the open tab, for client/Guide's garage tour
 		for name, b in tabButtons do
-			b.BackgroundColor3 = if name == tab then C.yellow else C.card
-			b.TextColor3 = if name == tab then C.ink else C.dim
+			Style.setKind(b, if name == tab then "blue" else "steel")
+			Style.select(b, name == tab)
 		end
+		pageWell.Visible = mine
 		p.info.Visible = not mine or tab == "Stats"
 		p.info.Position = if mine then PAGE else UDim2.new()
 		p.info.Size = if mine then PAGE_SIZE else UDim2.fromScale(1, 1)
@@ -475,9 +483,12 @@ function UpgradePanel.attach(p: Parts): Panel
 			c.state.Visible = bought ~= nil
 			if bought ~= nil then
 				Loc.say(c.state, if bought then "FITTED" else "STORED")
-				c.state.BackgroundColor3 = if bought then C.yellow else C.grey
-				c.state.TextColor3 = if bought then C.ink else C.text
 			end
+			Style.surface(
+				c.frame,
+				if bought then C.done elseif not open then C.steel else C.blue,
+				Style.P.CornerTile
+			)
 			if not open then
 				Loc.set(c.button, "MasteryNeed", { n = Config.UpgradeLevel[n] })
 				Style.setKind(c.button, "dark")
@@ -487,7 +498,7 @@ function UpgradePanel.attach(p: Parts): Panel
 				Style.setKind(c.button, if cash >= price then "green" else "dark")
 			else
 				Loc.say(c.button, if bought then "ON" else "OFF")
-				Style.setKind(c.button, if bought then "gold" else "dark")
+				Style.setKind(c.button, if bought then "amber" else "dark")
 			end
 		end
 
@@ -519,13 +530,9 @@ function UpgradePanel.attach(p: Parts): Panel
 		end
 
 		-- the row: pips while owned and not out (client/Hud shows IN USE then)
-		local inUse = player:GetAttribute("VehicleId") == id
-		pips.Visible = mine and not inUse
-		if pips.Visible then
-			p.rowTag.Visible = false
-		end
+		pips.Visible = mine
 		for i, pip in pipFrames do
-			pip.BackgroundColor3 = if i <= level then C.yellow else C.grey
+			pip.BackgroundColor3 = if i <= level then C.gold else C.steel
 		end
 
 		-- the picture wears the car's upgrades and decal

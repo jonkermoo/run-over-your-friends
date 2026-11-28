@@ -10,23 +10,22 @@ return table.freeze({
 	MinScale = 0.7, -- never smaller, so text stays readable (a 64 tile stays 45 px)
 	MaxScale = 1.25, -- big screens grow the UI up to this
 
-	-- the menu sheets (Garage, Store, Goals) stay between the menu strip and the bottom margin and sit in
-	-- the middle of the screen when they're shorter than that (Rules/Layout.sheetCentre)
-	SheetTop = 68,
+	-- the menu sheets (Style.P.Sheet, 880 x 460) sit in the middle of the screen, kept between these margins
+	-- (their titles poke 34 px above the card) (Rules/Layout.sheetCentre)
+	SheetTop = 48,
 	SheetBottom = 18,
-	SheetMaxWidth = 1100, -- the garage and store sheet never grows past this on big screens
-	SheetMaxHeight = 760,
-	-- the garage, two pages: every vehicle in a list (GarageColumns across, rows GarageRowHeight tall), then
-	-- one vehicle's page: its picture (GaragePictureShare of the width) over its SPAWN / BUY button, and the
-	-- STATS / UPGRADES / PAINT / DECALS tabs beside it (client/UpgradePanel)
-	GarageColumns = 2,
-	GarageRowHeight = 70,
-	GarageHeader = 70, -- the title row: BACK, the name, < >, X (GarageHeaderButton square)
-	GarageHeaderButton = 60,
-	GaragePictureShare = 0.45,
-	GarageActionHeight = 70,
-	GarageTabsHeight = 60,
-	GoalsWidth = 420, -- the goals sheet, which hangs from the top left
+	-- the garage, two pages: every vehicle as a card (GarageColumns across, GarageRowHeight tall), then one
+	-- vehicle's page: its picture (GaragePictureWidth wide, GaragePictureHeight tall) over its blurb and DRIVE /
+	-- BUY button (GarageActionHeight), and the STATS / UPGRADES / PAINT / DECALS tabs beside it (client/UpgradePanel)
+	GarageColumns = 4,
+	GarageRowHeight = 128,
+	GarageHeader = 44, -- the sheet's top padding: the card title sits across the edge above it
+	GarageHeaderButton = 40, -- the car page's small < > and BACK buttons
+	GaragePictureWidth = 300,
+	GaragePictureHeight = 206,
+	GarageActionHeight = 56,
+	GarageTabsHeight = 44,
+	StatRowGap = 34, -- between the STATS tab's bars
 
 	-- the phone driving buttons stay at least this big, however much the rest shrinks
 	TouchMinScale = 0.85,

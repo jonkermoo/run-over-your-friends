@@ -26,11 +26,12 @@ return table.freeze({
 	-- the sheet: as big as the screen allows, between the menu strip and the bottom margin; drawn over the
 	-- tutorial's card and arrow (Guide, 5); level with the big moment cards (new ride, podium, trial: 6), which
 	-- are made after it and so still draw on top
-	DisplayOrder = 6,
-	Top = 68,
+	DisplayOrder = 7, -- over the SETTINGS tile (client/Settings, 6)
+	MaxSheet = table.freeze({ 980, 560 }), -- the sheet never grows past this
+	Top = 56, -- room above the sheet for its title across the top edge
 	Bottom = 18,
 	Side = 14,
-	Header = 58, -- the title row over the picture
+	Header = 56, -- the hint line over the picture
 	-- dots, layout px
 	SelfArrow = 24, -- you: an arrow turned the way you face
 	FriendPin = 20, -- friends' pins (the square picture; the pin is a bit narrower)

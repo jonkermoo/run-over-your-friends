@@ -72,35 +72,38 @@ sheet.AnchorPoint = Vector2.new(0.5, 0.5)
 sheet.Size = UDim2.fromOffset(W, H)
 sheet.Visible = false
 sheet.ZIndex = 5
-Style.stroke(sheet, C.text, 3, 0)
-Style.setShadow(sheet, C.yellow)
-
-local title = Style.label(sheet, "SETTINGS", 32, F.display, C.yellow)
-title.Position = UDim2.fromOffset(Cfg.Pad, 12)
-title.Size = UDim2.new(1, -(Cfg.Pad + 70), 0, 40)
-title.TextXAlignment = Enum.TextXAlignment.Left
-title.ZIndex = 6
-
-local close = Style.button(sheet, "X", "gold", 22)
+Style.cardTitle(sheet, "Settings", "gear")
+local close = Style.closeX(sheet, function() end)
 close.Name = "Close"
-close.AnchorPoint = Vector2.new(1, 0)
-close.Position = UDim2.new(1, -14, 0, 10)
-close.Size = UDim2.fromOffset(44, 44)
-close.ZIndex = 6
+local dim = Instance.new("Frame")
+dim.Name = "Dim"
+dim.BackgroundColor3 = C.ink
+dim.BackgroundTransparency = 0.5
+dim.BorderSizePixel = 0
+dim.Size = UDim2.fromScale(1, 1)
+dim.ZIndex = 4
+dim.Visible = false
+dim.Parent = gui
+sheet:GetPropertyChangedSignal("Visible"):Connect(function()
+	dim.Visible = sheet.Visible
+end)
 
--- a card row with a bold name and a dim line under it
-local function row(y: number, height: number, name: string, line: string): Frame
-	local r = Style.card(sheet)
+-- a row in a well: its icon, a bold name and a soft line under it
+local function row(y: number, height: number, name: string, line: string, icon: string): Frame
+	local r = Style.well(sheet)
 	r.Position = UDim2.fromOffset(Cfg.Pad, y)
 	r.Size = UDim2.new(1, -Cfg.Pad * 2, 0, height)
 	r.ZIndex = 6
-	local n = Style.label(r, name, 17, F.heavy, C.text)
-	n.Position = UDim2.fromOffset(12, 10)
-	n.Size = UDim2.new(1, -24, 0, 20)
+	local i = Style.icon(r, icon, Cfg.Icon)
+	i.Position = UDim2.fromOffset(12, 8)
+	i.ZIndex = 7
+	local n = Style.label(r, name, 22, F.display, C.text)
+	n.Position = UDim2.fromOffset(Cfg.Icon + 26, 8)
+	n.Size = UDim2.new(1, -24, 0, 26)
 	n.TextXAlignment = Enum.TextXAlignment.Left
 	n.ZIndex = 7
-	local l = Style.label(r, line, 12, F.medium, C.dim)
-	l.Position = UDim2.fromOffset(12, 32)
+	local l = Style.label(r, line, 16, F.medium, C.mist)
+	l.Position = UDim2.fromOffset(Cfg.Icon + 26, 34)
 	l.Size = UDim2.new(1, -24, 0, 16)
 	l.TextXAlignment = Enum.TextXAlignment.Left
 	l.TextTruncate = Enum.TextTruncate.AtEnd
@@ -117,14 +120,15 @@ end
 
 local function pick(buttons: { TextButton }, on: number)
 	for i, b in buttons do
-		Style.setKind(b, if i == on then "gold" else "dark")
+		Style.setKind(b, if i == on then "blue" else "steel")
+		Style.select(b, i == on)
 	end
 end
 
 -- an ON / OFF pair on the right of a toggle row
 local function onOff(r: Frame, changed: (on: boolean) -> ()): { TextButton }
 	local pair = {}
-	for i, word in { "ON", "OFF" } do
+	for i, word in { "On", "Off" } do
 		local b = choice(r, word, 20)
 		b.AnchorPoint = Vector2.new(1, 0.5)
 		local fromRight = 12 + (2 - i) * (Cfg.ChoiceWidth + Cfg.ChoiceGap)
@@ -139,13 +143,14 @@ local function onOff(r: Frame, changed: (on: boolean) -> ()): { TextButton }
 end
 
 local y = Cfg.Header
-local musicRow = row(y, Cfg.RowHeight, "MUSIC", "Background tracks")
+local musicRow = row(y, Cfg.RowHeight, "Music", "Background tracks", "note")
 local musicPair = onOff(musicRow, function(on)
 	Music.setOff(not on)
 end)
 y += Cfg.RowHeight + Cfg.RowGap
 
-local uiRow = row(y, Cfg.RowHeight, "SHOW UI", "Hides every screen but this. U toggles it too")
+local uiRow =
+	row(y, Cfg.RowHeight, "Show UI", "Hides every screen but this. U toggles it too", "eye")
 local uiPair = onOff(uiRow, function(on)
 	if HideUi.hidden() == on then
 		HideUi.toggle()
@@ -156,14 +161,15 @@ y += Cfg.RowHeight + Cfg.RowGap
 local rideRow = row(
 	y,
 	Cfg.RideRowHeight,
-	"WHO CAN RIDE IN MY CAR",
-	"Takes effect at once, for riders already in too"
+	"Who can ride in my car",
+	"Takes effect at once, for riders already in too",
+	"people"
 )
 -- three equal choices across the row, 12 in from its sides, ChoiceGap apart
 local choices = Instance.new("Frame")
 choices.BackgroundTransparency = 1
-choices.Position = UDim2.fromOffset(12, 52)
-choices.Size = UDim2.new(1, -24, 0, Cfg.ChoiceHeight)
+choices.Position = UDim2.fromOffset(Cfg.Icon + 26, 62)
+choices.Size = UDim2.new(1, -(Cfg.Icon + 38), 0, Cfg.ChoiceHeight)
 choices.Parent = rideRow
 local rideButtons: { TextButton } = {}
 local n = #RidersConfig.Modes

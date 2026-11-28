@@ -33,9 +33,7 @@ type GoalView = { text: string, target: number, reward: number, progress: number
 type SetView = { goals: { GoalView }, endsAt: number }
 
 local ORDER = { "Server", "Hourly", "Daily" }
-local COLORS = { Server = C.yellow, Hourly = C.blue, Daily = C.pink }
-local SHEET_W = LayoutConfig.GoalsWidth
-local HEAD_H = 66 -- the title row and its lane line
+local COLORS = { Server = C.gold, Hourly = C.blue, Daily = C.red }
 local HERO_H = 112 -- the server goal's card (and the gap under it)
 local SECTION_H = 42 -- an HOURLY / DAILY heading
 local ROW_H = 76 -- a goal row (and the gap under it)
@@ -49,46 +47,55 @@ Style.fit(gui)
 
 local TOP, BOTTOM_MARGIN = LayoutConfig.SheetTop, LayoutConfig.SheetBottom
 
--- the sheet hangs from the top left, under the menu strip and its GOALS tab
+-- a menu sheet in the middle of the screen over a dimmed game: "Goals" across its top edge, the red X on its
+-- corner, the done count, then every set in one scrolling well
+local SP = Style.P.SheetPad
+local dim = Instance.new("Frame")
+dim.Name = "Dim"
+dim.BackgroundColor3 = C.ink
+dim.BackgroundTransparency = 0.5
+dim.BorderSizePixel = 0
+dim.Size = UDim2.fromScale(1, 1)
+dim.Visible = false
+dim.Parent = gui
 local panel = Style.panel(gui)
 panel.Name = "GoalsSheet"
-panel.Position = UDim2.fromOffset(14, TOP)
-panel.Size = UDim2.fromOffset(SHEET_W, HEAD_H)
+panel.AnchorPoint = Vector2.new(0.5, 0.5)
+panel.Position = UDim2.new(0.5, 0, 0.5, (TOP - BOTTOM_MARGIN) / 2)
+panel.Size = UDim2.fromOffset(Style.P.Sheet[1], Style.P.Sheet[2])
 panel.Visible = false
-Style.setShadow(panel, C.blue)
-local headLine = Style.dashes(panel, C.yellow, false, 4)
-headLine.Position = UDim2.fromOffset(0, HEAD_H - 6)
-
-local title = Style.label(panel, "GOALS", 32, F.display, C.text)
-title.Position = UDim2.fromOffset(16, 12)
-title.Size = UDim2.fromOffset(110, 38)
-title.TextXAlignment = Enum.TextXAlignment.Left
-local countPill = Style.pill(panel, "0 / 0 DONE", C.gold)
-countPill.TextSize = 15
-countPill.Size = UDim2.fromOffset(0, 24)
-countPill.AnchorPoint = Vector2.new(0, 0.5)
-countPill.Position = UDim2.fromOffset(122, 31)
-local close = Style.button(panel, "X", "gold", 22)
+panel:GetPropertyChangedSignal("Visible"):Connect(function()
+	dim.Visible = panel.Visible
+end)
+Style.cardTitle(panel, "Goals", "flag")
+local countPill = Style.label(panel, "", 20, F.medium, C.text)
+countPill.AutoLocalize = false
+countPill.TextXAlignment = Enum.TextXAlignment.Left
+countPill.Position = UDim2.fromOffset(SP[2], SP[1] - 12)
+countPill.Size = UDim2.new(1, -SP[2] * 2, 0, 28)
+local close = Style.closeX(panel, function() end)
 close.Name = "Close"
-close.AnchorPoint = Vector2.new(1, 0)
-close.Position = UDim2.new(1, -10, 0, 8)
-close.Size = UDim2.fromOffset(44, 44)
 local closeHint = Pad.chip(panel, { Enum.KeyCode.ButtonB }, "close")
 closeHint.AnchorPoint = Vector2.new(1, 0.5)
-closeHint.Position = UDim2.new(1, -66, 0, 31)
+closeHint.Position = UDim2.new(1, -(Style.P.CloseSize + 6), 0, Style.P.CloseInset)
+local well = Style.well(panel)
+well.Position = UDim2.fromOffset(SP[2], SP[1] + 28)
+well.Size = UDim2.new(1, -SP[2] * 2, 1, -(SP[1] + 28 + SP[3]))
+well.ClipsDescendants = true
 
 -- the rows scroll when the sheet is taller than the screen has room for (phones)
 local body = Instance.new("ScrollingFrame")
 body.Name = "Body"
 body.BackgroundTransparency = 1
 body.BorderSizePixel = 0
-body.Position = UDim2.fromOffset(0, HEAD_H + 6)
-body.Size = UDim2.fromScale(1, 0)
+body.Position = UDim2.fromOffset(0, 8)
+body.Size = UDim2.new(1, 0, 1, -8)
 body.CanvasSize = UDim2.new()
 body.ScrollBarThickness = 5
-body.ScrollBarImageColor3 = C.yellow
+body.ScrollBarImageColor3 = C.ink
+body.ScrollBarImageTransparency = 0.75
 body.ScrollingDirection = Enum.ScrollingDirection.Y
-body.Parent = panel
+body.Parent = well
 
 local state: { [string]: SetView } = {}
 local serverSet: SetView? = nil -- from its own remote; kept when the player's sets arrive
@@ -159,22 +166,6 @@ local function shortNumber(n: number): string
 		return string.format("%.1fk", n / 1000)
 	end
 	return tostring(math.floor(n))
-end
-
-local function height(): number
-	local h = HEAD_H + 6
-	if open then
-		h += Challenges.height()
-		for _, name in ORDER do
-			local set = state[name]
-			if set then
-				h += if name == "Server"
-					then #set.goals * HERO_H
-					else SECTION_H + #set.goals * ROW_H
-			end
-		end
-	end
-	return h + 4
 end
 
 local function label(
@@ -283,9 +274,14 @@ local function rebuild()
 			local pinnable = not g.done and PinnedGoals.colors[name] ~= nil
 			local inset = if pinnable then PIN + 14 else 0
 			local amountText = `{shortNumber(g.progress)} / {shortNumber(g.target)}`
-			local row = Style.card(body)
+			local row = Instance.new("Frame")
+			row.Parent = body
 			row.Position = UDim2.fromOffset(12, y)
-			row.BackgroundTransparency = if g.done then 0.5 else 0
+			Style.surface(
+				row,
+				if g.done then C.done else COLORS[name] or C.blue,
+				Style.P.CornerTile
+			)
 			local reward = Style.pill(
 				row,
 				if g.done then "DONE" else "$" .. shortNumber(g.reward),
@@ -357,10 +353,7 @@ local function rebuild()
 	end
 	Loc.set(countPill, "GoalsDone", { done = done, total = total })
 	tickCountdowns()
-	local sheetH = math.min(height(), maxHeight())
-	body.CanvasSize = UDim2.fromOffset(0, y)
-	body.Size = UDim2.new(1, 0, 0, sheetH - HEAD_H - 10)
-	panel.Size = UDim2.fromOffset(SHEET_W, sheetH)
+	body.CanvasSize = UDim2.fromOffset(0, y + Style.P.WellFade)
 	if keep then
 		local again = body:FindFirstChild(keep, true)
 		if again and again:IsA("GuiObject") then

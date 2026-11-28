@@ -94,7 +94,7 @@ function PaintPicker.attach(
 	sheet.Visible = false
 	sheet.Parent = inline or card
 	local rowsOf = math.ceil(#Config.List / (if inline then INLINE_ROW else PER_ROW))
-	local caption = Style.label(sheet, "", if inline then 20 else 13, F.heavy, C.text)
+	local caption = Style.label(sheet, "", if inline then 20 else 15, F.display, C.text)
 	caption.Position = UDim2.fromOffset(
 		0,
 		rowsOf * (swatch + (if inline then INLINE_GAP else GAP)) + (if inline then 6 else 2)
@@ -102,7 +102,7 @@ function PaintPicker.attach(
 	caption.Size = UDim2.new(1, 0, 0, if inline then 26 else 16)
 	caption.TextScaled = inline ~= nil
 	local captionCap = Instance.new("UITextSizeConstraint")
-	captionCap.MaxTextSize = if inline then 20 else 13
+	captionCap.MaxTextSize = if inline then 20 else 15
 	captionCap.Parent = caption
 	caption.TextXAlignment = Enum.TextXAlignment.Left
 
@@ -164,7 +164,22 @@ function PaintPicker.attach(
 			b.TextColor3 = C.text
 			b.Text = ""
 			b.Parent = sheet
+			-- a round swatch with a light top band and a dark bottom band (the real paint colour, Config/Paints)
+			local round = Instance.new("UICorner")
+			round.CornerRadius = UDim.new(0.5, 0)
+			round.Parent = b
+			local shine = Instance.new("UIGradient")
+			shine.Rotation = 90
+			shine.Color = ColorSequence.new({
+				ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
+				ColorSequenceKeypoint.new(0.15, Color3.new(1, 1, 1)),
+				ColorSequenceKeypoint.new(0.85, Color3.new(1, 1, 1)),
+				ColorSequenceKeypoint.new(0.86, Color3.new(0.8, 0.8, 0.8)),
+				ColorSequenceKeypoint.new(1, Color3.new(0.8, 0.8, 0.8)),
+			})
+			shine.Parent = b
 			local edge = Style.stroke(b, C.ink, 2, 0)
+			edge.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 			Style.outline(b, 1.5)
 			swatches[p.id] = { button = b, edge = edge }
 			b.Activated:Connect(function()
@@ -236,8 +251,8 @@ function PaintPicker.attach(
 				elseif Config.ById[id].vip then "V"
 				elseif Config.ById[id].chest then "?"
 				else "$"
-			s.edge.Color = if id == selected then C.yellow else C.ink
-			s.edge.Thickness = if id == selected then 3 else 2
+			s.edge.Color = if id == selected then C.text else C.ink
+			s.edge.Thickness = if id == selected then 4 else 2
 		end
 		local p = Config.ById[selected]
 		if not p then

@@ -150,12 +150,10 @@ local function heading(
 	body: Instance,
 	y: number,
 	text: string,
-	color: Color3,
-	ink: Color3
+	_color: Color3,
+	_ink: Color3
 ): TextLabel
-	local head = Style.label(body, text, 22, F.display, ink)
-	head.BackgroundColor3 = color
-	head.BackgroundTransparency = 0
+	local head = Style.title(body, text, 22)
 	head.AutomaticSize = Enum.AutomaticSize.X
 	head.Position = UDim2.fromOffset(12, y + 4)
 	head.Size = UDim2.fromOffset(0, 30)
@@ -164,7 +162,7 @@ local function heading(
 	pad.PaddingRight = UDim.new(0, 10)
 	pad.PaddingTop = UDim.new(0, 4)
 	pad.Parent = head
-	local cd = Style.label(body, "", 14, F.bold, C.dim)
+	local cd = Style.label(body, "", 16, F.medium, C.mist)
 	cd.AnchorPoint = Vector2.new(1, 0)
 	cd.Position = UDim2.new(1, -14, 0, y + 10)
 	cd.Size = UDim2.fromOffset(160, 18)
@@ -173,12 +171,14 @@ local function heading(
 end
 
 local function row(body: Instance, y: number, v: View, color: Color3, prize: string)
-	local r = Style.card(body)
+	local r = Instance.new("Frame")
+	r.Parent = body
+	Style.surface(r, if v.done then C.done else C.blue, Style.P.CornerTile)
 	r.Name = "Challenge" .. v.id
 	r.Position = UDim2.fromOffset(12, y)
 	r.Size = UDim2.new(1, -24, 0, ROW_H - 8)
-	r.BackgroundTransparency = if v.done then 0.5 else 0
-	local text = label(r, line(v), 16, F.heavy, if v.done then C.dim else C.text)
+	local text = label(r, line(v), 18, F.display, C.text)
+	Style.outline(text)
 	text.AutoLocalize = false
 	text.Position = UDim2.fromOffset(12, 8)
 	text.Size = UDim2.new(1, -130, 0, 20)
@@ -189,13 +189,11 @@ local function row(body: Instance, y: number, v: View, color: Color3, prize: str
 	pill.AnchorPoint = Vector2.new(1, 0)
 	pill.Position = UDim2.new(1, -12, 0, 8)
 	local back, fill = Style.bar(r, if v.done then C.green else color)
-	back.BackgroundColor3 = C.ink
-	back.BackgroundTransparency = 0
 	back.Position = UDim2.fromOffset(12, 34)
-	back.Size = UDim2.new(1, -24, 0, 10)
-	Style.laneGaps(back, C.ink)
+	back.Size = UDim2.new(1, -24, 0, 12)
 	fill.Size = UDim2.fromScale(math.clamp(v.progress / math.max(v.target, 1), 0, 1), 1)
-	local amount = label(r, `{number(v.progress)} / {number(v.target)}`, 14, F.bold, C.dim)
+	local amount = label(r, `{number(v.progress)} / {number(v.target)}`, 15, F.display, C.text)
+	Style.outline(amount)
 	amount.AutoLocalize = false
 	amount.Position = UDim2.fromOffset(12, 48)
 	amount.Size = UDim2.fromOffset(200, 16)
@@ -203,17 +201,19 @@ local function row(body: Instance, y: number, v: View, color: Color3, prize: str
 end
 
 local function chestRow(body: Instance, y: number, set: "Daily" | "Weekly", count: number)
-	local r = Style.card(body)
+	local r = Instance.new("Frame")
+	r.Parent = body
+	Style.surface(r, C.amber, Style.P.CornerTile)
 	r.Name = set .. "Chests"
 	r.Position = UDim2.fromOffset(12, y)
 	r.Size = UDim2.new(1, -24, 0, CHEST_H - 8)
-	Style.stroke(r, if set == "Daily" then DAILY_COLOR else WEEKLY_COLOR, 2, 0)
 	local name =
 		label(r, if set == "Daily" then "DAILY CHEST" else "WEEKLY CHEST", 20, F.display, C.text)
 	name.Position = UDim2.fromOffset(12, 6)
 	name.Size = UDim2.new(1, -150, 0, 24)
 	name.AutomaticSize = Enum.AutomaticSize.None
-	local holds = label(r, "", 12, F.bold, C.dim)
+	local holds = label(r, "", 15, F.display, C.text)
+	Style.outline(holds)
 	holds.Position = UDim2.fromOffset(12, 32)
 	holds.Size = UDim2.new(1, -150, 0, 16)
 	holds.TextTruncate = Enum.TextTruncate.AtEnd
@@ -226,12 +226,12 @@ local function chestRow(body: Instance, y: number, set: "Daily" | "Weekly", coun
 	else
 		Loc.set(holds, "ChestWeeklyHolds", { n = Style.money(Cfg.Chests.Weekly.Cash[1].amount) })
 	end
-	local open = Style.button(r, "OPEN", "gold", 20)
+	local open = Style.button(r, "Open", "green", 20)
 	open.Name = "Open" .. set
 	open.AnchorPoint = Vector2.new(1, 0.5)
 	open.Position = UDim2.new(1, -12, 0.5, 0)
 	open.Size = UDim2.fromOffset(110, 40)
-	local badge = Style.pill(open, "x" .. count, C.pink)
+	local badge = Style.pill(open, "x" .. count, C.red)
 	badge.AutoLocalize = false
 	badge.TextSize = 14
 	badge.AnchorPoint = Vector2.new(0.5, 0.5)

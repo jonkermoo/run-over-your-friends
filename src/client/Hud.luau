@@ -544,7 +544,6 @@ end
 
 -- the garage and the store share one sheet in the middle of the screen, never over the menu strip (the
 -- strip's tabs switch between them): a big title, a dashed lane line, a yellow X, and a scrolling list
-local SHEET_MAX = Vector2.new(LayoutConfig.SheetMaxWidth, LayoutConfig.SheetMaxHeight)
 local TOP, BOTTOM = LayoutConfig.SheetTop, LayoutConfig.SheetBottom
 local sheets: { Frame } = {}
 
@@ -553,7 +552,7 @@ local screenFit = gui:FindFirstChild("ScreenFit") :: UIScale?
 -- centre the sheets on the screen's GUI area (layout px, so the drawn scale is undone first)
 local function placeSheets()
 	local h = gui.AbsoluteSize.Y / (if screenFit then screenFit.Scale else Style.scale())
-	local y = LayoutRules.sheetCentre(h, SHEET_MAX.Y, TOP, BOTTOM)
+	local y = LayoutRules.sheetCentre(h, Style.P.Sheet[2], TOP, BOTTOM)
 	for _, p in sheets do
 		p.Position = UDim2.new(0.5, 0, 0, y)
 	end
@@ -565,32 +564,42 @@ if screenFit then
 	screenFit:GetPropertyChangedSignal("Scale"):Connect(placeSheets)
 end
 
--- an empty sheet in the middle of the screen with its accent shadow
-local function sheetFrame(accent: Color3): Frame
+-- the backdrop behind an open sheet
+local sheetDim = Instance.new("Frame")
+sheetDim.Name = "SheetDim"
+sheetDim.BackgroundColor3 = C.ink
+sheetDim.BackgroundTransparency = 0.5
+sheetDim.BorderSizePixel = 0
+sheetDim.Size = UDim2.fromScale(1, 1)
+sheetDim.ZIndex = 4
+sheetDim.Visible = false
+sheetDim.Parent = gui
+
+-- a menu sheet: a slate card (Style.P.Sheet) in the middle of the screen over a dimmed game
+local function sheetFrame(_accent: Color3): Frame
 	local p = Style.panel(gui)
 	p.AnchorPoint = Vector2.new(0.5, 0.5)
-	p.Size = UDim2.new(1, -28, 1, -(TOP + BOTTOM))
+	p.Size = UDim2.fromOffset(Style.P.Sheet[1], Style.P.Sheet[2])
 	p.Visible = false
 	p.ZIndex = 5
-	Style.setShadow(p, accent)
-	local limit = Instance.new("UISizeConstraint")
-	limit.MaxSize = SHEET_MAX
-	limit.Parent = p
 	table.insert(sheets, p)
+	p:GetPropertyChangedSignal("Visible"):Connect(function()
+		local any = false
+		for _, q in sheets do
+			any = any or q.Visible
+		end
+		sheetDim.Visible = any
+	end)
 	placeSheets()
 	return p
 end
 
--- the yellow X in a sheet's top-right corner
-local function closeButton(p: Frame, y: number): TextButton
-	local close = Style.button(p, "X", "gold", 22)
-	close.Name = "Close"
-	close.AnchorPoint = Vector2.new(1, 0)
-	close.Position = UDim2.new(1, -14, 0, y)
-	close.Size = UDim2.fromOffset(44, 44)
-	close.Activated:Connect(function()
+-- the red X on a sheet's corner
+local function closeButton(p: Frame, _y: number): TextButton
+	local close = Style.closeX(p, function()
 		p.Visible = false
 	end)
+	close.Name = "Close"
 	return close
 end
 
@@ -618,31 +627,56 @@ end
 -- DECALS tabs beside it (client/UpgradePanel). BACK goes back to the list, < and > (LB / RB) step through the
 -- vehicles. Each vehicle has its own page frame under Details, named by its id with its button named Action
 -- (client/Guide points at them); only the chosen one shows.
-local garage = sheetFrame(C.pink)
+local garage = sheetFrame(C.blue)
 garage.Name = "Garage"
 local listPage = Instance.new("Frame")
 listPage.Name = "List"
 listPage.BackgroundTransparency = 1
 listPage.Size = UDim2.fromScale(1, 1)
 listPage.Parent = garage
-local garageTitle = Style.label(listPage, "GARAGE", 46, F.display, C.text)
-garageTitle.Position = UDim2.fromOffset(24, 12)
-garageTitle.Size = UDim2.new(1, -200, 0, 50)
-garageTitle.TextXAlignment = Enum.TextXAlignment.Left
+local SP = Style.P.SheetPad
+Style.cardTitle(listPage, "Garage", "carBlue")
+-- the header line: how many cars you have, and your cash
+local garageCount = Style.label(listPage, "", 20, F.medium, C.text)
+garageCount.Name = "Count"
+garageCount.AutoLocalize = false
+garageCount.TextXAlignment = Enum.TextXAlignment.Left
+garageCount.Position = UDim2.fromOffset(SP[2], SP[1] - 12)
+garageCount.Size = UDim2.new(1, -SP[2] * 2 - 200, 0, 28)
+local garageCash = Style.title(listPage, "", 28)
+garageCash.Name = "Cash"
+garageCash.AutoLocalize = false
+garageCash.TextColor3 = C.money
+garageCash.TextXAlignment = Enum.TextXAlignment.Right
+garageCash.AnchorPoint = Vector2.new(1, 0)
+garageCash.Position = UDim2.new(1, -SP[2], 0, SP[1] - 14)
+garageCash.Size = UDim2.fromOffset(200, 32)
+-- the cars: a grid of colour cards in a scrolling well
+local garageWell = Style.well(listPage)
+garageWell.Position = UDim2.fromOffset(SP[2], SP[1] + 28)
+garageWell.Size = UDim2.new(1, -SP[2] * 2, 1, -(SP[1] + 28 + SP[3]))
+garageWell.ClipsDescendants = true
 local rows = Instance.new("ScrollingFrame")
 rows.Name = "Rows"
-rows.Position = UDim2.fromOffset(24, LayoutConfig.GarageHeader + 16)
-rows.Size = UDim2.new(1, -36, 1, -(LayoutConfig.GarageHeader + 28))
+rows.Size = UDim2.fromScale(1, 1)
 rows.BackgroundTransparency = 1
 rows.BorderSizePixel = 0
-rows.ScrollBarThickness = 6
-rows.ScrollBarImageColor3 = C.yellow
+rows.ScrollBarThickness = Style.P.ScrollBar
+rows.ScrollBarImageColor3 = C.ink
+rows.ScrollBarImageTransparency = 0.75
 rows.AutomaticCanvasSize = Enum.AutomaticSize.Y
 rows.CanvasSize = UDim2.new()
-rows.Parent = listPage
+rows.Parent = garageWell
+local rowsPad = Instance.new("UIPadding")
+rowsPad.PaddingTop = UDim.new(0, Style.P.WellPad + 22) -- the car pictures poke out of the cards' tops
+rowsPad.PaddingLeft = UDim.new(0, Style.P.WellPad)
+rowsPad.PaddingRight = UDim.new(0, Style.P.WellPad + 8)
+rowsPad.PaddingBottom = UDim.new(0, Style.P.WellFade)
+rowsPad.Parent = rows
 local rowsGrid = Instance.new("UIGridLayout")
-rowsGrid.CellPadding = UDim2.fromOffset(18, 8)
-rowsGrid.CellSize = UDim2.new(1 / LayoutConfig.GarageColumns, -18, 0, LayoutConfig.GarageRowHeight)
+rowsGrid.CellPadding = UDim2.fromOffset(Style.P.CardGap, Style.P.CardGap + 22)
+rowsGrid.CellSize =
+	UDim2.new(1 / LayoutConfig.GarageColumns, -Style.P.CardGap, 0, LayoutConfig.GarageRowHeight)
 rowsGrid.SortOrder = Enum.SortOrder.LayoutOrder
 rowsGrid.Parent = rows
 local details = Instance.new("Frame")
@@ -661,37 +695,36 @@ local garageNav = {} :: {
 	landOn: string?, -- set by Hud.openCar: the garage opens on this car's page instead of the list
 }
 do
+	-- BACK sits on the card's top edge left of the X; < and > sit on the picture's sides
 	local size = LayoutConfig.GarageHeaderButton
-	local function headButton(text: string, name: string, right: number): TextButton
-		local b = Style.button(details, text, "dark", 30)
+	local function headButton(text: string, name: string): TextButton
+		local b = Style.button(details, text, "steel", 22)
 		b.Name = name
 		b.Size = UDim2.fromOffset(size, size)
-		b.AnchorPoint = Vector2.new(1, 0)
-		b.Position = UDim2.new(1, -right, 0, 4)
-		b.ZIndex = 3
+		b.AnchorPoint = Vector2.new(0, 0.5)
+		b.ZIndex = 8
 		return b
 	end
-	garageNav.back = headButton("< BACK", "Back", 0)
-	garageNav.back.TextSize = 26
-	garageNav.back.AnchorPoint = Vector2.new(0, 0)
-	garageNav.back.Position = UDim2.fromOffset(14, 4)
-	garageNav.back.Size = UDim2.fromOffset(130, size)
-	garageNav.next = headButton(">", "Next", 14 + size + 14)
-	garageNav.prev = headButton("<", "Prev", 14 + 2 * (size + 12) + 2)
+	garageNav.back = headButton("Back", "Back")
+	garageNav.back.TextSize = 20
+	garageNav.back.AnchorPoint = Vector2.new(1, 0.5)
+	garageNav.back.Position = UDim2.new(1, -(Style.P.CloseSize + 6), 0, Style.P.CloseInset)
+	garageNav.back.Size = UDim2.fromOffset(96, size)
+	local midY = SP[1] + LayoutConfig.GaragePictureHeight / 2
+	garageNav.prev = headButton("<", "Prev")
+	garageNav.prev.Position = UDim2.fromOffset(SP[2] + 12, midY)
+	garageNav.next = headButton(">", "Next")
+	garageNav.next.AnchorPoint = Vector2.new(1, 0.5)
+	garageNav.next.Position = UDim2.fromOffset(SP[2] + LayoutConfig.GaragePictureWidth - 12, midY)
 	-- on a gamepad: LB / RB step through the cars (B goes back to the list, client/Pad)
 	local carsChip = Pad.chip(details, { Enum.KeyCode.ButtonL1, Enum.KeyCode.ButtonR1 }, "cars")
 	carsChip.AnchorPoint = Vector2.new(1, 0.5)
-	carsChip.Position = UDim2.new(1, -(3 * size + 64), 0, 34)
+	carsChip.Position = UDim2.new(1, -(Style.P.CloseSize + 116), 0, Style.P.CloseInset)
 end
-local garageLine = Style.dashes(garage, C.yellow, false, 4)
-garageLine.Position = UDim2.fromOffset(0, LayoutConfig.GarageHeader)
-local garageClose = closeButton(garage, 4)
-garageClose.Size =
-	UDim2.fromOffset(LayoutConfig.GarageHeaderButton, LayoutConfig.GarageHeaderButton)
-garageClose.ZIndex = 3
+closeButton(garage, 0)
 local garageHint = Pad.chip(listPage, { Enum.KeyCode.ButtonB }, "close")
 garageHint.AnchorPoint = Vector2.new(1, 0.5)
-garageHint.Position = UDim2.new(1, -(14 + LayoutConfig.GarageHeaderButton + 14), 0, 34)
+garageHint.Position = UDim2.new(1, -(Style.P.CloseSize + 6), 0, Style.P.CloseInset)
 
 type Card = {
 	stats: Vehicles.Vehicle,
@@ -711,6 +744,8 @@ type Card = {
 	rowPrice: TextLabel,
 	rowTag: TextLabel,
 	rowNext: Frame,
+	rowFill: Frame,
+	rowDrive: TextButton,
 }
 
 -- your car of the day (Config/Daily) is cheaper: the server picks it from the cars you don't own and
@@ -735,20 +770,17 @@ local FIRST_STEP_UP = (Vehicles.ById[Economy.RookieUntil] or { price = 0 }).pric
 local cards: { Card } = {}
 local refreshCards: () -> ()
 
--- a stat: its name and a dashed paint bar
+-- a stat: its name and a bar
 local function statBar(parent: Instance, y: number, name: string, value: number, color: Color3)
-	local l = Style.label(parent, name, 18, F.heavy, C.dim)
+	local l = Style.title(parent, name, 18)
 	l.Position = UDim2.fromOffset(0, y)
-	l.Size = UDim2.fromOffset(130, 22)
+	l.Size = UDim2.fromOffset(110, 24)
 	l.TextXAlignment = Enum.TextXAlignment.Left
 	local back, fill = Style.bar(parent, color)
-	back.Name = name -- client/UpgradePanel adds the upgrades' share to it
-	back.BackgroundColor3 = C.card
-	back.BackgroundTransparency = 0
-	back.Position = UDim2.fromOffset(136, y + 4)
-	back.Size = UDim2.new(1, -136, 0, 15)
+	back.Name = string.upper(name) -- client/UpgradePanel adds the upgrades' share to it
+	back.Position = UDim2.fromOffset(116, y + 2)
+	back.Size = UDim2.new(1, -116, 0, Style.P.Bar)
 	fill.Size = UDim2.fromScale(math.clamp(value, 0.05, 1), 1)
-	Style.laneGaps(back, C.panel)
 end
 
 -- the template holds its moving parts as modelled: the steering wheel or handlebars stand upright and the marker
@@ -868,139 +900,178 @@ garage:GetPropertyChangedSignal("Visible"):Connect(function()
 end)
 
 for _, stats in Vehicles.List do
-	-- its row in the list
+	-- its card in the list: the car's picture poking out of the top, its name, then its mastery pips (owned), a
+	-- bar toward it (the next one to buy) or its price, and a DRIVE button or a tag at the bottom
 	local row = Instance.new("TextButton")
 	row.Name = stats.id
 	row.AutoButtonColor = false
-	row.BackgroundColor3 = C.ink
-	row.BorderSizePixel = 0
 	row.Text = ""
 	row.LayoutOrder = stats.order
 	row.Parent = rows
-	local rowNext = Instance.new("Frame") -- the car to save for: a yellow edge
-	rowNext.BackgroundColor3 = C.yellow
-	rowNext.BorderSizePixel = 0
-	rowNext.Size = UDim2.new(0, 8, 1, 0)
-	rowNext.Visible = false
-	rowNext.Parent = row
-	local rowBay = Style.label(row, string.format("%02d", stats.order), 26, F.display, C.yellow)
-	rowBay.Position = UDim2.fromOffset(12, 2)
-	rowBay.Size = UDim2.new(0, 50, 1, 0)
-	local rowName = Style.label(row, string.upper(stats.name), 24, F.display, C.text)
-	rowName.Position = UDim2.fromOffset(66, 2)
-	rowName.Size = UDim2.new(1, -66 - 140, 1, 0)
-	rowName.TextXAlignment = Enum.TextXAlignment.Left
+	Style.surface(row, C.blue, Style.P.CornerTile)
+	local rowPic = Instance.new("Frame")
+	rowPic.Name = "Picture"
+	rowPic.BackgroundTransparency = 1
+	rowPic.AnchorPoint = Vector2.new(0.5, 0)
+	rowPic.Position = UDim2.new(0.5, 0, 0, -26)
+	rowPic.Size = UDim2.new(0.9, 0, 0, 74)
+	rowPic.ZIndex = row.ZIndex + 2
+	rowPic.Parent = row
+	local rowName = Style.title(row, stats.name, 18)
+	rowName.Name = "CarName"
+	rowName.Position = UDim2.fromOffset(4, 46)
+	rowName.Size = UDim2.new(1, -8, 0, 22)
 	rowName.TextTruncate = Enum.TextTruncate.AtEnd
-	local rowPrice = Style.label(row, "", 21, F.display, C.money)
-	rowPrice.AnchorPoint = Vector2.new(1, 0.5)
-	rowPrice.Position = UDim2.new(1, -16, 0.5, 2)
-	rowPrice.Size = UDim2.fromOffset(132, 28)
-	rowPrice.TextXAlignment = Enum.TextXAlignment.Right
-	local rowTag = Style.pill(row, "", C.money)
+	rowName.ZIndex = row.ZIndex + 2
+	-- the struck-through full price while it's on sale
+	local rowPrice = Style.title(row, "", 16)
+	rowPrice.Name = "Was"
+	rowPrice.AutoLocalize = false
+	rowPrice.AnchorPoint = Vector2.new(0.5, 0)
+	rowPrice.Position = UDim2.new(0.5, 0, 0, 70)
+	rowPrice.Size = UDim2.new(1, -8, 0, 18)
+	rowPrice.TextTransparency = 0.2
+	rowPrice.ZIndex = row.ZIndex + 2
+	local rowStrike = Instance.new("Frame")
+	rowStrike.BackgroundColor3 = C.text
+	rowStrike.BorderSizePixel = 0
+	rowStrike.AnchorPoint = Vector2.new(0.5, 0.5)
+	rowStrike.Position = UDim2.fromScale(0.5, 0.5)
+	rowStrike.Size = UDim2.fromOffset(64, 2)
+	rowStrike.Parent = rowPrice
+	-- the car to save for: a bar toward its price
+	local rowNext, rowFill = Style.bar(row, C.green)
+	rowNext.Name = "Saving"
+	rowNext.AnchorPoint = Vector2.new(0.5, 0)
+	rowNext.Position = UDim2.new(0.5, 0, 0, 72)
+	rowNext.Size = UDim2.new(0.76, 0, 0, 14)
+	rowNext.ZIndex = row.ZIndex + 2
+	rowFill.ZIndex = row.ZIndex + 3
+	-- the bottom: a tag (Driving, a price) or the DRIVE button
+	local rowTag = Style.pill(row, "", C.steel)
+	rowTag.Name = "Tag"
+	rowTag.AutoLocalize = false
 	rowTag.TextSize = 18
-	rowTag.Size = UDim2.fromOffset(0, 28)
-	rowTag.AnchorPoint = Vector2.new(1, 0.5)
-	rowTag.Position = UDim2.new(1, -16, 0.5, 0)
-	rowTag.Visible = false
+	rowTag.AnchorPoint = Vector2.new(0.5, 1)
+	rowTag.Position = UDim2.new(0.5, 0, 1, -8)
+	rowTag.Size = UDim2.fromOffset(0, 30)
+	rowTag.ZIndex = row.ZIndex + 2
+	local rowDrive = Style.button(row, "Drive", "blue", 18)
+	rowDrive.Name = "Drive"
+	rowDrive.AnchorPoint = Vector2.new(0.5, 1)
+	rowDrive.Position = UDim2.new(0.5, 0, 1, -8)
+	rowDrive.Size = UDim2.fromOffset(84, 32)
+	rowDrive.ZIndex = row.ZIndex + 3
+	rowDrive.Visible = false
+	rowDrive.Activated:Connect(function()
+		Net.waitFor("SpawnVehicle"):FireServer(stats.id)
+		garage.Visible = false
+	end)
+	local rowBay = Style.badge(row, "")
+	rowBay.Name = "SaleBadge"
+	rowBay.Visible = false
 
-	-- its page: the bay and name in the title row, the picture with the button under it on the left, the
-	-- tabs on the right
+	-- the car's picture in its card (no background: it pokes out of the card like a sticker)
+	preview(rowPic, stats, true)
+	local rowVf = rowPic:FindFirstChildOfClass("ViewportFrame")
+	if rowVf then
+		rowVf.BackgroundTransparency = 1
+	end
+
+	-- its page: the car's name across the card's top edge; left, the picture in a well, the blurb and the DRIVE /
+	-- BUY button; right, the tabs over one page at a time (client/UpgradePanel)
+	local PW, PH = LayoutConfig.GaragePictureWidth, LayoutConfig.GaragePictureHeight
 	local card = Instance.new("Frame")
 	card.Name = stats.id
 	card.BackgroundTransparency = 1
 	card.Size = UDim2.fromScale(1, 1)
 	card.Visible = false
 	card.Parent = details
-	local bay = Style.label(card, string.format("%02d", stats.order), 46, F.display, C.yellow)
-	bay.Position = UDim2.fromOffset(164, 12)
-	bay.Size = UDim2.fromOffset(64, 50)
-	bay.TextXAlignment = Enum.TextXAlignment.Left
-	local name = Style.label(card, stats.name, 46, F.display, C.text)
-	name.Position = UDim2.fromOffset(232, 12)
-	name.Size = UDim2.new(1, -232 - 400, 0, 50) -- clear of < > X and the gamepad's LB / RB chip
-	name.TextXAlignment = Enum.TextXAlignment.Left
-	name.TextScaled = true
-	local nameSize = Instance.new("UITextSizeConstraint")
-	nameSize.MaxTextSize = 46
-	nameSize.Parent = name
-	local stage = Instance.new("Frame")
+	Style.cardTitle(card, stats.name, "carBlue")
+	local stage = Style.well(card)
 	stage.Name = "Stage"
-	stage.BackgroundColor3 = Color3.fromRGB(46, 46, 54)
-	stage.BorderSizePixel = 0
 	stage.ClipsDescendants = true
-	stage.Position = UDim2.fromOffset(24, LayoutConfig.GarageHeader + 18)
-	stage.Size = UDim2.new(
-		LayoutConfig.GaragePictureShare,
-		-24,
-		1,
-		-(LayoutConfig.GarageHeader + 18 + LayoutConfig.GarageActionHeight + 12 + 18)
-	)
-	stage.Parent = card
+	stage.Position = UDim2.fromOffset(SP[2], SP[1])
+	stage.Size = UDim2.fromOffset(PW, PH)
+	-- a grey turntable under the car
+	local turntable = Instance.new("Frame")
+	turntable.BackgroundColor3 = C.steel
+	turntable.BorderSizePixel = 0
+	turntable.AnchorPoint = Vector2.new(0.5, 1)
+	turntable.Position = UDim2.new(0.5, 0, 1, -22)
+	turntable.Size = UDim2.fromOffset(220, 36)
+	turntable.Parent = stage
+	Style.corner(turntable, 18)
+	Style.stroke(turntable, C.slateLine, 2, 0)
 	local shown = preview(stage, stats, true, true)
+	local stageVf = stage:FindFirstChildOfClass("ViewportFrame")
+	if stageVf then
+		stageVf.BackgroundTransparency = 1
+	end
 	-- car of the day and NEXT UP tags in the picture's top-right corner
-	local sale = Style.pill(stage, "", C.pink)
+	local sale = Style.pill(stage, "", C.red)
 	Loc.set(sale, "CarOfDay", { pct = math.floor(DailyConfig.DiscountShare * 100 + 0.5) })
 	sale.Name = "Sale"
-	sale.TextColor3 = C.text
-	sale.TextSize = 18
-	sale.Size = UDim2.fromOffset(0, 26)
 	sale.AnchorPoint = Vector2.new(1, 0)
 	sale.Position = UDim2.new(1, -12, 0, 12)
-	sale.ZIndex = 2
+	sale.ZIndex = 4
 	sale.Visible = false
-	local nextUp = Style.pill(stage, "NEXT UP", C.yellow)
+	local nextUp = Style.pill(stage, "Next up", C.amber)
 	nextUp.Name = "NextUp"
-	nextUp.TextColor3 = C.ink
-	nextUp.TextSize = 18
-	nextUp.Size = UDim2.fromOffset(0, 26)
 	nextUp.AnchorPoint = Vector2.new(1, 0)
 	nextUp.Position = UDim2.new(1, -12, 0, 12)
-	nextUp.ZIndex = 2
+	nextUp.ZIndex = 4
 	nextUp.Visible = false
-	-- the price on a tag in the picture's bottom-right corner while you don't own it (the old one struck
-	-- through on sale)
+	-- the price at the picture's bottom while you don't own it (the old one struck through on sale)
 	local priceBox = Instance.new("Frame")
 	priceBox.Name = "PriceBox"
-	priceBox.BackgroundColor3 = C.ink
-	priceBox.BackgroundTransparency = 0.1
-	priceBox.BorderSizePixel = 0
+	priceBox.BackgroundTransparency = 1
 	priceBox.AnchorPoint = Vector2.new(1, 1)
-	priceBox.Position = UDim2.new(1, -10, 1, -10)
-	priceBox.Size = UDim2.fromOffset(250, 82)
-	priceBox.ZIndex = 2
+	priceBox.Position = UDim2.new(1, -12, 1, -6)
+	priceBox.Size = UDim2.fromOffset(200, 60)
+	priceBox.ZIndex = 4
 	priceBox.Parent = stage
-	local price = Style.label(priceBox, "", 38, F.display, C.money)
+	local price = Style.title(priceBox, "", 28)
+	price.AutoLocalize = false
+	price.TextColor3 = C.money
 	price.AnchorPoint = Vector2.new(1, 1)
-	price.Position = UDim2.new(1, -12, 1, -4)
-	price.Size = UDim2.new(1, -24, 0, 44)
+	price.Position = UDim2.fromScale(1, 1)
+	price.Size = UDim2.new(1, 0, 0, 32)
 	price.TextXAlignment = Enum.TextXAlignment.Right
-	price.ZIndex = 3
-	local was = Style.label(priceBox, "", 20, F.heavy, C.dim)
+	price.ZIndex = 5
+	local was = Style.title(priceBox, "", 18)
 	was.Name = "Was"
+	was.AutoLocalize = false
 	was.AutomaticSize = Enum.AutomaticSize.X
 	was.AnchorPoint = Vector2.new(1, 0)
-	was.Position = UDim2.new(1, -12, 0, 6)
-	was.Size = UDim2.fromOffset(0, 24)
+	was.Position = UDim2.fromScale(1, 0)
+	was.Size = UDim2.fromOffset(0, 22)
 	was.Visible = false
-	was.ZIndex = 3
+	was.ZIndex = 5
 	local strike = Instance.new("Frame")
-	strike.BackgroundColor3 = C.pink
+	strike.BackgroundColor3 = C.red
 	strike.BorderSizePixel = 0
 	strike.AnchorPoint = Vector2.new(0, 0.5)
 	strike.Position = UDim2.fromScale(0, 0.5)
 	strike.Size = UDim2.new(1, 0, 0, 3)
-	strike.ZIndex = 4
+	strike.ZIndex = 6
 	strike.Parent = was
-	-- the button under the picture (the Roadster's FREE TRIAL shares the bar)
+	-- the blurb under the picture
+	local blurb = Style.label(card, stats.blurb, 18, F.medium, C.text)
+	blurb.Position = UDim2.fromOffset(SP[2], SP[1] + PH + 12)
+	blurb.Size = UDim2.fromOffset(PW, 44)
+	blurb.TextWrapped = true
+	blurb.TextXAlignment = Enum.TextXAlignment.Left
+	blurb.TextYAlignment = Enum.TextYAlignment.Top
+	-- the button at the bottom of the left column (the Roadster's FREE TRIAL shares the bar)
 	local actionBar = Instance.new("Frame")
 	actionBar.Name = "ActionBar"
 	actionBar.BackgroundTransparency = 1
 	actionBar.AnchorPoint = Vector2.new(0, 1)
-	actionBar.Position = UDim2.new(0, 24, 1, -18)
-	actionBar.Size =
-		UDim2.new(LayoutConfig.GaragePictureShare, -24, 0, LayoutConfig.GarageActionHeight)
+	actionBar.Position = UDim2.new(0, SP[2], 1, -SP[3])
+	actionBar.Size = UDim2.fromOffset(PW, LayoutConfig.GarageActionHeight)
 	actionBar.Parent = card
-	local action = Style.button(actionBar, "SPAWN", "green", 32)
+	local action = Style.button(actionBar, "Drive", "blue", 24)
 	action.Name = "Action"
 	action:SetAttribute("VehicleId", stats.id) -- client/Guide finds the button by it
 	action.AnchorPoint = Vector2.new(1, 1)
@@ -1008,34 +1079,37 @@ for _, stats in Vehicles.List do
 	action.Size = UDim2.new(1, 0, 0, LayoutConfig.GarageActionHeight)
 	require(script.Parent.Trial).button(stats.id, action) -- the Roadster's FREE TRIAL beside it
 
-	-- right: the tabs (client/UpgradePanel) over one page at a time; STATS is this blurb, the stat bars, what a
-	-- hit pays and what it can smash (the reasons to buy the next car), and shows alone while you don't own it
+	-- right: the tabs (client/UpgradePanel) over one page at a time in a well; STATS is the stat bars, what a hit
+	-- pays and what it can smash (the reasons to buy the next car), and shows alone while you don't own it
 	local bottom = Instance.new("Frame")
 	bottom.Name = "Bottom"
 	bottom.BackgroundTransparency = 1
-	bottom.Position =
-		UDim2.new(LayoutConfig.GaragePictureShare, 24, 0, LayoutConfig.GarageHeader + 18)
-	bottom.Size = UDim2.new(
-		1 - LayoutConfig.GaragePictureShare,
-		-48,
-		1,
-		-(LayoutConfig.GarageHeader + 18 + 18)
-	)
+	bottom.Position = UDim2.fromOffset(SP[2] + PW + Style.P.SheetGap, SP[1])
+	bottom.Size = UDim2.new(1, -(SP[2] * 2 + PW + Style.P.SheetGap), 1, -(SP[1] + SP[3]))
 	bottom.Parent = card
 	local info = Instance.new("Frame")
 	info.Name = "Info"
 	info.BackgroundTransparency = 1
 	info.Size = UDim2.fromScale(1, 1)
 	info.Parent = bottom
-	local blurb = Style.label(info, stats.blurb, 21, F.bold, C.text)
-	blurb.Size = UDim2.new(1, 0, 0, 54)
-	blurb.TextWrapped = true
-	blurb.TextXAlignment = Enum.TextXAlignment.Left
-	blurb.TextYAlignment = Enum.TextYAlignment.Top
-	statBar(info, 62, "SPEED", stats.topSpeed / 250, C.orange)
-	statBar(info, 92, "ACCEL", stats.launch / 15, C.blue)
-	statBar(info, 122, "HANDLING", stats.grip / 22, C.green)
-	statBar(info, 152, "WEIGHT", math.log10(stats.weight / 50) / math.log10(20000 / 50), C.pink)
+	do
+		local pad = Instance.new("UIPadding")
+		for _, side in { "PaddingTop", "PaddingLeft", "PaddingRight", "PaddingBottom" } do
+			(pad :: any)[side] = UDim.new(0, 14)
+		end
+		pad.Parent = info
+	end
+	local gap = LayoutConfig.StatRowGap
+	statBar(info, 0, "Speed", stats.topSpeed / 250, C.orange)
+	statBar(info, gap, "Accel", stats.launch / 15, C.blue)
+	statBar(info, gap * 2, "Handling", stats.grip / 22, C.green)
+	statBar(
+		info,
+		gap * 3,
+		"Weight",
+		math.log10(stats.weight / 50) / math.log10(20000 / 50),
+		C.purple
+	)
 	local pay = GarageRules.hitPay(
 		stats.weight,
 		stats.topSpeed,
@@ -1045,7 +1119,7 @@ for _, stats in Vehicles.List do
 	)
 	local payText = Style.label(info, "", 21, F.heavy, C.money)
 	Loc.set(payText, "AboutPerHit", { money = money(pay) })
-	payText.Position = UDim2.fromOffset(0, 188)
+	payText.Position = UDim2.fromOffset(0, 140)
 	payText.Size = UDim2.new(1, 0, 0, 24)
 	payText.TextXAlignment = Enum.TextXAlignment.Left
 	local topples = GarageRules.topples(stats.weight, stats.topSpeed, SmashConfig, stats.maxBreak)
@@ -1056,7 +1130,7 @@ for _, stats in Vehicles.List do
 		F.heavy,
 		if topples then C.orange else C.dim
 	)
-	smashText.Position = UDim2.fromOffset(0, 214)
+	smashText.Position = UDim2.fromOffset(0, 168)
 	smashText.Size = UDim2.new(1, 0, 0, 22)
 	smashText.TextXAlignment = Enum.TextXAlignment.Left
 	local paintSpot = Instance.new("Frame")
@@ -1137,16 +1211,17 @@ for _, stats in Vehicles.List do
 		rowPrice = rowPrice,
 		rowTag = rowTag,
 		rowNext = rowNext,
+		rowFill = rowFill,
+		rowDrive = rowDrive,
 	})
 end
 
-local function setTag(c: Card, text: string?, color: Color3?, ink: Color3?)
+-- the card's bottom: a tag in a colour, or nothing (the DRIVE button shows instead)
+local function setTag(c: Card, text: string?, color: Color3?)
 	c.rowTag.Visible = text ~= nil
-	c.rowPrice.Visible = text == nil
-	if text and color then
+	if text then
 		c.rowTag.Text = text
-		c.rowTag.BackgroundColor3 = color
-		c.rowTag.TextColor3 = ink or C.ink
+		c.rowTag.BackgroundColor3 = color or C.steel
 	end
 end
 
@@ -1155,77 +1230,82 @@ function refreshCards()
 	local cash = (player:GetAttribute("Money") or 0) :: number
 	local driving = player:GetAttribute("VehicleId")
 	local ownedSet = {}
+	local count = 0
 	for _, id in string.split(owned, ",") do
-		ownedSet[id] = true
+		if id ~= "" then
+			ownedSet[id] = true
+			count += 1
+		end
 	end
+	Loc.set(garageCount, "GarageCount", { n = count, of = #Vehicles.List })
+	garageCash.Text = money(cash)
 	local save = GarageRules.nextUp(Vehicles.List, ownedSet, cash, function(id)
 		return priceOf(Vehicles.ById[id])
 	end, NOT_FOR_CASH, FIRST_STEP_UP)
+	local pct = `-{math.floor(DailyConfig.DiscountShare * 100 + 0.5)}%`
 	for _, c in cards do
 		local price = priceOf(c.stats)
 		local chosen = c.stats.id == chosenId
 		local mine = string.find(owned, "," .. c.stats.id .. ",", 1, true) ~= nil
 		local onSale = not mine and price < c.stats.price
+		local isNext = c.stats.id == save
 		c.frame.Visible = chosen
 		c.strike.Visible = true
-		c.was.TextColor3 = C.dim
-		c.nextUp.Visible = c.stats.id == save
-		c.rowNext.Visible = c.stats.id == save
+		c.nextUp.Visible = isNext
 		c.priceBox.Visible = not mine
-		c.rowName.TextColor3 = C.text
-		c.rowPrice.TextColor3 = C.money
+		c.rowNext.Visible = isNext and not mine
+		c.rowFill.Size = UDim2.fromScale(math.clamp(cash / math.max(price, 1), 0, 1), 1)
+		c.rowPrice.Visible = onSale and not isNext
+		c.rowPrice.Text = money(c.stats.price)
+		c.rowBay.Text = pct
+		c.rowBay.Visible = onSale
+		c.rowDrive.Visible = false
 		if mine then
 			local inIt = driving == c.stats.id
-			Loc.say(c.action, if inIt then "DRIVING" else "SPAWN")
-			Style.setKind(c.action, if inIt then "dark" else "green")
+			Loc.say(c.action, if inIt then "Driving" else "Drive")
+			Style.setKind(c.action, if inIt then "steel" else "blue")
 			c.sale.Visible = false
 			c.was.Visible = false
+			Style.surface(c.row, C.done, Style.P.CornerTile)
+			Style.select(c.row, inIt)
 			if inIt then
-				setTag(c, "IN USE", C.money)
+				setTag(c, Loc.source("Driving"))
 			else
-				setTag(c, "OWNED", C.grey, C.text)
+				setTag(c, nil)
+				c.rowDrive.Visible = true
 			end
 		else
-			c.price.Text = if price == 0 then "FREE" else money(price)
+			Style.select(c.row, false)
+			c.price.Text = if price == 0 then Loc.source("Free") else money(price)
 			c.price.TextColor3 = C.money
 			c.sale.Visible = onSale
 			c.was.Visible = onSale
 			c.was.Text = money(c.stats.price)
 			-- under the sale tag when both show
-			c.nextUp.Position = UDim2.new(1, -12, 0, if c.sale.Visible then 40 else 12)
-			c.rowPrice.Text = c.price.Text
-			setTag(
-				c,
-				if onSale then `-{math.floor(DailyConfig.DiscountShare * 100 + 0.5)}%` else nil,
-				C.pink,
-				C.text
-			)
+			c.nextUp.Position = UDim2.new(1, -12, 0, if c.sale.Visible then 44 else 12)
+			setTag(c, c.price.Text, C.steel)
 			if cash >= price then
 				Loc.set(c.action, "BuyPrice", { price = money(price) })
-				Style.setKind(c.action, "orange")
+				Style.setKind(c.action, "green")
+				Style.surface(c.row, C.blue, Style.P.CornerTile)
+				setTag(c, c.price.Text, C.green)
 			elseif c.stats.id == "Roadster" then
 				-- a pass car: the pass is the way in; the cash price stays as a small "or"
-				Loc.say(c.action, "GET PASS")
-				Style.setKind(c.action, "blue")
-				c.price.Text = "GAME PASS"
-				c.price.TextColor3 = C.blue
+				Loc.say(c.action, "Get pass")
+				Style.setKind(c.action, "purple")
+				c.price.Text = Loc.source("Game pass")
+				c.price.TextColor3 = C.purpleLight
 				Loc.set(c.was, "OrPrice", { price = money(price) })
 				c.was.Visible = true
 				c.strike.Visible = false
-				setTag(c, "PASS", C.blue, C.text)
+				Style.surface(c.row, C.purple, Style.P.CornerTile)
+				setTag(c, Loc.source("Pass"), C.purple)
 			else
 				Loc.set(c.action, "BuyPrice", { price = money(price) })
-				Style.setKind(c.action, "dark")
-				c.rowName.TextColor3 = C.dim -- out of reach for now
-				c.rowPrice.TextColor3 = C.dim
+				Style.setKind(c.action, "steel")
+				-- the one to save for is amber; the others out of reach for now are steel
+				Style.surface(c.row, if isNext then C.amber else C.steel, Style.P.CornerTile)
 			end
-		end
-		-- the chosen row is painted yellow, its words in ink
-		c.row.BackgroundColor3 = if chosen then C.yellow else C.ink
-		c.rowBay.TextColor3 = if chosen then C.ink else C.yellow
-		if chosen then
-			c.rowName.TextColor3 = C.ink
-			c.rowPrice.TextColor3 = C.ink
 		end
 		c.picker.refresh()
 		c.panel.refresh()
@@ -1267,35 +1347,52 @@ Pad.menu(garage, {
 -- the store: a dark rail on the left lists its sections (DEALS, MONEY, PASSES, FREE: tap one to jump to it,
 -- LB/RB on a gamepad), and the right side is one scrolling page: the Starter Pack banner, the money packs,
 -- the game passes, and the group reward. The section in view names the page and lights its tab.
-local RAIL = 200
+local RAIL = Style.P.Tab[1]
 local store = sheetFrame(C.blue)
 store.Name = "Store"
 local rail = Instance.new("Frame")
 rail.Name = "Rail"
-rail.BackgroundColor3 = C.ink
-rail.BorderSizePixel = 0
-rail.Size = UDim2.new(0, RAIL, 1, 0)
+rail.BackgroundTransparency = 1
+rail.Position = UDim2.fromOffset(Style.P.SheetPad[2], Style.P.SheetPad[1])
+rail.Size = UDim2.new(0, RAIL, 1, -(Style.P.SheetPad[1] + Style.P.SheetPad[3]))
 rail.Parent = store
-local storeTitle = Style.label(rail, "STORE", 40, F.display, C.text)
-storeTitle.Position = UDim2.fromOffset(20, 16)
-storeTitle.Size = UDim2.new(1, -28, 0, 44)
-storeTitle.TextXAlignment = Enum.TextXAlignment.Left
+Style.cardTitle(store, "Store", "bag")
 local pageTitle = Style.label(store, "", 36, F.display, C.text)
+pageTitle.Visible = false -- the open tab names the page
 pageTitle.Name = "PageTitle"
 pageTitle.Position = UDim2.fromOffset(RAIL + 26, 16)
 pageTitle.Size = UDim2.new(1, -(RAIL + 26 + 190), 0, 44)
 pageTitle.TextXAlignment = Enum.TextXAlignment.Left
 pageTitle.TextTruncate = Enum.TextTruncate.AtEnd
-local storeLine = Style.dashes(store, C.yellow, false, 4)
-storeLine.Position = UDim2.fromOffset(0, 66)
-closeButton(store, 12)
+closeButton(store, 0)
 local closeHint = Pad.chip(store, { Enum.KeyCode.ButtonB }, "close")
 closeHint.AnchorPoint = Vector2.new(1, 0.5)
-closeHint.Position = UDim2.new(1, -72, 0, 34)
-local storeList = scroller(store, RAIL + 24, 82)
+closeHint.Position = UDim2.new(1, -(Style.P.CloseSize + 6), 0, Style.P.CloseInset)
+-- the page: one scrolling well right of the tabs
+local storeWell = Style.well(store)
+storeWell.Position =
+	UDim2.fromOffset(Style.P.SheetPad[2] + RAIL + Style.P.SheetGap, Style.P.SheetPad[1])
+storeWell.Size = UDim2.new(
+	1,
+	-(Style.P.SheetPad[2] * 2 + RAIL + Style.P.SheetGap),
+	1,
+	-(Style.P.SheetPad[1] + Style.P.SheetPad[3])
+)
+storeWell.ClipsDescendants = true
+local storeList = scroller(storeWell :: any, 0, 0)
+storeList.Size = UDim2.fromScale(1, 1)
+storeList.ScrollBarImageColor3 = C.ink
+storeList.ScrollBarImageTransparency = 0.75
+do
+	local pad = storeList:FindFirstChildOfClass("UIPadding") :: UIPadding
+	pad.PaddingTop = UDim.new(0, Style.P.WellPad + 12)
+	pad.PaddingLeft = UDim.new(0, Style.P.WellPad)
+	pad.PaddingRight = UDim.new(0, Style.P.WellPad)
+	pad.PaddingBottom = UDim.new(0, Style.P.WellFade)
+end
 storeList.Name = "Page"
 local storeLayout = Instance.new("UIListLayout")
-storeLayout.Padding = UDim.new(0, 14)
+storeLayout.Padding = UDim.new(0, Style.P.CardGap)
 storeLayout.SortOrder = Enum.SortOrder.LayoutOrder
 storeLayout.Parent = storeList
 
@@ -1306,12 +1403,7 @@ local function sectionHead(order: number, text: string): Frame
 	h.Size = UDim2.new(1, -12, 0, 28)
 	h.LayoutOrder = order
 	h.Parent = storeList
-	local line = Style.dashes(h, C.yellow, false, 3)
-	line.AnchorPoint = Vector2.new(0, 0.5)
-	line.Position = UDim2.fromScale(0, 0.5)
-	local l = Style.label(h, text, 24, F.display, C.yellow)
-	l.BackgroundColor3 = C.panel
-	l.BackgroundTransparency = 0
+	local l = Style.title(h, text, 20)
 	l.AutomaticSize = Enum.AutomaticSize.X
 	l.Size = UDim2.fromScale(0, 1)
 	l.TextXAlignment = Enum.TextXAlignment.Left
@@ -1352,28 +1444,21 @@ end
 
 ---------------- the Starter Pack banner: client/StarterCard keeps its text, prices and countdown in step
 
-local hero = Style.card(storeList)
+local hero = Instance.new("Frame")
+hero.Parent = storeList
+Style.surface(hero, C.amber, Style.P.CornerButton)
 hero.Name = "StarterBanner"
 hero.Size = UDim2.new(1, -12, 0, 222)
 hero.LayoutOrder = 1
-hero.ClipsDescendants = true
-paint(hero, C.yellow, UDim2.new(0, 8, 1, 0))
-local heroHazard = paint(hero, C.yellow, UDim2.new(1, 0, 0, 12))
-heroHazard.ClipsDescendants = true
-for x = -20, 1000, 28 do
-	local s = paint(heroHazard, C.ink, UDim2.fromOffset(12, 40))
-	s.Position = UDim2.fromOffset(x, -14)
-	s.Rotation = 40
-end
-local heroTitle = Style.label(hero, string.upper(Products.Starter.title), 44, F.display, C.text)
+local heroTitle = Style.title(hero, Products.Starter.title, 32)
 heroTitle.Position = UDim2.fromOffset(24, 26)
 heroTitle.Size = UDim2.new(1, -300, 0, 48)
 heroTitle.TextXAlignment = Enum.TextXAlignment.Left
 heroTitle.TextScaled = true
 local heroTitleSize = Instance.new("UITextSizeConstraint")
-heroTitleSize.MaxTextSize = 44
+heroTitleSize.MaxTextSize = 32
 heroTitleSize.Parent = heroTitle
-local heroText = Style.label(hero, "", 15, F.bold, C.dim)
+local heroText = Style.title(hero, "", 18)
 heroText.Position = UDim2.fromOffset(26, 76)
 heroText.Size = UDim2.new(1, -300, 0, 20)
 heroText.TextXAlignment = Enum.TextXAlignment.Left
@@ -1382,7 +1467,7 @@ heroText.TextTruncate = Enum.TextTruncate.AtEnd
 local gets = Instance.new("Frame")
 gets.BackgroundTransparency = 1
 gets.Position = UDim2.fromOffset(24, 106)
-gets.Size = UDim2.new(1, -300, 0, 96)
+gets.Size = UDim2.new(1, -230, 0, 96)
 gets.Parent = hero
 local getsList = Instance.new("UIListLayout")
 getsList.FillDirection = Enum.FillDirection.Horizontal
@@ -1392,9 +1477,10 @@ getsList.Parent = gets
 for i, id in Products.Starter.vehicles or {} do
 	local stats = Vehicles.ById[id]
 	local tile = Instance.new("Frame")
-	tile.BackgroundColor3 = C.ink
+	tile.BackgroundColor3 = C.slateDeep
 	tile.BorderSizePixel = 0
-	tile.Size = UDim2.fromOffset(150, 96)
+	tile.Size = UDim2.fromOffset(120, 96)
+	Style.corner(tile, Style.P.CornerSmall)
 	tile.LayoutOrder = i
 	tile.Parent = gets
 	Style.stroke(tile, C.ink, 2, 0)
@@ -1410,9 +1496,10 @@ for i, id in Products.Starter.vehicles or {} do
 	end
 end
 local cashTile = Instance.new("Frame")
-cashTile.BackgroundColor3 = C.ink
+cashTile.BackgroundColor3 = C.slateDeep
+Style.corner(cashTile, Style.P.CornerSmall)
 cashTile.BorderSizePixel = 0
-cashTile.Size = UDim2.fromOffset(150, 96)
+cashTile.Size = UDim2.fromOffset(120, 96)
 cashTile.LayoutOrder = 10
 cashTile.Parent = gets
 local cashAmount = Style.label(cashTile, money(Products.Starter.money), 28, F.display, C.money)
@@ -1430,7 +1517,7 @@ local heroPrice = Instance.new("Frame")
 heroPrice.BackgroundTransparency = 1
 heroPrice.AnchorPoint = Vector2.new(1, 0)
 heroPrice.Position = UDim2.new(1, -22, 0, 26)
-heroPrice.Size = UDim2.fromOffset(240, 100)
+heroPrice.Size = UDim2.fromOffset(190, 100)
 heroPrice.Parent = hero
 local heroOff = Style.pill(heroPrice, "", C.red)
 heroOff.TextColor3 = C.text
@@ -1440,7 +1527,7 @@ heroOff.AnchorPoint = Vector2.new(1, 0)
 heroOff.Position = UDim2.fromScale(1, 0)
 local heroWas = Style.label(heroPrice, "", 24, F.display, C.dim)
 heroWas.AnchorPoint = Vector2.new(1, 0)
-heroWas.Position = UDim2.fromOffset(240, 30)
+heroWas.Position = UDim2.fromOffset(190, 30)
 heroWas.Size = UDim2.fromOffset(0, 26)
 heroWas.AutomaticSize = Enum.AutomaticSize.X
 local strike = paint(heroWas, C.red, UDim2.new(1, 4, 0, 4))
@@ -1450,7 +1537,7 @@ local heroTimer = Style.label(heroPrice, "", 20, F.display, C.text)
 heroTimer.BackgroundColor3 = C.red
 heroTimer.BackgroundTransparency = 0
 heroTimer.AnchorPoint = Vector2.new(1, 0)
-heroTimer.Position = UDim2.fromOffset(240, 64)
+heroTimer.Position = UDim2.fromOffset(190, 64)
 heroTimer.Size = UDim2.fromOffset(0, 30)
 heroTimer.AutomaticSize = Enum.AutomaticSize.X
 do
@@ -1460,11 +1547,11 @@ do
 	pad.PaddingTop = UDim.new(0, 4)
 	pad.Parent = heroTimer
 end
-local heroBuy = Style.button(hero, "", "gold", 30)
+local heroBuy = Style.button(hero, "", "green", 28)
 heroBuy.Name = "Buy"
 heroBuy.AnchorPoint = Vector2.new(1, 1)
 heroBuy.Position = UDim2.new(1, -22, 1, -22)
-heroBuy.Size = UDim2.fromOffset(240, 62)
+heroBuy.Size = UDim2.fromOffset(190, 56)
 heroBuy.Activated:Connect(function()
 	Net.waitFor("BuyProduct"):FireServer(StarterCard.current().key)
 end)
@@ -1517,9 +1604,10 @@ packGrid.SortOrder = Enum.SortOrder.LayoutOrder
 packGrid.Parent = packs
 local firstPackBuy: TextButton? = nil
 for i, pack in Products.MoneyPacks do
-	local card = Style.card(packs)
+	local card = Instance.new("Frame")
+	card.Parent = packs
+	Style.surface(card, C.green, Style.P.CornerTile)
 	card.LayoutOrder = i
-	paint(card, C.money, UDim2.new(1, 0, 0, 6))
 	local drawing = Instance.new("Frame")
 	drawing.BackgroundTransparency = 1
 	drawing.AnchorPoint = Vector2.new(0.5, 0)
@@ -1538,17 +1626,17 @@ for i, pack in Products.MoneyPacks do
 		tag.Position = UDim2.fromScale(0.5, 0)
 		tag.ZIndex = 3
 	end
-	local amount = Style.label(card, money(pack.money), 34, F.display, C.money)
+	local amount = Style.title(card, money(pack.money), 28)
 	amount.Position = UDim2.fromOffset(6, 78)
 	amount.Size = UDim2.new(1, -12, 0, 36)
 	amount.TextScaled = true
 	local amountSize = Instance.new("UITextSizeConstraint")
-	amountSize.MaxTextSize = 34
+	amountSize.MaxTextSize = 28
 	amountSize.Parent = amount
-	local name = Style.label(card, string.upper(pack.title), 14, F.heavy, C.dim)
+	local name = Style.title(card, pack.title, 18)
 	name.Position = UDim2.fromOffset(0, 114)
 	name.Size = UDim2.new(1, 0, 0, 18)
-	local buy = Style.button(card, "", "gold", 22)
+	local buy = Style.button(card, "", "blue", 22)
 	buy.Name = "Buy"
 	buy.AnchorPoint = Vector2.new(0.5, 1)
 	buy.Position = UDim2.new(0.5, 0, 1, -14)
@@ -1601,9 +1689,12 @@ passGrid.CellPadding = UDim2.fromOffset(14, 0)
 passGrid.SortOrder = Enum.SortOrder.LayoutOrder
 passGrid.Parent = passRow
 for i, p in PASSES do
-	local card = Style.card(passRow)
+	local card = Instance.new("Frame")
+	card.Parent = passRow
+	Style.surface(card, C.green, Style.P.CornerTile)
 	card.LayoutOrder = i
 	local band = paint(card, p.accent, UDim2.new(1, 0, 0, 56))
+	band.BackgroundTransparency = 1
 	-- the pass's picture at the band's right end; the title shrinks to fit beside it
 	local pic = Style.image(band, p.icon)
 	pic.Name = "Icon"
@@ -1611,21 +1702,21 @@ for i, p in PASSES do
 	pic.Position = UDim2.new(1, -8, 0.5, 0)
 	pic.Size = UDim2.fromOffset(64, 64)
 	pic.ZIndex = 2
-	local t = Style.label(band, p.title, 30, F.display, p.ink)
+	local t = Style.title(band, p.title, 26)
 	t.Position = UDim2.fromOffset(16, 6)
 	t.Size = UDim2.new(1, -96, 1, -6)
 	t.TextXAlignment = Enum.TextXAlignment.Left
 	t.TextScaled = true
 	local tSize = Instance.new("UITextSizeConstraint")
-	tSize.MaxTextSize = 30
+	tSize.MaxTextSize = 26
 	tSize.Parent = t
-	local d = Style.label(card, p.text, 15, F.bold, C.text)
+	local d = Style.title(card, p.text, 16)
 	d.Position = UDim2.fromOffset(16, 68)
 	d.Size = UDim2.new(1, -32, 0, 86)
 	d.TextWrapped = true
 	d.TextXAlignment = Enum.TextXAlignment.Left
 	d.TextYAlignment = Enum.TextYAlignment.Top
-	local b = Style.button(card, "GET", "gold", 22)
+	local b = Style.button(card, "Get", "blue", 22)
 	b.Name = "Buy"
 	b.AnchorPoint = Vector2.new(0.5, 1)
 	b.Position = UDim2.new(0.5, 0, 1, -14)
@@ -1639,12 +1730,13 @@ end
 ---------------- free: the group reward
 
 local freeHead = sectionHead(6, "FREE")
-local groupRow = Style.card(storeList)
+local groupRow = Instance.new("Frame")
+groupRow.Parent = storeList
+Style.surface(groupRow, C.green, Style.P.CornerTile)
 groupRow.Size = UDim2.new(1, -12, 0, 92)
 groupRow.LayoutOrder = 7
-paint(groupRow, C.blue, UDim2.new(0, 8, 1, 0))
 do
-	local t = Style.label(groupRow, "GROUP REWARD", 26, F.display, C.text)
+	local t = Style.title(groupRow, "Group reward", 24)
 	t.Position = UDim2.fromOffset(24, 12)
 	t.Size = UDim2.new(1, -230, 0, 30)
 	t.TextXAlignment = Enum.TextXAlignment.Left
@@ -1661,7 +1753,7 @@ do
 	d.TextXAlignment = Enum.TextXAlignment.Left
 	d.TextYAlignment = Enum.TextYAlignment.Top
 end
-local groupButton = Style.button(groupRow, "CLAIM", "green", 22)
+local groupButton = Style.button(groupRow, "Claim", "blue", 22)
 groupButton.Name = "Claim"
 groupButton.AnchorPoint = Vector2.new(1, 0.5)
 groupButton.Position = UDim2.new(1, -16, 0.5, 0)
@@ -1702,11 +1794,11 @@ local SECTIONS: { Section } = {
 }
 local railTabs = Instance.new("Frame")
 railTabs.BackgroundTransparency = 1
-railTabs.Position = UDim2.fromOffset(0, 84)
-railTabs.Size = UDim2.new(1, 0, 1, -130)
+railTabs.Position = UDim2.fromOffset(0, 0)
+railTabs.Size = UDim2.new(1, 0, 1, -40)
 railTabs.Parent = rail
 local railList = Instance.new("UIListLayout")
-railList.Padding = UDim.new(0, 6)
+railList.Padding = UDim.new(0, Style.P.TabGap)
 railList.SortOrder = Enum.SortOrder.LayoutOrder
 railList.Parent = railTabs
 local shownSection = 0
@@ -1729,8 +1821,8 @@ local function markSection(s: Section)
 	for _, other in SECTIONS do
 		local t = other.tab
 		if t then
-			t.BackgroundTransparency = if other == s then 0 else 1
-			t.TextColor3 = if other == s then C.ink else C.text
+			Style.setKind(t, if other == s then "green" else "steel")
+			Style.select(t, other == s)
 		end
 	end
 end
@@ -1766,27 +1858,15 @@ local function jumpTo(s: Section)
 end
 
 for i, s in SECTIONS do
-	local railTab = Instance.new("TextButton")
+	local railTab = Style.button(
+		railTabs,
+		string.sub(s.key, 1, 1) .. string.lower(string.sub(s.key, 2)),
+		"steel",
+		Style.P.TabText
+	)
 	railTab.Name = s.key
-	railTab.AutoButtonColor = false
-	railTab.BackgroundColor3 = C.yellow
-	railTab.BackgroundTransparency = 1
-	railTab.BorderSizePixel = 0
-	railTab.Size = UDim2.new(1, 0, 0, 54)
-	railTab.Text = s.key
-	railTab.TextSize = 22
-	railTab.FontFace = F.display
-	railTab.TextColor3 = C.text
-	railTab.TextXAlignment = Enum.TextXAlignment.Left
+	railTab.Size = UDim2.fromOffset(Style.P.Tab[1], Style.P.Tab[2])
 	railTab.LayoutOrder = i
-	railTab.Parent = railTabs
-	local pad = Instance.new("UIPadding")
-	pad.PaddingLeft = UDim.new(0, 26)
-	pad.PaddingTop = UDim.new(0, 4)
-	pad.Parent = railTab
-	local bar = paint(railTab, s.accent, UDim2.new(0, 8, 1, 0))
-	bar.Position = UDim2.fromOffset(-26, -4) -- undo the padding
-	bar.Size = UDim2.new(0, 8, 1, 4)
 	s.tab = railTab
 	railTab.Activated:Connect(function()
 		jumpTo(s)

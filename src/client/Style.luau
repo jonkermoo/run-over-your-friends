@@ -894,6 +894,47 @@ function Style.toast(
 	return t
 end
 
+-- Move a pop-up's own big title onto its top edge (with an icon, like Style.cardTitle) and close the gap it
+-- leaves: everything placed from the top below the title moves up, and the card gets that much shorter. For pop-ups
+-- built with a title row at the top; call it once the card's pieces are placed.
+function Style.liftTitle(card: GuiObject, title: TextLabel, icon: string?)
+	local top = title.Position.Y.Offset
+	local bottom = top + title.Size.Y.Offset
+	local delta = bottom - P.PopPad[1] + 6
+	title.Rotation = 0
+	title.TextColor3 = C.text
+	title.TextSize = P.TitleSize
+	title.TextScaled = false
+	title.TextXAlignment = Enum.TextXAlignment.Left
+	title.AnchorPoint = Vector2.new(0, 0)
+	title.FontFace = Style.fonts.display
+	Style.outline(title)
+	local x = P.TitleAt[1] + (if icon then P.TitleIcon + P.TitleGap else 0)
+	title.Position = UDim2.fromOffset(x, P.TitleAt[2])
+	title.Size = UDim2.new(1, -x - P.CloseSize, 0, P.TitleIcon)
+	title.ZIndex = card.ZIndex + 4
+	if icon then
+		local i = Style.icon(card, icon, P.TitleIcon)
+		i.Name = "TitleIcon"
+		i.Position = UDim2.fromOffset(P.TitleAt[1], P.TitleAt[2])
+		i.ZIndex = card.ZIndex + 4
+	end
+	if delta <= 0 then
+		return
+	end
+	for _, c in card:GetChildren() do
+		if c ~= title and c:IsA("GuiObject") and c.Name ~= "CloseX" and c.Name ~= "TitleIcon" then
+			local pos = c.Position
+			if pos.Y.Scale == 0 and pos.Y.Offset >= top then
+				c.Position = UDim2.new(pos.X.Scale, pos.X.Offset, 0, pos.Y.Offset - delta)
+			end
+		end
+	end
+	if card.Size.Y.Scale == 0 then
+		card.Size = UDim2.new(card.Size.X.Scale, card.Size.X.Offset, 0, card.Size.Y.Offset - delta)
+	end
+end
+
 function Style.money(n: number): string
 	local s = tostring(math.floor(n))
 	local out = s:reverse():gsub("(%d%d%d)", "%1,"):reverse()

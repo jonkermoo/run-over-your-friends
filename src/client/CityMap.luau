@@ -44,42 +44,51 @@ Style.fit(gui)
 
 local sheet = Style.panel(gui)
 sheet.Name = "Sheet"
-sheet.Position = UDim2.fromOffset(Cfg.Side, Cfg.Top)
+-- a sheet in the middle of the screen over a dimmed game, as big as the room allows up to Cfg.MaxSheet
+sheet.AnchorPoint = Vector2.new(0.5, 0.5)
+sheet.Position = UDim2.new(0.5, 0, 0.5, (Cfg.Top - Cfg.Bottom) / 2)
 sheet.Size = UDim2.new(1, -2 * Cfg.Side, 1, -(Cfg.Top + Cfg.Bottom))
 sheet.Visible = false
-Style.setShadow(sheet, C.yellow)
-
-local title = Style.label(sheet, "CITY MAP", 32, F.display, C.text)
-title.Position = UDim2.fromOffset(16, 10)
-title.Size = UDim2.fromOffset(200, 40)
-title.TextXAlignment = Enum.TextXAlignment.Left
-local hint = Style.label(sheet, "TAP A DOT TO SEE WHO IT IS", 14, F.heavy, C.dim)
-hint.Position = UDim2.fromOffset(196, 12)
-hint.Size = UDim2.new(1, -420, 0, 36)
+do
+	local limit = Instance.new("UISizeConstraint")
+	limit.MaxSize = Vector2.new(Cfg.MaxSheet[1], Cfg.MaxSheet[2])
+	limit.Parent = sheet
+	local dim = Instance.new("Frame")
+	dim.Name = "Dim"
+	dim.BackgroundColor3 = C.ink
+	dim.BackgroundTransparency = 0.5
+	dim.BorderSizePixel = 0
+	dim.Size = UDim2.fromScale(1, 1)
+	dim.Visible = false
+	dim.Parent = gui
+	sheet:GetPropertyChangedSignal("Visible"):Connect(function()
+		dim.Visible = sheet.Visible
+	end)
+end
+Style.cardTitle(sheet, "City map", "map")
+local hint = Style.label(sheet, "Tap a dot to see who it is", 18, F.medium, C.mist)
+hint.Position = UDim2.fromOffset(Style.P.SheetPad[2], Cfg.Header - 36)
+hint.Size = UDim2.new(1, -420, 0, 28)
 hint.TextXAlignment = Enum.TextXAlignment.Left
-local close = Style.button(sheet, "X", "gold", 22)
+local close = Style.closeX(sheet, function() end)
 close.Name = "Close"
-close.AnchorPoint = Vector2.new(1, 0)
-close.Position = UDim2.new(1, -10, 0, 7)
-close.Size = UDim2.fromOffset(44, 44)
 local closeHint = Pad.chip(sheet, { Enum.KeyCode.ButtonB }, "close")
 closeHint.AnchorPoint = Vector2.new(1, 0.5)
-closeHint.Position = UDim2.new(1, -66, 0, 29)
+closeHint.Position = UDim2.new(1, -(Style.P.CloseSize + 6), 0, Style.P.CloseInset)
 local pickHint = Pad.chip(sheet, { Enum.KeyCode.ButtonL1, Enum.KeyCode.ButtonR1 }, "players")
 pickHint.AnchorPoint = Vector2.new(1, 0.5)
-pickHint.Position = UDim2.new(1, -170, 0, 29)
-local headLine = Style.dashes(sheet, C.yellow, false, 4)
-headLine.Position = UDim2.fromOffset(0, Cfg.Header - 2)
+pickHint.Position = UDim2.new(1, -(Style.P.CloseSize + 110), 0, Style.P.CloseInset)
 
 -- the window onto the map ("Picture"), and inside it the canvas: the whole picture in tiles with the layers
 -- drawn on it (places, the event, pins, names), all in its 0..1 square. Zooming sizes the canvas, moving shifts it.
 local picture = Instance.new("Frame")
 picture.Name = "Picture"
-picture.BackgroundColor3 = C.card
+picture.BackgroundColor3 = C.slateDeep
 picture.BorderSizePixel = 0
 picture.ClipsDescendants = true
 picture.Parent = sheet
-Style.stroke(picture, C.ink, 3, 0)
+Style.corner(picture, Style.P.CornerWell)
+Style.stroke(picture, C.slateLine, 2, 0)
 local canvas = Instance.new("Frame")
 canvas.Name = "Canvas"
 canvas.BackgroundTransparency = 1
@@ -832,8 +841,8 @@ local function layout()
 	legend.Position = UDim2.fromOffset(0, card.Size.Y.Offset + GAP)
 	hint.Visible = w > 760
 	hint.Text = if UserInputService.TouchEnabled
-		then "TAP A DOT TO SEE WHO IT IS"
-		else "CLICK A DOT TO SEE WHO IT IS"
+		then "Tap a dot to see who it is"
+		else "Click a dot to see who it is"
 end
 sheet:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
 
