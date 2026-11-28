@@ -1539,6 +1539,23 @@ export type Card = {
 	destroy: () -> (),
 }
 
+-- every sheet's and pop-up's cover, and whether it dims the game, to tell whether one is up
+local covers: { [Frame]: boolean } = {}
+
+-- a sheet or pop-up is dimming the game right now; any = true also counts the ones that don't dim (the podium,
+-- the first goal's claim box)
+function Style.covered(any: boolean?): boolean
+	for cover, dims in covers do
+		if (dims or any) and cover.Visible then
+			local gui = cover:FindFirstAncestorWhichIsA("ScreenGui")
+			if gui and gui.Enabled then
+				return true
+			end
+		end
+	end
+	return false
+end
+
 -- Build a sheet or pop-up tree (its root is the panel, at 0, 0) into gui, centred, with the game dimmed behind
 -- it. The cover starts hidden.
 function Style.modal(gui: Instance, n: Kit.Node, name: string, dim: boolean?): Card
@@ -1551,6 +1568,7 @@ function Style.modal(gui: Instance, n: Kit.Node, name: string, dim: boolean?): C
 	cover.Visible = false
 	cover.Active = dim ~= false
 	cover.Parent = gui
+	covers[cover] = dim ~= false
 	local refs: Refs = {}
 	local card = build(cover, n, { refs = refs })
 	local shrink = Instance.new("UIScale")
@@ -1574,6 +1592,7 @@ function Style.modal(gui: Instance, n: Kit.Node, name: string, dim: boolean?): C
 	local stop = Style.onLayout(place)
 	local function destroy()
 		stop()
+		covers[cover] = nil
 		cover:Destroy()
 	end
 	return { cover = cover, card = card, refs = refs, place = place, destroy = destroy }

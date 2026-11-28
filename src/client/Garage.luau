@@ -758,7 +758,7 @@ function buildPage()
 		end
 	end
 
-	Pad.menu(modal.card, {
+	Pad.menu(modal.cover, {
 		first = function()
 			return refs.Action
 		end,
@@ -927,7 +927,7 @@ function Garage.build(hudGui: ScreenGui)
 		tab = 1
 		buildPage()
 	end)
-	Pad.menu(list.card, {
+	Pad.menu(list.cover, {
 		first = function()
 			return refs[chosenId]
 		end,

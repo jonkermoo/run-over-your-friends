@@ -270,7 +270,7 @@ function build()
 	if refs.BuyGroup then
 		Style.onTap(refs.BuyGroup, claimGroup)
 	end
-	Pad.menu(m.card, {
+	Pad.menu(m.cover, {
 		first = function()
 			return refs.StarterBuy or refs["Tab" .. (table.find(shownTabs(), tab) or 1)]
 		end,
@@ -380,7 +380,7 @@ function Store.offerFor(stats: Vehicles.Vehicle)
 	Style.onTap(m.refs.Quiet, Store.closeUpsell)
 	Style.onTap(m.refs.Close, Store.closeUpsell)
 	-- gamepad: it starts on GET IT, and B is KEEP DRIVING
-	Pad.menu(m.card, {
+	Pad.menu(m.cover, {
 		first = function()
 			return m.refs.Main
 		end,

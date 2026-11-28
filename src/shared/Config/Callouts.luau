@@ -23,16 +23,18 @@ return table.freeze({
 	BigAmountTop = 312,
 
 	-- the tutorial's step cheer (BUILDING SMASHED!) and the line under it
-	CheerSize = 38,
+	CheerSizes = table.freeze({ 48, 36, 24 }), -- the biggest that fits the words on one line
+	CheerSizesTouch = table.freeze({ 36, 24, 18, 12 }),
 	CheerTop = 250,
-	CheerSubSize = 16,
+	CheerTopTouch = 126, -- on touch screens: under the menu row, over the tip strip
+	Confetti = 70, -- squares falling with a cheer
+	TipHold = 7, -- seconds a tip stays above the speed
 
 	-- the middle of the screen is shared (client/Style.stage): big callouts wait their turn, one after another
 	StageGap = 0.4, -- seconds between one big callout going and the next
 	BigHold = 1.1, -- DEMOLISHED! and its amount: seconds it holds the middle (the slam and its fade)
-	CheerHold = 3.4, -- a cheer (tutorial step, SERVER GOAL, SO CLOSE, contest winners): seconds before it fades
-	CheerFade = 0.5, -- ...and the fade itself
-	NewRideHold = 1.8, -- a new car turns on its turntable this long before the NEW RIDE! cheer (client/NewRide)
+	CheerHold = 3.4, -- a cheer (tutorial step, SERVER GOAL, SO CLOSE, contest winners): seconds it stays up
+	NewRideHold = 4, -- a new car's moment stays up this long unless NICE! is pressed (client/NewRide)
 	NewRideTurn = 1.6, -- seconds for one full turn
 	PodiumHold = 4, -- the contest podium stays up this long (client/Podium)
 	CashBigGain = 500, -- a gain this big makes the cash box bump harder, flash white and throw coins

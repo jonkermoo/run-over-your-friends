@@ -239,7 +239,7 @@ local function rebuild()
 		view.CanvasPosition = at
 	end
 	-- gamepad: B closes; it starts on a chest's key, else the open tab
-	Pad.menu(m.card, {
+	Pad.menu(m.cover, {
 		first = function()
 			return m.cover:FindFirstChild("OpenDaily", true) :: GuiObject?
 				or m.cover:FindFirstChild("OpenWeekly", true) :: GuiObject?

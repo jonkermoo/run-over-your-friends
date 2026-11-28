@@ -247,7 +247,7 @@ function StarterCard.start(gui: ScreenGui)
 	end)
 	Style.onTap(refs.Quiet, StarterCard.hide)
 	-- gamepad: it starts on the price, and B is NO THANKS
-	Pad.menu(m.card, {
+	Pad.menu(m.cover, {
 		first = function()
 			return refs.Main
 		end,

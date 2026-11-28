@@ -743,9 +743,10 @@ RunService.RenderStepped:Connect(function()
 			elseif Hud.mapOpen and Hud.mapOpen() then mapButton
 			else nil
 	)
-	right.show(not Style.sheetOpen())
+	-- on a phone a card in the middle reaches the right column (the podium, the first goal's claim box)
+	right.show(not Style.sheetOpen() and not (TOUCH and Style.covered(true)))
 	dash.Visible = s.driving
-	local guide = playerGui:FindFirstChild("Guide")
+	local guide = playerGui:FindFirstChild("GuideKit")
 	local tipShown = guide ~= nil
 		and (guide:FindFirstChild("Tip") :: GuiObject?) ~= nil
 		and (guide:FindFirstChild("Tip") :: GuiObject).Visible

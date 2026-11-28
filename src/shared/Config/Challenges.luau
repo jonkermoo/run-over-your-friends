@@ -28,6 +28,16 @@ local function t(row: Template): Template
 end
 
 return table.freeze({
+	-- the chest pop-up (client/Challenges): the chest shakes harder until the answer comes, at least MinShake
+	-- seconds, then a flash; with no answer after GiveUp seconds the card goes away
+	ChestCard = table.freeze({
+		MinShake = 0.8,
+		GiveUp = 6,
+		ShakeSpeed = 40, -- radians a second
+		ShakeGrow = 8, -- degrees more swing per second
+		ShakeMax = 7, -- degrees
+		Flash = 0.3,
+	}),
 	DaySeconds = 86400,
 	WeekSeconds = 604800,
 	-- unix time 0 was a Thursday: weeks start this many seconds later, Monday 00:00 UTC

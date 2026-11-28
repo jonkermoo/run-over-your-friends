@@ -2,7 +2,7 @@
 -- Daily and weekly challenges on the client (server/ChallengeService, Config/Challenges):
 -- - their section at the top of the GOALS sheet: today's three with a countdown to the new ones, this week's one,
 --   and the chests waiting to be opened, each with an OPEN button (Goals.luau reads Challenges.sections);
--- - the chest card in the middle of the screen: the chest shakes, bursts open and shows what it held;
+-- - the chest pop-up: the chest shakes, flashes and shows what it held;
 -- - on join, a card saying today's challenges are new (or that chests are waiting), through the Popups queue,
 --   and a mark on the GOALS tab until the sheet is opened (or while chests wait).
 
@@ -12,21 +12,21 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
 local Cfg = require(ReplicatedStorage.Shared.Config.Challenges)
-local Icons = require(ReplicatedStorage.Shared.Config.Icons)
+local Kit = require(ReplicatedStorage.Shared.Ui.Kit)
 local Loc = require(ReplicatedStorage.Shared.Loc)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Onboarding = require(ReplicatedStorage.Shared.Config.Onboarding)
 local PaintConfig = require(ReplicatedStorage.Shared.Config.Paints)
 local Rules = require(ReplicatedStorage.Shared.Rules.Challenges)
 local Vehicles = require(ReplicatedStorage.Shared.Config.Vehicles)
+local HudGroups = require(script.Parent.HudGroups)
 local Pad = require(script.Parent.Pad)
+local PopSpec = require(ReplicatedStorage.Shared.Ui.PopSpec)
 local Popups = require(script.Parent.Popups)
 local SheetSpec = require(ReplicatedStorage.Shared.Ui.SheetSpec)
 local Style = require(script.Parent.Style)
 
 local player = Players.LocalPlayer
-local playerGui = player:WaitForChild("PlayerGui") :: PlayerGui
-local C, F = Style.colors, Style.fonts
 
 local Challenges = {}
 
@@ -217,137 +217,65 @@ end
 
 ---------------- the chest card
 
-local gui = Instance.new("ScreenGui")
-gui.Name = "ChestCard"
-gui.ResetOnSpawn = false
-gui.DisplayOrder = 7
-gui.Parent = playerGui
-Style.fit(gui)
-
-local W, H = 420, 380
-local card = Style.panel(gui)
-card.Name = "ChestCard"
-card.AnchorPoint = Vector2.new(0.5, 0.5)
-card.Position = UDim2.fromScale(0.5, 0.5)
-card.Size = UDim2.fromOffset(W, H)
-card.Visible = false
-Style.stroke(card, C.yellow, 4, 0)
-local cardScale = Instance.new("UIScale")
-cardScale.Parent = card
-Style.hazard(card, W, 14)
-
-local cardTitle = Style.label(card, "DAILY CHEST", 40, F.display, C.yellow)
-cardTitle.Position = UDim2.fromOffset(0, 24)
-cardTitle.Size = UDim2.new(1, 0, 0, 44)
-Style.outline(cardTitle, 2)
-
--- the chest, drawn: a box with bands and a lid that flies off
-local chest = Instance.new("Frame")
-chest.Name = "Chest"
-chest.BackgroundTransparency = 1
+-- the pop-up (Shared.Ui.PopSpec.chest): the chest shakes on its stage until the server says what was inside,
+-- then a flash, and the prize in its place (a paint's colour or cash), its name, a line and NICE!
+local gui = Style.gui("ChestCard", 7)
+local TITLES = { Daily = "DAILY CHEST", Weekly = "WEEKLY CHEST" }
+local chestModal = Style.modal(
+	gui,
+	PopSpec.chest({
+		title = Style.upper(Loc.source(TITLES.Weekly)),
+		big = "",
+		small = "",
+		nice = Style.upper(Loc.source("NICE!")),
+	}),
+	"ChestCard"
+)
+local card = chestModal.cover
+local chestRefs = chestModal.refs
+local stage = chestRefs.Stage
+local STAGE = PopSpec.ChestStage
+local nice = chestRefs.Main :: GuiButton
+nice.Name = "Nice"
+-- the chest (12 art px at 12 layout px each), turning about its middle while it shakes
+local chest = Style.icon(stage, "chest", STAGE - 24)
 chest.AnchorPoint = Vector2.new(0.5, 0.5)
-chest.Position = UDim2.fromOffset(W / 2, 175)
-chest.Size = UDim2.fromOffset(150, 120)
-chest.Parent = card
-local function block(
-	parent: Instance,
-	color: Color3,
-	x: number,
-	y: number,
-	w: number,
-	h: number
-): Frame
-	local f = Instance.new("Frame")
-	f.BackgroundColor3 = color
-	f.BorderSizePixel = 0
-	f.Position = UDim2.fromOffset(x, y)
-	f.Size = UDim2.fromOffset(w, h)
-	f.Parent = parent
-	Style.stroke(f, C.ink, 3, 0)
-	return f
-end
-local wood = Color3.fromRGB(150, 84, 40)
-local box = block(chest, wood, 5, 46, 140, 74)
-block(box, C.yellow, 20, -2, 14, 78)
-block(box, C.yellow, 106, -2, 14, 78)
-local lid = block(chest, wood, 0, 14, 150, 36)
-lid.Name = "Lid"
-block(lid, C.yellow, 25, -2, 14, 40)
-block(lid, C.yellow, 111, -2, 14, 40)
-local lock = block(chest, C.yellow, 63, 38, 24, 26)
+chest.Position = UDim2.fromOffset(STAGE / 2, STAGE / 2)
+local swatch =
+	Style.build(stage, Kit.box(0, 0, STAGE, STAGE, "#ffffff", { step = 2, shine = true }))
+local cashIcon = Style.icon(stage, "cash", STAGE - 24)
+cashIcon.Position = UDim2.fromOffset(12, 12)
 local flash = Instance.new("Frame")
 flash.Name = "Flash"
 flash.AnchorPoint = Vector2.new(0.5, 0.5)
 flash.Position = UDim2.fromScale(0.5, 0.5)
-flash.BackgroundColor3 = C.yellow
+flash.BackgroundColor3 = Style.colors.yellow
 flash.BorderSizePixel = 0
-flash.Rotation = 45
 flash.Visible = false
-flash.Parent = chest
+flash.ZIndex = 5
+flash.Parent = stage
 
--- what it held
-local prize = Instance.new("Frame")
-prize.Name = "Prize"
-prize.BackgroundTransparency = 1
-prize.Position = UDim2.fromOffset(0, 96)
-prize.Size = UDim2.new(1, 0, 0, 190)
-prize.Visible = false
-prize.Parent = card
-local prizeScale = Instance.new("UIScale")
-prizeScale.Parent = prize
-local cashIcon = Style.image(prize, Icons.Bill)
-cashIcon.AnchorPoint = Vector2.new(0.5, 0)
-cashIcon.Position = UDim2.new(0.5, 0, 0, 6)
-cashIcon.Size = UDim2.fromOffset(96, 96)
-local swatch = Instance.new("Frame")
-swatch.Name = "Swatch"
-swatch.AnchorPoint = Vector2.new(0.5, 0)
-swatch.Position = UDim2.new(0.5, 0, 0, 14)
-swatch.Size = UDim2.fromOffset(120, 80)
-swatch.BorderSizePixel = 0
-swatch.Parent = prize
-local swatchEdge = Style.stroke(swatch, C.ink, 4, 0)
-local prizeBig = Style.label(prize, "", 40, F.display, C.money)
-prizeBig.AutoLocalize = false
-prizeBig.Position = UDim2.fromOffset(0, 108)
-prizeBig.Size = UDim2.new(1, 0, 0, 44)
-Style.outline(prizeBig, 2)
-local prizeSmall = Style.label(prize, "", 16, F.bold, C.text)
-prizeSmall.Position = UDim2.fromOffset(20, 154)
-prizeSmall.Size = UDim2.new(1, -40, 0, 40)
-prizeSmall.TextWrapped = true
-
-local nice = Style.button(card, "NICE!", "gold", 28)
-nice.Name = "Nice"
-nice.AnchorPoint = Vector2.new(0.5, 1)
-nice.Position = UDim2.new(0.5, 0, 1, -20)
-nice.Size = UDim2.fromOffset(220, 54)
-nice.Visible = false
-
-local opening = { set = "", token = 0, startedAt = 0 }
-
-local function tween(obj: Instance, t: number, props: { [string]: any }, style: Enum.EasingStyle?)
-	TweenService:Create(obj, TweenInfo.new(t, style or Enum.EasingStyle.Quad), props):Play()
-end
+local opening = { set = "", token = 0, startedAt = 0, shown = false }
 
 local function resetChest()
 	chest.Visible = true
 	chest.Rotation = 0
-	lid.Position = UDim2.fromOffset(0, 14)
-	lid.Rotation = 0
-	lid.BackgroundTransparency = 0
-	lid.Visible = true
-	lock.Visible = true
+	swatch.Visible = false
+	cashIcon.Visible = false
 	flash.Visible = false
-	prize.Visible = false
+	chestRefs.Star1.Visible = false
+	chestRefs.Star2.Visible = false
+	chestRefs.Big.Visible = false
+	chestRefs.Small.Visible = false
 	nice.Visible = false
+	opening.shown = false
 end
 
 local function closeCard()
 	card.Visible = false
 	opening.token += 1
 end
-nice.Activated:Connect(closeCard)
+Style.onTap(nice, closeCard)
 Pad.menu(card, {
 	first = function()
 		return nice
@@ -366,21 +294,20 @@ function Challenges.open(set: "Daily" | "Weekly")
 	opening.startedAt = os.clock()
 	local token = opening.token
 	resetChest()
-	cardTitle.Text = if set == "Daily" then "DAILY CHEST" else "WEEKLY CHEST"
-	cardTitle.TextColor3 = if set == "Daily" then C.yellow else C.orange
+	Style.setText(chestRefs.Title, Loc.source(TITLES[set]))
+	chestModal.place()
 	card.Visible = true
-	cardScale.Scale = 0.8
-	tween(cardScale, 0.25, { Scale = 1 }, Enum.EasingStyle.Back)
 	Net.waitFor("OpenChest"):FireServer(set)
 	-- shake while waiting
 	task.spawn(function()
 		local t = 0
-		while opening.token == token and not prize.Visible and t < 6 do
+		while opening.token == token and not opening.shown and t < Cfg.ChestCard.GiveUp do
 			t += task.wait()
-			chest.Rotation = math.sin(t * 40) * math.min(t * 8, 7)
+			chest.Rotation = math.sin(t * Cfg.ChestCard.ShakeSpeed)
+				* math.min(t * Cfg.ChestCard.ShakeGrow, Cfg.ChestCard.ShakeMax)
 		end
 		chest.Rotation = 0
-		if opening.token == token and not prize.Visible then
+		if opening.token == token and not opening.shown then
 			closeCard() -- no answer: nothing was opened
 		end
 	end)
@@ -392,99 +319,87 @@ local function reveal(set: string, cash: number, paintId: string)
 	end
 	local token = opening.token
 	-- shake a moment at least, so the burst lands
-	local wait = 0.8 - (os.clock() - opening.startedAt)
+	local wait = Cfg.ChestCard.MinShake - (os.clock() - opening.startedAt)
 	if wait > 0 then
 		task.wait(wait)
 	end
 	if opening.token ~= token then
 		return
 	end
-	tween(
-		lid,
-		0.35,
-		{ Position = UDim2.fromOffset(-30, -70), Rotation = -35, BackgroundTransparency = 1 }
-	)
-	lock.Visible = false
 	flash.Visible = true
-	flash.Size = UDim2.fromOffset(20, 20)
+	flash.Size = UDim2.fromOffset(24, 24)
 	flash.BackgroundTransparency = 0
-	tween(flash, 0.35, { Size = UDim2.fromOffset(260, 260), BackgroundTransparency = 1 })
-	task.wait(0.3)
+	TweenService:Create(
+		flash,
+		TweenInfo.new(Cfg.ChestCard.Flash),
+		{ Size = UDim2.fromOffset(STAGE, STAGE), BackgroundTransparency = 1 }
+	):Play()
+	task.wait(Cfg.ChestCard.Flash)
 	if opening.token ~= token then
 		return
 	end
+	opening.shown = true
 	chest.Visible = false
 	local paint = PaintConfig.ById[paintId]
 	cashIcon.Visible = paint == nil
 	swatch.Visible = paint ~= nil
 	if paint then
 		local rgb = paint.rgb or { 255, 255, 255 }
-		swatch.BackgroundColor3 = Color3.fromRGB(rgb[1], rgb[2], rgb[3])
-		swatchEdge.Color = if paint.material == "Neon" then swatch.BackgroundColor3 else C.ink
-		prizeBig.Text = Loc.upper(Loc.source(paint.name))
-		prizeBig.TextColor3 = C.yellow
-		if cash > 0 then
-			Loc.set(prizeSmall, "ChestPaintAndCash", { n = Style.money(cash) })
-		else
-			prizeSmall.AutoLocalize = true
-			prizeSmall.Text = "New paint! Put it on any car in the GARAGE"
-		end
+		Style.setBox(swatch, Color3.fromRGB(rgb[1], rgb[2], rgb[3]))
+		Style.setText(chestRefs.Big, Loc.source(paint.name))
+		Style.setTextColour(chestRefs.Big, "w")
+		Style.setText(
+			chestRefs.Small,
+			if cash > 0
+				then Loc.text("ChestPaintAndCash", { n = Style.money(cash) })
+				else Loc.source("New paint! Put it on any car in the GARAGE")
+		)
 	else
-		prizeBig.Text = "+" .. Style.money(cash)
-		prizeBig.TextColor3 = C.money
-		prizeSmall.Text = ""
+		Style.setText(chestRefs.Big, "+" .. Style.money(cash))
+		Style.setTextColour(chestRefs.Big, "y")
+		Style.setText(chestRefs.Small, "")
 	end
-	prize.Visible = true
-	prizeScale.Scale = 0.4
-	tween(prizeScale, 0.3, { Scale = 1 }, Enum.EasingStyle.Back)
+	chestRefs.Big.Visible = true
+	chestRefs.Small.Visible = true
+	chestRefs.Star1.Visible = true
+	chestRefs.Star2.Visible = true
 	nice.Visible = true
 end
 
 ---------------- the join card and the GOALS tab mark
 
-local NUDGE_W, NUDGE_H = 440, 210
-local ngui = Instance.new("ScreenGui")
-ngui.Name = "ChallengeNudge"
-ngui.ResetOnSpawn = false
-ngui.DisplayOrder = 5
-ngui.Parent = playerGui
-Style.fit(ngui)
-local nudge = Style.panel(ngui)
-nudge.Name = "NudgeCard"
-nudge.AnchorPoint = Vector2.new(0.5, 0.5)
-nudge.Position = UDim2.fromScale(0.5, 0.5)
-nudge.Size = UDim2.fromOffset(NUDGE_W, NUDGE_H)
-nudge.Visible = false
-Style.stroke(nudge, C.yellow, 4, 0)
-Style.hazard(nudge, NUDGE_W, 12)
-local nTitle = Style.label(nudge, "DAILY CHALLENGES", 34, F.display, C.yellow)
-nTitle.Position = UDim2.fromOffset(0, 26)
-nTitle.Size = UDim2.new(1, 0, 0, 40)
-Style.outline(nTitle, 2)
-local nSub = Style.label(nudge, "", 17, F.bold, C.text)
-nSub.Position = UDim2.fromOffset(20, 72)
-nSub.Size = UDim2.new(1, -40, 0, 48)
-nSub.TextWrapped = true
-local nGo = Style.button(nudge, "GOALS", "gold", 24)
+-- the pop-up (Shared.Ui.PopSpec.nudge): today's challenges as rows, GOALS and LATER
+local NUDGE_ROWS = 3
+local ngui = Style.gui("ChallengeNudge", 5)
+local nudgeRows = table.create(NUDGE_ROWS, "")
+local nudgeModal = Style.modal(
+	ngui,
+	PopSpec.nudge({
+		title = Style.upper(Loc.source("DAILY CHALLENGES")),
+		sub = "",
+		rows = nudgeRows,
+		go = Style.upper(Loc.source("GOALS")),
+		later = Style.upper(Loc.source("LATER")),
+	}),
+	"NudgeCard"
+)
+local nudge = nudgeModal.cover
+local nudgeRefs = nudgeModal.refs
+local nGo = nudgeRefs.Main :: GuiButton
 nGo.Name = "NudgeGoals"
-nGo.AnchorPoint = Vector2.new(1, 1)
-nGo.Position = UDim2.new(0.5, -8, 1, -20)
-nGo.Size = UDim2.fromOffset(170, 50)
-local nLater = Style.button(nudge, "LATER", "dark", 22)
-Style.closeX(nudge, function()
+local nLater = nudgeRefs.Quiet :: GuiButton
+nLater.Name = "NudgeLater"
+Style.onTap(nudgeRefs.Close :: GuiButton, function()
+	nudge.Visible = false
 	Popups.snooze("Challenges")
 end)
-nLater.Name = "NudgeLater"
-nLater.AnchorPoint = Vector2.new(0, 1)
-nLater.Position = UDim2.new(0.5, 8, 1, -20)
-nLater.Size = UDim2.fromOffset(170, 50)
-nGo.Activated:Connect(function()
+Style.onTap(nGo, function()
 	nudge.Visible = false
 	if Challenges.onOpenGoals then
 		Challenges.onOpenGoals()
 	end
 end)
-nLater.Activated:Connect(function()
+Style.onTap(nLater, function()
 	nudge.Visible = false
 end)
 Pad.menu(nudge, {
@@ -525,11 +440,20 @@ local function maybeNudge()
 		-- the words as things stand when it opens: chests first, else today's challenges
 		local now = state or s
 		local count = waiting(now)
-		if count > 0 then
-			Loc.set(nSub, "ChestsWaiting", { n = tostring(count) })
-		else
-			Loc.set(nSub, "ChallengesNew", { n = tostring(#now.daily) })
+		Style.setText(
+			nudgeRefs.Sub,
+			if count > 0
+				then Loc.text("ChestsWaiting", { n = tostring(count) })
+				else Loc.text("ChallengesNew", { n = tostring(#now.daily) })
+		)
+		for i = 1, NUDGE_ROWS do
+			local v = now.daily[i]
+			nudgeRefs["RowTile" .. i].Visible = v ~= nil
+			if v then
+				Style.setText(nudgeRefs["Row" .. i], line(v))
+			end
 		end
+		nudgeModal.place()
 		nudge.Visible = true
 	end, function()
 		nudge.Visible = false
@@ -539,21 +463,12 @@ local function maybeNudge()
 end
 
 -- a mark on the GOALS tab: chests wait, or today's challenges are new and the sheet wasn't opened yet
-local mark: TextLabel? = nil
 local function updateMark()
 	local s = state
-	if not mark then
-		local hud = playerGui:FindFirstChild("Hud")
-		local tab = hud and hud:FindFirstChild("GoalsButton", true)
-		if not tab then
-			return
-		end
-		local m = Style.badge(tab :: GuiObject, "!")
-		m.Name = "ChallengeMark"
-		mark = m
-	end
-	local m = mark :: TextLabel
-	m.Visible = s ~= nil and (waiting(s) > 0 or (fresh(s) and not seen.sheet))
+	HudGroups.badge(
+		"Goals",
+		if s ~= nil and (waiting(s) > 0 or (fresh(s) and not seen.sheet)) then "!" else nil
+	)
 end
 
 function Challenges.start()

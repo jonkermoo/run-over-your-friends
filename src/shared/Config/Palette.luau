@@ -102,6 +102,7 @@ return table.freeze({
 	Bracket = table.freeze({ 18, 6 }), -- picked-item corner brackets: arm length, thickness
 	BlinkTime = 0.55, -- brackets and "SOON" blink on and off this often
 	Dim = 0.45, -- the game dims behind a sheet or pop-up (transparency of an ink cover)
+	MomentDim = 0.25, -- behind a moment with no panel of its own (a new car): darker, so its words stand clear of the HUD
 
 	-- text: Press Start 2P (Enum.Font.Arcade), one size wide per character in the design. Roblox draws the font
 	-- at whole real-pixel sizes (TextSize x UI scale, rounded down): each character is FontAdvance real px wide per

@@ -764,6 +764,145 @@ return function(check: (string, boolean) -> ())
 		})
 	)
 
+	sheet(
+		"pop: tutorial offer",
+		PopSpec.tutorial({
+			title = "APRENDE A DESTROZAR LA CIUDAD",
+			tiles = {
+				{ icon = "person", label = "ATROPELLA GENTE" },
+				{ icon = "boom", label = "QUEBRE COISAS" },
+				{ icon = "up", label = "TURBINE CARROS" },
+			},
+			line = "TERMÍNALO Y RECIBE",
+			bonus = "+$2,500",
+			start = "INICIAR TUTORIAL",
+			startSize = 18,
+			no = "NO, GRACIAS",
+		})
+	)
+	local streakDays = {}
+	for i = 1, 7 do
+		table.insert(streakDays, {
+			name = if i == 4 then "TODAY" else "DÍA " .. (93 + i),
+			pay = "$25,000",
+			icon = if i < 4 then "check" elseif i == 7 then "chest" else "coin",
+			style = if i < 4 then "gy" elseif i == 4 then "o" elseif i == 7 then "y" else "p",
+		})
+	end
+	sheet(
+		"pop: daily streak",
+		PopSpec.streak({
+			title = "RACHA DIARIA",
+			sub = "100 DIAS SEGUIDOS! VOLTE AMANHÃ PARA GANHAR $25,000",
+			days = streakDays,
+			prize = "GRANDE PRÊMIO",
+			collect = "COBRAR $25,000",
+			collectSize = 24,
+		})
+	)
+	sheet(
+		"pop: challenges",
+		PopSpec.nudge({
+			title = "DESAFÍOS DIARIOS",
+			sub = "3 DESAFÍOS NUEVOS HOY. ¡CADA UNO QUE COMPLETES DA UN COFRE!",
+			rows = { goals[1], goals[2], goals[3] },
+			go = "METAS",
+			later = "MÁS TARDE",
+		})
+	)
+	sheet(
+		"pop: chest",
+		PopSpec.chest({
+			title = "COFRE SEMANAL",
+			big = "MIDNIGHT PURPLE",
+			small = "¡PINTURA NUEVA Y $25,000! ÚSALA EN CUALQUIER AUTO EN EL GARAJE",
+			nice = "¡GENIAL!",
+		})
+	)
+	sheet(
+		"pop: trial over",
+		PopSpec.trialOver({
+			title = "¡FIN DE LA PRUEBA!",
+			color = "#f0475a",
+			text = "VUELVE MAÑANA PARA OTRA VUELTA GRATIS. REAR JET, AIR CONTROL AND A THRUSTER, AND A LITTLE MORE TO SAY.",
+			value = 2,
+			label = "$199,999 / $200,000",
+			pass = "CONSEGUIR PASE ROADSTER",
+			passSize = 12,
+			no = "SEGUIR MANEJANDO",
+		})
+	)
+	for count = 1, 3 do
+		local top = {}
+		for _ = 1, count do
+			table.insert(
+				top,
+				{ name = "WWWWWWWWWWWWWWWW", score = "123,456 GOLPES", prize = "+$25,000" }
+			)
+		end
+		sheet(
+			"pop: podium of " .. count,
+			PopSpec.podium({
+				title = "RESULTADOS: DEMOLITION DERBY",
+				places = { "1ST", "2ND", "3RD" },
+				top = top,
+				you = "VOCÊ: 12TH  (1,234,567 BATIDAS)  +$25,000",
+				youColor = "y",
+				nice = "¡GENIAL!",
+			})
+		)
+	end
+	sheet(
+		"pop: first goal claim",
+		PopSpec.claim({
+			title = "FIRST GOAL DONE!",
+			sub = "ATROPELLASTE A 10 PERSONAS. ¡HAY MÁS METAS EN METAS!",
+			key = "RESGATAR $2,500",
+			keySize = 24,
+		})
+	)
+	-- pieces without a panel of their own, or over another sheet: measured alone
+	for name, node in
+		{
+			["new ride"] = PopSpec.newRide({
+				title = "¡AUTO NUEVO!",
+				sub = "ICE-CREAM TRUCK É SEU! ABRA A GARAGEM PARA DIRIGIR. E MAIS UM POUCO DE TEXTO AQUI.",
+				note = "VUELVE MAÑANA: EL DÍA 2 PAGA $25,000",
+				key = "¡GENIAL!",
+			}),
+			["tour box"] = PopSpec.tour({
+				title = "PRÓXIMO CARRO: ICE-CREAM TRUCK",
+				text = "TIENES $199,999 DE $200,000. ¡SIGUE ATROPELLANDO GENTE PARA COMPRARLO! Y UN POCO MÁS DE TEXTO.",
+				next = "SIGUIENTE",
+			}),
+			tip = PopSpec.tip({
+				tag = "TIP",
+				text = "AIM WITH THE MOUSE, HOLD THE LEFT BUTTON (OR G) TO BLAST PEOPLE OFF THEIR FEET. AND SOME MORE.",
+			}, false),
+			["tip, phone"] = PopSpec.tip({
+				tag = "DICA",
+				text = "TAP JINGLE TO TURN THE TUNE ON OR OFF. WHILE IT PLAYS, EVERYONE WANTS ICE CREAM.",
+			}, true),
+			cheer = PopSpec.cheer({
+				title = "¡AUTO NUEVO!",
+				sub = "ICE-CREAM TRUCK É SEU! ABRA A GARAGEM PARA DIRIGIR.",
+				size = 48,
+			}, false),
+			["cheer, long"] = PopSpec.cheer({
+				title = "ICE-CREAM TRUCK MASTERY 10",
+				sub = "EVERYONE GETS DOUBLE MONEY FOR THE NEXT TEN MINUTES, SO GO AND WRECK THE CITY NOW!",
+				size = 24,
+			}, false),
+			["cheer, phone"] = PopSpec.cheer({
+				title = "ICE-CREAM TRUCK MASTERY 10",
+				sub = "UNLOCKED: HOT HATCH KIT + FLAMES DECAL, AND A LITTLE MORE TO SAY HERE",
+				size = 18,
+			}, true),
+		}
+	do
+		sheet("piece: " .. name, node)
+	end
+
 	-- the goals sheet: every kind of row, the longest lines
 	local goalTabs = {
 		{ label = "DESAFÍOS", badge = "3" },

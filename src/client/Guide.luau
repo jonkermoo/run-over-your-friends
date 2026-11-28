@@ -28,6 +28,8 @@ local Drive = require(script.Parent.Drive)
 local Pad = require(script.Parent.Pad)
 local Garage = require(script.Parent.Garage)
 local HudGroups = require(script.Parent.HudGroups)
+local Kit = require(ReplicatedStorage.Shared.Ui.Kit)
+local PopSpec = require(ReplicatedStorage.Shared.Ui.PopSpec)
 local Style = require(script.Parent.Style)
 
 local player = Players.LocalPlayer
@@ -37,7 +39,7 @@ local Steps = Onboarding.Steps
 local Guide = {}
 
 local C, F = Style.colors, Style.fonts
-local INK, MONEY, GOLD, WHITE = C.ink, C.money, C.gold, C.text
+local INK, GOLD, WHITE = C.ink, C.gold, C.text
 local BOLD = F.display
 local CONFETTI = { C.red, C.gold, C.green, C.blue, C.purple, C.orange }
 local label = Style.label
@@ -114,42 +116,24 @@ end
 -- shown the moment the first goal is done (player attribute "TutorialClaim"); the bar runs down to the
 -- server's own claim (Config/Onboarding ClaimAutoAfter), so leaving it alone claims it too. That is also the
 -- gamepad's way: selecting the button would take A away from driving mid-run
-local claimBox = Style.panel(gui)
-claimBox.Name = "FirstGoalClaim"
-claimBox.AnchorPoint = Vector2.new(0.5, 0.5)
-claimBox.Position = UDim2.fromScale(0.5, 0.42)
-claimBox.Size = UDim2.fromOffset(440, 196)
-claimBox.ZIndex = 20
-claimBox.Visible = false
-Style.stroke(claimBox, GOLD, 4, 0)
-local claimScale = Instance.new("UIScale")
-claimScale.Parent = claimBox
-local claimTitle = label(claimBox, "FIRST GOAL DONE!", 30, BOLD, GOLD)
-claimTitle.Position = UDim2.fromOffset(0, 12)
-claimTitle.Size = UDim2.new(1, 0, 0, 36)
-claimTitle.ZIndex = 21
-Style.outline(claimTitle, 2)
-local claimSub = label(claimBox, "", 16, F.heavy, WHITE)
-claimSub.Position = UDim2.fromOffset(0, 50)
-claimSub.Size = UDim2.new(1, 0, 0, 22)
-claimSub.ZIndex = 21
-local claimButton = Style.button(
-	claimBox,
-	Loc.text("ClaimReward", { n = Onboarding.Rewards[Steps.Goal] }),
-	"green",
-	28
+local claimWord = Loc.text("ClaimReward", { n = Onboarding.Rewards[Steps.Goal] })
+-- the guide's kit pieces (the claim box, the tip): layout px from the whole screen, over the settings key
+-- (client/Settings draws at 6)
+local claimGui = Style.gui("GuideKit", 7)
+local claimModal = Style.modal(
+	claimGui,
+	PopSpec.claim({
+		title = Style.upper(Loc.source("FIRST GOAL DONE!")),
+		sub = "",
+		key = Style.upper(claimWord),
+		keySize = Style.keySize(claimWord, 384, { 24, 18, 12 }),
+	}),
+	"FirstGoalClaim",
+	false
 )
-claimButton.AutoLocalize = false
+local claimBox = claimModal.cover
+local claimButton = claimModal.refs.Main :: GuiButton
 claimButton.Name = "TutorialClaim"
-claimButton.AnchorPoint = Vector2.new(0.5, 0)
-claimButton.Position = UDim2.new(0.5, 0, 0, 84)
-claimButton.Size = UDim2.fromOffset(280, 72)
-claimButton.ZIndex = 21
-local claimBack, claimFill = Style.bar(claimBox, GOLD)
-claimBack.Position = UDim2.fromOffset(50, 172)
-claimBack.Size = UDim2.new(1, -100, 0, 6)
-claimBack.ZIndex = 21
-claimFill.ZIndex = 22
 -- when it showed (0: not showing) and whether this one was pressed
 local claimState = { shownAt = 0, sent = false }
 
@@ -157,49 +141,16 @@ local claimState = { shownAt = 0, sent = false }
 
 -- over the bottom left of the garage sheet (the car page's picture), one page at a time: a title, a line, the
 -- next car's money bar on the last page, and NEXT / DONE (gamepad Y)
-local TOUR_W, TOUR_H = 400, 168
-local tourBox = Style.panel(gui)
-tourBox.Name = "TourBox"
+local tourRefs: Style.Refs = {}
+local tourBox = Style.build(
+	gui,
+	PopSpec.tour({ title = "", text = "", next = Style.upper(Loc.source("NEXT")) }),
+	tourRefs
+)
 tourBox.AnchorPoint = Vector2.new(0, 1)
-tourBox.Size = UDim2.fromOffset(TOUR_W, TOUR_H)
 tourBox.ZIndex = 20
 tourBox.Visible = false
-Style.stroke(tourBox, GOLD, 3, 0)
-local tourStripe = Instance.new("Frame")
-tourStripe.BorderSizePixel = 0
-tourStripe.BackgroundColor3 = GOLD
-tourStripe.Size = UDim2.new(0, 7, 1, 0)
-tourStripe.ZIndex = 21
-tourStripe.Parent = tourBox
-local tourTitle = label(tourBox, "", 26, BOLD, GOLD)
-tourTitle.Position = UDim2.fromOffset(20, 10)
-tourTitle.Size = UDim2.new(1, -36, 0, 30)
-tourTitle.TextXAlignment = Enum.TextXAlignment.Left
-tourTitle.TextScaled = true
-tourTitle.ZIndex = 21
-local tourTitleFit = Instance.new("UITextSizeConstraint")
-tourTitleFit.MaxTextSize = 26
-tourTitleFit.Parent = tourTitle
-local tourText = label(tourBox, "", 16, F.bold, WHITE)
-tourText.Position = UDim2.fromOffset(20, 44)
-tourText.Size = UDim2.new(1, -36, 0, 58)
-tourText.TextXAlignment = Enum.TextXAlignment.Left
-tourText.TextYAlignment = Enum.TextYAlignment.Top
-tourText.TextWrapped = true
-tourText.ZIndex = 21
-local tourBack, tourFill = Style.bar(tourBox, MONEY)
-tourBack.BackgroundColor3 = C.card
-tourBack.BackgroundTransparency = 0
-tourBack.Position = UDim2.fromOffset(20, 124)
-tourBack.Size = UDim2.new(1, -180, 0, 8)
-tourBack.ZIndex = 21
-tourFill.ZIndex = 22
-local tourNext = Style.button(tourBox, "NEXT", "green", 22)
-tourNext.Name = "TourNext"
-tourNext.AnchorPoint = Vector2.new(1, 1)
-tourNext.Position = UDim2.new(1, -14, 1, -14)
-tourNext.Size = UDim2.fromOffset(130, 48)
-tourNext.ZIndex = 21
+local tourNext = tourRefs.TourNext :: GuiButton
 -- which page (Config/Onboarding TourPages), whose car page it shows, and which pages were reported
 local TOUR = Onboarding.TourPages
 local tour = { page = 1, car = Vehicles.Starter, sent = {} :: { [string]: boolean } }
@@ -317,27 +268,11 @@ blockArrow(press, UDim2.fromScale(0.5, 0.5), 78, Z_ARROW).ImageColor3 = GOLD
 
 -- tips share the hint line above the speedometer (the Hud hides its key hint while a tip shows):
 -- an asphalt strip with a yellow edge line and a yellow TIP tag
-local tipBox = Style.panel(gui)
-tipBox.Name = "Tip"
-tipBox.AnchorPoint = Vector2.new(0.5, 1)
-tipBox.Position = UDim2.new(0.5, 0, 1, -96)
-tipBox.Size = UDim2.fromOffset(600, 62)
+local tipRefs: Style.Refs = {}
+local tipNode = PopSpec.tip({ tag = Style.upper(Loc.source("TIP")), text = "" }, Style.touch())
+local tipBox = Style.build(claimGui, tipNode, tipRefs)
+Style.pin(tipBox, 0.5, 1, -tipNode.w / 2, PopSpec.TipY)
 tipBox.Visible = false
-local tipEdge = Instance.new("Frame")
-tipEdge.BackgroundColor3 = GOLD
-tipEdge.BorderSizePixel = 0
-tipEdge.AnchorPoint = Vector2.new(0, 1)
-tipEdge.Position = UDim2.fromScale(0, 1)
-tipEdge.Size = UDim2.new(1, 0, 0, 3)
-tipEdge.Parent = tipBox
-local tipPill = Style.pill(tipBox, "TIP", GOLD)
-tipPill.AnchorPoint = Vector2.new(0, 0.5)
-tipPill.Position = UDim2.new(0, 12, 0.5, 0)
-local tip = label(tipBox, "", 14, F.bold, WHITE)
-tip.Position = UDim2.fromOffset(58, 0)
-tip.Size = UDim2.new(1, -70, 1, -3)
-tip.TextWrapped = true
-tip.TextXAlignment = Enum.TextXAlignment.Left
 local tipToken = 0
 
 -- a line in the player's language: English text (matched in the table) or a Loc.msg (src/shared/Loc)
@@ -349,9 +284,9 @@ end
 local function showTip(text: string)
 	tipToken += 1
 	local mine = tipToken
-	say(tip, text)
+	Style.setText(tipRefs.Text, Loc.resolve(text))
 	tipBox.Visible = true
-	task.delay(7, function()
+	task.delay(Callouts.TipHold, function()
 		if tipToken == mine then
 			tipBox.Visible = false
 		end
@@ -363,61 +298,70 @@ cheer.SoundId = "rbxasset://sounds/electronicpingshort.wav"
 cheer.Volume = 0.8
 cheer.Parent = gui
 
-local function showCelebrate(title: string | Loc.Msg, subtitle: string | Loc.Msg, plain: boolean?)
-	cheer:Play()
-	local t = label(gui, "", Callouts.CheerSize, BOLD, GOLD)
-	say(t, title)
-	t.AnchorPoint = Vector2.new(0.5, 0.5)
-	t.Position = UDim2.new(0.5, 0, 0, Callouts.CheerTop)
-	t.Size = UDim2.fromOffset(760, Callouts.CheerSize + 10)
-	t.Rotation = -4
-	Style.outline(t, 3)
-	local scale = Instance.new("UIScale")
-	scale.Scale = 0.3
-	scale.Parent = t
-	-- the subtitle on a black paint strip
-	local s = label(gui, "", Callouts.CheerSubSize, F.heavy, WHITE)
-	say(s, subtitle)
-	s.BackgroundColor3 = INK
-	s.BackgroundTransparency = 0
-	s.AnchorPoint = Vector2.new(0.5, 0.5)
-	s.Position = UDim2.new(0.5, 0, 0, Callouts.CheerTop + math.floor(Callouts.CheerSize * 0.95))
-	Style.fitText(s, 16, 5)
-	TweenService:Create(scale, TweenInfo.new(0.45, Enum.EasingStyle.Back), { Scale = 1 }):Play()
-	-- confetti from the top of the screen (not for a plain banner, like a new tutorial step)
-	for _ = 1, if plain then 0 else 70 do
+-- confetti from the top of the screen: ink-edged squares in the kit's colours
+local function confetti()
+	for _ = 1, Callouts.Confetti do
+		local side = 3 * math.random(2, 4)
 		local c = Instance.new("Frame")
 		c.BorderSizePixel = 0
-		c.BackgroundColor3 = CONFETTI[math.random(1, #CONFETTI)]
-		c.Size = UDim2.fromOffset(math.random(6, 12), math.random(10, 18))
+		c.BackgroundColor3 = INK
+		c.Size = UDim2.fromOffset(side + 6, side + 6)
 		c.Position = UDim2.new(math.random(), 0, 0, -20)
-		c.Rotation = math.random(0, 360)
+		c.ZIndex = 40
 		c.Parent = gui
+		local face = Instance.new("Frame")
+		face.BorderSizePixel = 0
+		face.BackgroundColor3 = CONFETTI[math.random(1, #CONFETTI)]
+		face.Position = UDim2.fromOffset(3, 3)
+		face.Size = UDim2.fromOffset(side, side)
+		face.ZIndex = 40
+		face.Parent = c
 		local fall = TweenService:Create(
 			c,
 			TweenInfo.new(math.random(18, 32) / 10, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
-			{
-				Position = UDim2.fromScale(c.Position.X.Scale + (math.random() - 0.5) * 0.3, 1.1),
-				Rotation = c.Rotation + math.random(-540, 540),
-			}
+			{ Position = UDim2.fromScale(c.Position.X.Scale + (math.random() - 0.5) * 0.3, 1.1) }
 		)
 		fall:Play()
 		fall.Completed:Once(function()
 			c:Destroy()
 		end)
 	end
-	task.delay(Callouts.CheerHold - Callouts.CheerFade, function()
-		for _, l in { t, s } do
-			TweenService:Create(
-				l,
-				TweenInfo.new(Callouts.CheerFade),
-				{ TextTransparency = 1, BackgroundTransparency = 1 }
-			):Play()
+end
+Guide.confetti = confetti -- client/NewRide's moment
+
+-- a cheer (Shared.Ui.PopSpec.cheer): big orange words popping in under the event sign, a line on an ink strip
+local function showCelebrate(title: string | Loc.Msg, subtitle: string | Loc.Msg, plain: boolean?)
+	cheer:Play()
+	local words = Style.upper(Loc.resolve(title))
+	local touch = Style.touch()
+	local sizes = if touch then Callouts.CheerSizesTouch else Callouts.CheerSizes
+	local size = sizes[#sizes]
+	for _, try in sizes do
+		if Kit.len(words) * try <= PopSpec.cheerWidth(touch) then
+			size = try
+			break
 		end
-		task.delay(0.6, function()
-			t:Destroy()
-			s:Destroy()
-		end)
+	end
+	local node = PopSpec.cheer({
+		title = words,
+		sub = Style.upper(Loc.resolve(subtitle)),
+		size = size,
+	}, touch)
+	local holder = Style.build(gui, node)
+	holder.AnchorPoint = Vector2.new(0.5, 0)
+	holder.Position =
+		UDim2.new(0.5, 0, 0, if touch then Callouts.CheerTopTouch else Callouts.CheerTop)
+	local scale = Instance.new("UIScale")
+	scale.Scale = Callouts.SlamFrom
+	scale.Parent = holder
+	TweenService
+		:Create(scale, TweenInfo.new(Callouts.SlamTime, Enum.EasingStyle.Back), { Scale = 1 })
+		:Play()
+	if not plain then
+		confetti()
+	end
+	task.delay(Callouts.CheerHold, function()
+		holder:Destroy()
 	end)
 end
 
@@ -717,10 +661,6 @@ local function update()
 	local sheet = goalsGui and goalsGui:FindFirstChild("GoalsSheet") :: GuiObject?
 	local garageOpen = garage ~= nil and garage.Visible
 	local sheetOpen = sheet ~= nil and sheet.Visible
-	-- the tip sits just above the speedometer when it shows, like the Hud's key hint
-	local dash = hud and hud:FindFirstChild("Speed") :: GuiObject?
-	local dashH = if dash and dash.Visible then dash.Size.Y.Offset else 0
-	tipBox.Position = UDim2.new(0.5, 0, 1, -(18 + dashH + 14))
 	local stepValue = (player:GetAttribute("Tutorial") or Steps.Done) :: number
 	tourBox.Visible = false
 	if not player:GetAttribute("DataReady") or player:GetAttribute("TutorialOffer") ~= nil then
@@ -885,11 +825,10 @@ local function update()
 		end
 		local function boxSay(title: string | Loc.Msg, line: string | Loc.Msg, button: string)
 			tourBox.Visible = true
-			say(tourTitle, title)
-			say(tourText, line)
-			tourNext.AutoLocalize = false
-			tourNext.Text = Loc.resolve(button)
-			tourBack.Visible = false
+			Style.setText(tourRefs.Title, Loc.resolve(title))
+			Style.setText(tourRefs.Text, Loc.resolve(line))
+			Style.setKeyText(tourNext, Loc.resolve(button))
+			tourRefs.Bar.Visible = false
 		end
 		if not garageOpen then
 			glowGarage = true
@@ -921,8 +860,8 @@ local function update()
 					}),
 					"DONE"
 				)
-				tourBack.Visible = true
-				tourFill.Size = UDim2.fromScale(math.clamp(cash / math.max(price, 1), 0, 1), 1)
+				tourRefs.Bar.Visible = true
+				Style.setBar(tourRefs.Bar, math.clamp(cash / math.max(price, 1), 0, 1) * 100)
 			else
 				boxSay("YOUR GARAGE", "Every car you buy waits for you here.", "DONE")
 				pressTarget = tourNext
@@ -1019,17 +958,14 @@ local function update()
 		claimState.shownAt, claimState.sent = 0, false
 	elseif claimState.shownAt == 0 then
 		claimState.shownAt = os.clock()
-		say(claimSub, Loc.msg("FirstGoalSub", { goal = Onboarding.GoalHits }))
-		claimScale.Scale = 0.3
-		TweenService:Create(claimScale, TweenInfo.new(0.35, Enum.EasingStyle.Back), { Scale = 1 })
-			:Play()
+		Style.setText(claimModal.refs.Sub, Loc.text("FirstGoalSub", { goal = Onboarding.GoalHits }))
+		claimModal.place()
 		cheer:Play()
 	end
 	claimBox.Visible = claimReady and not claimState.sent
 	if claimBox.Visible then
 		local left = 1 - (os.clock() - claimState.shownAt) / Onboarding.ClaimAutoAfter
-		claimFill.Size = UDim2.fromScale(math.clamp(left, 0, 1), 1)
-		claimButton.Rotation = 2 * math.sin(os.clock() * 8)
+		Style.setBar(claimModal.refs.Bar, math.clamp(left, 0, 1) * 100)
 		target = nil
 		pressTarget = claimButton
 		pressFromSide = true -- from above it would sit on the pop-up's title
