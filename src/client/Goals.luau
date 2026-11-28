@@ -18,6 +18,7 @@ local Onboarding = require(ReplicatedStorage.Shared.Config.Onboarding)
 local OnboardingRules = require(ReplicatedStorage.Shared.Rules.Onboarding)
 local QuestConfig = require(ReplicatedStorage.Shared.Config.Quests)
 local Challenges = require(script.Parent.Challenges)
+local GiftRows = require(script.Parent.GiftRows)
 local Pad = require(script.Parent.Pad)
 local PinnedGoals = require(script.Parent.PinnedGoals)
 local Style = require(script.Parent.Style)
@@ -93,6 +94,7 @@ local state: { [string]: SetView } = {}
 local serverSet: SetView? = nil -- from its own remote; kept when the player's sets arrive
 local clockOffset = 0 -- server unix time minus local unix time
 local open = false
+local forGifts = false -- opened from the gift chip: shows even before the tutorial's goals step
 local fullUntil = 0 -- the count pill says "MAX 3 PINNED" until then, after a pin past the limit
 local countdowns: { [string]: TextLabel } = {}
 local function fmt(seconds: number): string
@@ -120,7 +122,7 @@ local function maxHeight(): number
 end
 
 local function shape(): string
-	local parts = { tostring(open), tostring(maxHeight()), Challenges.shape() }
+	local parts = { tostring(open), tostring(maxHeight()), Challenges.shape(), GiftRows.key() }
 	for _, name in ORDER do
 		local set = state[name]
 		if set then
@@ -231,7 +233,21 @@ local function rebuild()
 	table.clear(countdowns)
 	table.clear(rowViews)
 	local y, done, total = 0, 0, 0
+	y = GiftRows.build(body, y)
 	y = Challenges.build(body, y)
+	-- first day: what coming back tomorrow pays (DailyService publishes it once today's reward is in)
+	local tomorrowPay = player:GetAttribute("TomorrowPays")
+	if typeof(tomorrowPay) == "number" then
+		local line = Style.label(body, "", 16, F.heavy, C.yellow)
+		Loc.set(
+			line,
+			"TomorrowPays",
+			{ n = player:GetAttribute("TomorrowDay") or 2, pay = Style.money(tomorrowPay) }
+		)
+		line.Position = UDim2.fromOffset(12, y + 6)
+		line.Size = UDim2.new(1, -24, 0, 22)
+		y += 32
+	end
 	for _, name in ORDER do
 		local set = state[name]
 		if not set then
@@ -355,6 +371,9 @@ end
 
 function Goals.toggle()
 	open = not open
+	if not open then
+		forGifts = false
+	end
 	if open then
 		Challenges.sheetOpened()
 	end
@@ -368,6 +387,12 @@ function Goals.open()
 	end
 end
 
+-- from the HUD gift chip: the sheet with its PLAY GIFTS section, even early in the tutorial
+function Goals.openGifts()
+	forGifts = true
+	Goals.open()
+end
+
 function Goals.close()
 	if open then
 		Goals.toggle()
@@ -375,6 +400,11 @@ function Goals.close()
 end
 
 close.Activated:Connect(Goals.close)
+GiftRows.changed = function()
+	if open and shape() ~= builtShape then
+		rebuild()
+	end
+end
 
 -- gamepad: B closes; a gamepad player starts on a chest's OPEN, else the first pin, else the X
 Pad.menu(panel, {
@@ -454,8 +484,8 @@ function Goals.start()
 		local step = (player:GetAttribute("Tutorial") or 99) :: number
 		panel.Visible = open
 			and player:GetAttribute("DataReady") == true
-			and OnboardingRules.reached(step, Onboarding.Steps.Goal, Onboarding)
-			and next(state) ~= nil
+			and (forGifts or OnboardingRules.reached(step, Onboarding.Steps.Goal, Onboarding))
+			and (forGifts or next(state) ~= nil)
 		local now = os.clock()
 		if now - last < 0.5 then
 			return

@@ -12,6 +12,13 @@ NewRideKeys,{car} is yours. Open the GARAGE to drive it!,,,¡{car} es tuyo! Abre
 GiantToppledSub,{name} brought it down.,,,{name} lo derribó.,{name} derrubou ele.
 HitCombo,+${pay}  x{mult} COMBO,,,+${pay}  COMBO x{mult},+${pay}  COMBO x{mult}
 GiantHitPay,+${pay}  GIANT HIT!,,,+${pay}  ¡GOLPE AL GIGANTE!,+${pay}  BATIDA NO GIGANTE!
+GiftNext,{m} MIN GIFT,,,REGALO {m} MIN,PRESENTE {m} MIN
+GiftOpen,OPEN YOUR GIFT!,,,¡ABRE TU REGALO!,ABRA SEU PRESENTE!
+GiftTap,TAP TO CLAIM,,,TOCA PARA RECLAMAR,TOQUE PARA PEGAR
+GiftTomorrow,ALL GIFTS OPENED,,,REGALOS ABIERTOS,PRESENTES ABERTOS
+GiftPaint,{paint} PAINT,,,PINTURA {paint},PINTURA {paint}
+GiftPay,{m} MINUTE GIFT  +${pay},,,REGALO DE {m} MINUTOS  +${pay},PRESENTE DE {m} MINUTOS  +${pay}
+TomorrowPays,Come back tomorrow: Day {n} pays {pay},,,Vuelve mañana: el día {n} paga {pay},Volte amanhã: o dia {n} paga {pay}
 StreakPay,DAY {n} STREAK  +${pay},,,RACHA DE {n} DÍAS  +${pay},SEQUÊNCIA DE {n} DIAS  +${pay}
 GroupPay,+${pay}  Thanks for joining!,,,+${pay}  ¡Gracias por unirte!,+${pay}  Valeu por entrar!
 ContestPay,+${pay}  {label},,,+${pay}  {label},+${pay}  {label}
@@ -158,6 +165,6 @@ MapRidingIn,RIDING IN {name}'S,,,EN EL AUTO DE {name},NO CARRO DE {name}
 MapRiding,RIDING,,,DE PASAJERO,DE CARONA
 FinishBonusSub,+${n} finish bonus. Go buy your next car!,,,+${n} de bono final. ¡Ve a comprar tu próximo auto!,+${n} de bônus final. Vá comprar seu próximo carro!
 TourNextCar,NEXT CAR: {car},,,PRÓXIMO AUTO: {car},PRÓXIMO CARRO: {car}
-TourNextCarLine,You have {cash} of {price}. Finish the tutorial for +{bonus}!,,,Tienes {cash} de {price}. ¡Termina el tutorial y gana +{bonus}!,Você tem {cash} de {price}. Termine o tutorial e ganhe +{bonus}!
+TourNextCarSave,You have {cash} of {price}. Keep hitting people to buy it!,,,Tienes {cash} de {price}. ¡Sigue atropellando gente para comprarlo!,Você tem {cash} de {price}. Continue atropelando gente para comprar!
 OfferLater,No problem! Tap TUTORIAL any time for +${n},,,¡Sin problema! Toca TUTORIAL cuando quieras por +${n},Sem problema! Toque em TUTORIAL quando quiser por +${n}
-TourNextCarReady,"You have {cash}: you can buy it now! Finish the tutorial for +{bonus} more.",,,"Tienes {cash}: ¡ya puedes comprarlo! Termina el tutorial y gana +{bonus} más.","Você tem {cash}: já pode comprar! Termine o tutorial e ganhe mais +{bonus}."
+TourNextCarBuy,"You have {cash}: you can buy it now!",,,"Tienes {cash}: ¡ya puedes comprarlo!","Você tem {cash}: já pode comprar!"
