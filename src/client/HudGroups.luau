@@ -59,7 +59,12 @@ end
 local function shapeOf(m: Model): string
 	local parts = { tostring(m.touch), tostring(math.floor(m.room)), tostring(Style.scale()) }
 	table.insert(parts, if m.tutorial then "T" else "-")
-	table.insert(parts, if m.job then "J" .. lineCount(m.job.text, 14) else "-")
+	table.insert(
+		parts,
+		if m.job
+			then `J{lineCount(m.job.text, 14)}{lineCount(m.job.reward, 21)}{m.job.skip == true}`
+			else "-"
+	)
 	local car = m.car
 	if car then
 		local keys = {}
@@ -167,9 +172,12 @@ local function rebuild(gui: ScreenGui, m: Model)
 	holder = f
 	local ox, oy = HudSpec.rightOrigin(m.touch, Style.scale())
 	Style.pin(f, 1, 0, ox, oy)
+	local tall = 0
 	for _, panel in HudSpec.right(m) do
 		Style.build(f, panel, refs)
+		tall = math.max(tall, panel.y + panel.h)
 	end
+	f.Size = UDim2.fromOffset(HudSpec.RightWidth, tall) -- pointers keep off it (Style.keepClear)
 	-- taps: the tutorial and gift keys are buttons themselves; the next car and each goal get an area over them
 	for name, action in taps do
 		local obj = refs[name]
@@ -312,6 +320,9 @@ function HudGroups.build(gui: ScreenGui): Groups
 				shown += 1
 			end
 		end
+		local lx, ly = HudSpec.menuSlot(math.max(shown - 1, 0), touch)
+		menu.Size =
+			UDim2.fromOffset(lx + (if touch then HudSpec.MenuKey else 288), ly + HudSpec.MenuKey)
 	end
 
 	local function add(obj: GuiObject, order: number)

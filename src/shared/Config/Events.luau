@@ -182,8 +182,8 @@ return table.freeze({
 		HideWithin = 90, -- studs: closer than this the pointer hides and the name tag takes over
 		EdgeMargin = 70, -- layout px kept clear at the screen edge
 		AboveHead = 40, -- layout px: the on-screen marker sits this far above the giant's head
-		PlateWidth = 104, -- layout px
-		PlateHeight = 50,
+		PlateWidth = 120, -- layout px
+		PlateHeight = 66,
 		Pointer = 22, -- layout px: the room the pointer takes past the plate's edge
 		PointerImage = 36, -- layout px: the pointer image's box (the wedge fills about two thirds of it)
 		ClearGap = 10, -- layout px kept between the plate and the controls card or speedometer (Rules/Clear)

@@ -6,6 +6,7 @@
 
 local Check = require("../src/shared/Ui/Check")
 local DriveHud = require("../src/shared/Rules/DriveHud")
+local Events = require("../src/shared/Config/Events")
 local HudSpec = require("../src/shared/Ui/HudSpec")
 local Kit = require("../src/shared/Ui/Kit")
 local Layout = require("../src/shared/Rules/Layout")
@@ -421,5 +422,85 @@ return function(check: (string, boolean) -> ())
 			hud(screen, true, m, HudSpec.touchGroup(JET, true, jx, jy)),
 			screen
 		)
+	end
+
+	---------------------------------------------------------------- the event sign and its title
+
+	local function signNodes(
+		sign: HudSpec.Sign,
+		touch: boolean,
+		w: number,
+		scale: number,
+		chip: boolean
+	): { Kit.Node }
+		local compact = HudSpec.signCompact(touch, w)
+		local node = if chip then HudSpec.signChip(sign, compact) else HudSpec.sign(sign, compact)
+		node.y = HudSpec.signTop(compact, scale)
+		local out = { Kit.anchor(node, 0.5, 0) }
+		if not compact and sign.phase == "live" then
+			for _, n in
+				HudSpec.standings("1ST ABCDEFGHIJKLMNOPQRST 2,310 PIECES", "YOU: 12TH OF 30", scale)
+			do
+				table.insert(out, n)
+			end
+		end
+		return out
+	end
+	for _, case in
+		{
+			{ 1280, 720, false },
+			{ 1024, 768, false },
+			{ 1920, 1080, false },
+			{ 1313, 679, false },
+			{ 750, 390, true },
+			{ 667, 375, true },
+		}
+	do
+		local touch = case[3]
+		local scale = Layout.scale(case[1], case[2], LayoutConfig)
+		local w, h = case[1] / scale, case[2] / scale
+		local screen = if touch
+			then phoneScreen(case[1], case[2], true)
+			else deskScreen(w, h, true, scale)
+		local _, oy = HudSpec.rightOrigin(touch, scale)
+		local room = if touch then 240 else h - oy - 18
+		local ok = true
+		for i, e in Events.List do
+			local title = string.upper(e.title)
+			for _, sign in
+				{
+					{ phase = "quiet", title = title, time = "IN 12:40" },
+					{ phase = "warn", title = title, time = "SOON 0:45" },
+					{ phase = "live", title = title, time = "12:41" },
+				}
+			do
+				for _, chip in { false, true } do
+					local nodes = hud(
+						screen,
+						touch,
+						rightModel(touch, room, i),
+						signNodes(sign, touch, w, scale, chip),
+						scale
+					)
+					local found = Check.run(nodes, screen)
+					if #found > 0 then
+						ok = false
+						print(
+							`  sign {case[1]} x {case[2]} {title} {sign.phase}: `
+								.. table.concat(found, "; ")
+						)
+					end
+				end
+			end
+			local found = Check.run(
+				{ HudSpec.eventTitle(title .. "!", string.upper(e.text), touch) },
+				{ w = w, h = h, zones = {} }
+			)
+			if #found > 0 then
+				ok = false
+				print(`  title {case[1]} x {case[2]} {title}: ` .. table.concat(found, "; "))
+			end
+		end
+		check(`sign: every event's sign and title, {case[1]} x {case[2]}`, ok)
 	end
 end

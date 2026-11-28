@@ -16,13 +16,14 @@ local CrowdConfig = require(ReplicatedStorage.Shared.Config.Crowd)
 local Clear = require(ReplicatedStorage.Shared.Rules.Clear)
 local Joints = require(ReplicatedStorage.Shared.Joints)
 local Icons = require(ReplicatedStorage.Shared.Config.Icons)
+local Kit = require(ReplicatedStorage.Shared.Ui.Kit)
+local Loc = require(ReplicatedStorage.Shared.Loc)
 local EventProps = require(script.Parent.EventProps)
 local Style = require(script.Parent.Style)
 
 local GiantFinder = {}
 
 local G = Config.GiantFinder
-local C, F = Style.colors, Style.fonts
 local tint = CrowdConfig.Tags.Giant
 local RED = Color3.fromRGB(tint[1], tint[2], tint[3])
 
@@ -30,6 +31,7 @@ local gui = Instance.new("ScreenGui")
 gui.Name = "GiantFinder"
 gui.ResetOnSpawn = false
 gui.IgnoreGuiInset = true -- camera points and this screen share one origin
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 gui.Enabled = false
 Style.fit(gui)
 
@@ -39,22 +41,30 @@ pointer.Name = "Pointer"
 pointer.AnchorPoint = Vector2.new(0.5, 0.5)
 pointer.Size = UDim2.fromOffset(G.PointerImage, G.PointerImage)
 
-local plate = Style.panel(gui)
-plate.Name = "Plate"
+-- the plate: a pixel box in the target's colour with its name and how far it is
+local plateRefs: Style.Refs = {}
+local plate = Style.build(
+	gui,
+	Kit.box(0, 0, G.PlateWidth, G.PlateHeight, "#" .. RED:ToHex(), {
+		step = 2,
+		shine = true,
+		name = "Plate",
+		children = {
+			Kit.text(12, 15, G.PlateWidth - 24, 12, "GIANT", { al = "c", name = "Word" }),
+			Kit.text(
+				12,
+				36,
+				G.PlateWidth - 24,
+				12,
+				"",
+				{ al = "c", c = "y", name = "Distance", raw = true }
+			),
+		},
+	}),
+	plateRefs
+)
 plate.AnchorPoint = Vector2.new(0.5, 0.5)
-plate.Size = UDim2.fromOffset(G.PlateWidth, G.PlateHeight)
-plate.BackgroundColor3 = RED
 plate.ZIndex = 2
-local name = Style.label(plate, "GIANT", 22, F.display, C.text)
-name.Position = UDim2.fromOffset(0, 4)
-name.Size = UDim2.new(1, 0, 0, 24)
-name.ZIndex = 3
-Style.outline(name, 2)
-local dist = Style.label(plate, "", 16, F.heavy, C.text)
-dist.Position = UDim2.fromOffset(0, 27)
-dist.Size = UDim2.new(1, 0, 0, 18)
-dist.ZIndex = 3
-Style.outline(dist, 2)
 
 -- the light column, hovering BeamGap studs over its head: a billboard (drawn like screen UI, so the air's haze can't wash it out from across
 -- the map), a fixed number of studs wide plus a few pixels so it never thins to nothing
@@ -93,8 +103,8 @@ local function setLook(word: string, color: Color3)
 		return
 	end
 	look.word, look.color = word, color
-	name.Text = word
-	plate.BackgroundColor3 = color
+	Style.setText(plateRefs.Word, Loc.source(word))
+	Style.setBox(plate, color)
 	pointer.ImageColor3 = color
 	glow.BackgroundColor3 = color
 end
@@ -175,7 +185,7 @@ local function update()
 		return
 	end
 	showGui(true)
-	dist.Text = `{math.floor(studs + 0.5)}{G.Unit}`
+	Style.setText(plateRefs.Distance, `{math.floor(studs + 0.5)}{G.Unit}`)
 
 	-- everything below in real pixels, then divided by the shared scale for offsets
 	local s = Style.scale()

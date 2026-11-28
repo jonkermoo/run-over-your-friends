@@ -26,6 +26,7 @@ local Clear = require(ReplicatedStorage.Shared.Rules.Clear)
 local Vehicles = require(ReplicatedStorage.Shared.Config.Vehicles)
 local Drive = require(script.Parent.Drive)
 local Pad = require(script.Parent.Pad)
+local HudGroups = require(script.Parent.HudGroups)
 local Style = require(script.Parent.Style)
 
 local player = Players.LocalPlayer
@@ -49,50 +50,63 @@ Style.fit(gui)
 
 ---------------------------------------------------------------- goal card
 
--- the job card, top left under the menu strip: a paint stripe down its left edge, a tag, the goal and
--- a lane-line progress bar. Its yellow edge pulses when the goal needs your attention.
-local card = Style.panel(gui)
-card.Name = "JobCard"
-local CARD_TOP, HINT_TOP = 68, 146 -- layout px under the menu strip
-card.Position = UDim2.fromOffset(14, CARD_TOP)
-card.Size = UDim2.fromOffset(420, 68)
+-- The job card is drawn in the HUD's right column (client/HudGroups, Shared.Ui.HudSpec): its tag, the goal in
+-- big words, a bar, the "what to do now" nudge under it and a SKIP key. These unseen pieces hold what it shows;
+-- the tutorial's steps below fill them and syncJob hands them to the column.
+local function unseen(class: string, name: string): any
+	local o = Instance.new(class) :: any
+	o.Name = name
+	o.BackgroundTransparency = 1
+	o.Size = UDim2.new()
+	if class ~= "Frame" then
+		o.Text = ""
+		o.TextTransparency = 1
+	end
+	o.Parent = gui
+	return o
+end
+local card: Frame = unseen("Frame", "JobCard")
 card.Visible = false
-local stroke = Style.stroke(card, GOLD, 3, 1)
-local cardStripe = Instance.new("Frame")
-cardStripe.BorderSizePixel = 0
-cardStripe.BackgroundColor3 = GOLD
-cardStripe.Size = UDim2.new(0, 7, 1, 0)
-cardStripe.Parent = card
-local tag = Style.pill(card, "TUTORIAL", GOLD)
-tag.Position = UDim2.fromOffset(18, 8)
-local goalText = label(card, "", 19, F.display, WHITE)
-goalText.Position = UDim2.fromOffset(18, 28)
-goalText.Size = UDim2.new(1, -32, 0, 22)
-goalText.TextXAlignment = Enum.TextXAlignment.Left
-goalText.TextScaled = true
+local CARD_TOP, HINT_TOP = 0, 0
+local tag: TextLabel = unseen("TextLabel", "Tag")
+tag.Text = "TUTORIAL"
+local goalText: TextLabel = unseen("TextLabel", "Goal")
 -- appears a little after a new step starts: no event on, no money yet, a car that can't jump
-local skip = Style.button(card, "SKIP", "dark", 13)
-skip.Name = "SkipStep"
-skip.AnchorPoint = Vector2.new(1, 0)
-skip.Position = UDim2.new(1, -10, 0, 5)
-skip.Size = UDim2.fromOffset(64, 22)
+local skip: TextButton = unseen("TextButton", "SkipStep")
 skip.Visible = false
-local goalFit = Instance.new("UITextSizeConstraint")
-goalFit.MaxTextSize = 19
-goalFit.Parent = goalText
-local barBack, barFill = Style.bar(card, MONEY)
-barBack.BackgroundColor3 = C.card
-barBack.BackgroundTransparency = 0
-barBack.Position = UDim2.fromOffset(18, 54)
-barBack.Size = UDim2.new(1, -32, 0, 6)
-Style.laneGaps(barBack, C.panel)
--- the "what to do now" nudge sits right under the card
-local hintText = label(gui, "", 17, F.display, GOLD)
-hintText.Position = UDim2.fromOffset(18, HINT_TOP)
-hintText.Size = UDim2.fromOffset(420, 22)
-hintText.TextXAlignment = Enum.TextXAlignment.Left
-Style.outline(hintText, 2)
+local barFill: Frame = unseen("Frame", "Fill")
+local hintText: TextLabel = unseen("TextLabel", "Hint")
 hintText.Visible = false
+
+local shownJob = ""
+local function syncJob()
+	local key = ""
+	local hint = if hintText.Visible then hintText.Text else ""
+	local value = math.floor(math.clamp(barFill.Size.X.Scale, 0, 1) * 100 + 0.5)
+	if card.Visible then
+		key = table.concat(
+			{ tag.Text, goalText.Text, tostring(value), hint, tostring(skip.Visible) },
+			"|"
+		)
+	end
+	if key == shownJob then
+		return
+	end
+	shownJob = key
+	HudGroups.right.set(
+		"job",
+		if card.Visible
+			then {
+				title = tag.Text,
+				text = goalText.Text,
+				value = value,
+				label = `{value}%`,
+				reward = hint,
+				skip = skip.Visible,
+			}
+			else nil
+	)
+end
 
 ---------------------------------------------------------------- first goal's CLAIM pop-up
 
@@ -765,7 +779,6 @@ local function update()
 	local pressFromSide = false
 	local glowGarage = false
 	local glowCard: string? = nil
-	stroke.Transparency = 0.4 + 0.4 * math.sin(os.clock() * 5)
 	skip.Visible = Rules.canSkip(stepValue, Onboarding)
 		and os.clock() - stepEntered > Onboarding.SkipAfter
 
@@ -1095,6 +1108,7 @@ local function update()
 end
 
 function Guide.start()
+	RunService.RenderStepped:Connect(syncJob)
 	Net.waitFor("Celebrate").OnClientEvent:Connect(celebrate)
 	Style.onTap(claimButton, function()
 		claimState.sent = true
@@ -1107,6 +1121,7 @@ function Guide.start()
 		Net.waitFor("TutorialSkip"):FireServer(player:GetAttribute("Tutorial"))
 	end
 	Style.onTap(skip, skipStep)
+	HudGroups.right.onTap("SkipStep", skipStep)
 	-- the garage tour: NEXT goes to the next page, DONE (the last) ends the step
 	local function tourOn()
 		if not tourBox.Visible then

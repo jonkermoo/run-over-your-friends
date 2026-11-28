@@ -155,7 +155,14 @@ export type Right = {
 	-- after a "No thanks" to the tutorial: a key that starts it (named TutorialButton)
 	tutorial: { title: string, button: string }?,
 	-- the tutorial's job card
-	job: { title: string, text: string, value: number, label: string, reward: string }?,
+	job: {
+		title: string,
+		text: string,
+		value: number,
+		label: string,
+		reward: string?,
+		skip: boolean?,
+	}?,
 	-- the car you drive, when it has a meter (jet, thruster), keys of its own or is on a trial
 	car: {
 		title: string,
@@ -215,17 +222,37 @@ local function tutorialPanel(t: any): Node
 	}, { name = "TutorialCard" })
 end
 
--- the job in big words: its first words at 18 px, the rest under them at 12
+-- the job in big words: its first words at 18 px, the rest under them at 12; then its bar, the nudge for what
+-- to do now (when there is one) and a SKIP key on the title's line (when the step can be skipped)
 local function jobPanel(job: any): Node
 	local lines = Kit.wrap(job.text, Kit.cols(INNER, 18))
 	local rest = table.concat(lines, " ", 2)
-	return Kit.panel(0, 0, 282, 162, {
-		Kit.text(15, 18, INNER, 12, job.title, { c = "p", name = "JobTitle", raw = true }),
+	local kids = {
+		Kit.text(15, 18, 180, 12, job.title, { c = "p", name = "JobTitle", raw = true }),
 		Kit.text(15, 36, INNER, 18, lines[1], { name = "JobHead", raw = true }),
 		Kit.text(15, 60, INNER, 12, rest, { lines = 2, name = "JobText", raw = true }),
 		Kit.bar(15, 96, INNER, 27, job.value, "o", job.label, { name = "JobBar" }),
-		Kit.text(15, 135, INNER, 12, job.reward, { c = "y", name = "JobReward", raw = true }),
-	}, { name = "JobCard" })
+	}
+	if job.skip then
+		table.insert(kids, Kit.key(207, 9, 60, 24, "gy", "SKIP", { s = 12, name = "SkipStep" }))
+	end
+	local y = 123
+	if job.reward and job.reward ~= "" then
+		local n = math.clamp(#Kit.wrap(job.reward, Kit.cols(INNER, 12)), 1, 4)
+		table.insert(
+			kids,
+			Kit.text(
+				15,
+				135,
+				INNER,
+				12,
+				job.reward,
+				{ c = "y", lines = n, name = "JobReward", raw = true }
+			)
+		)
+		y = 135 + Kit.textHeight(12, n)
+	end
+	return Kit.panel(0, 0, 282, Kit.snap(y + 15), kids, { name = "JobCard" })
 end
 
 local function carPanel(car: any): Node
@@ -514,17 +541,69 @@ function HudSpec.speed(touch: boolean): Node
 	return Kit.anchor(Kit.group(-w / 2, y, w, h, kids, { name = "Speed" }), 0.5, 1)
 end
 
--- the money a hit just paid, mid-screen under the combo shout; measured from the screen's middle
-function HudSpec.gain(touch: boolean): Node
+-- Callouts: short shouts mid-screen, one slot each so they never land on each other. y is measured from the
+-- screen's middle; sizes are tried biggest first until the words fit the width. A touch screen's slots sit
+-- lower and narrower: between the toast and the speed, clear of the right column.
+HudSpec.Callouts = table.freeze({
+	desk = table.freeze({
+		w = 660,
+		combo = { -129, { 48, 36, 24 } }, -- "5 HITS! MEGA!", DEMOLISHED!
+		gain = { -69, { 24, 18 } }, -- the money a hit just paid
+		studs = { -21, { 24, 18 } }, -- how far someone flew
+		air = { 51, { 36, 24 } }, -- air time and stunt names
+		sub = { 99, { 18, 12 } }, -- a stunt's points under it
+	}),
+	touch = table.freeze({
+		w = 492,
+		combo = { -42, { 36, 24, 18 } },
+		gain = { 6, { 24, 18 } },
+		studs = { 42, { 18, 12 } },
+		air = { 72, { 24, 18 } },
+		sub = { 105, { 12 } },
+	}),
+})
+
+-- one callout in its slot ("combo", "gain", "studs", "air" or "sub")
+function HudSpec.callout(slot: string, text: string, color: string, touch: boolean): Node
+	local set: any = if touch then HudSpec.Callouts.touch else HudSpec.Callouts.desk
+	local spot = set[slot]
+	local sizes = spot[2]
+	local size = sizes[#sizes]
+	for _, s in sizes do
+		if Kit.len(text) * s <= set.w then
+			size = s
+			break
+		end
+	end
 	local n = Kit.text(
-		-201,
-		if touch then -24 else -69,
-		402,
-		24,
-		"",
-		{ c = "y", al = "c", name = "Gain", raw = true }
+		-set.w / 2,
+		spot[1],
+		set.w,
+		size,
+		text,
+		{ c = color, al = "c", name = slot, raw = true }
 	)
 	return Kit.anchor(n, 0.5, 0.5)
+end
+
+-- The mastery plate (computers; a touch screen shows only the points, in the "sub" slot): the car, its name,
+-- its mastery bar and level, and the points just earned. Measured from the screen's middle.
+function HudSpec.masteryPlate(name: string, color: string): Node
+	local p = Kit.panel(-150, 120, 300, 96, {
+		Kit.carPic(15, 15, 3, color, { name = "Pic" }),
+		Kit.text(63, 18, 222, 12, name, { name = "Name", raw = true }),
+		Kit.bar(63, 39, 159, 24, 0, "y", "0/0", { name = "Bar" }),
+		Kit.chip(231, 39, "M1", "o", { w = 54, name = "Level" }),
+		Kit.text(63, 72, 222, 12, "", { c = "y", name = "Gain", raw = true }),
+	}, { name = "MasteryPlate" })
+	return Kit.anchor(p, 0.5, 0.5)
+end
+
+-- the money a hit just paid: its slot's text, built once and refilled
+function HudSpec.gain(touch: boolean): Node
+	local n = HudSpec.callout("gain", "", "y", touch)
+	n.name = "Gain"
+	return n
 end
 
 ---------------------------------------------------------------------------------------------------------------
@@ -583,6 +662,144 @@ function HudSpec.toast(
 		)
 	end
 	return Kit.panel(-Kit.snap(w / 2), 0, w, h, kids, { name = "Toast" })
+end
+
+---------------------------------------------------------------------------------------------------------------
+-- the event sign (top centre) and the title that flies in when an event starts
+
+export type Sign = {
+	phase: string, -- "quiet" (the next event and when), "warn" (starts soon) or "live"
+	title: string,
+	time: string, -- "IN 12:40", "SOON 0:45", "2:41"
+}
+
+HudSpec.SignWidth = { desk = 540, compact = 420 }
+
+-- the compact sign (420 x 48) sits in the free middle of Roblox's top bar: on touch screens, and on computer
+-- screens too narrow for the full sign between the cash and the player list
+function HudSpec.signCompact(touch: boolean, screenW: number): boolean
+	return touch or screenW < 1280
+end
+
+-- the sign's top: under Roblox's top bar, or in it when compact
+function HudSpec.signTop(compact: boolean, scale: number?): number
+	return if compact then 3 else 69 + HudSpec.topShift(false, scale)
+end
+
+-- The sign: blue with a clock while quiet, orange and blinking before a start, red with a LIVE chip while an
+-- event runs. A title too long for its room is drawn small. The whole sign is a button (a tap folds it).
+-- `touch` here means the compact sign.
+function HudSpec.sign(sign: Sign, touch: boolean): Node
+	local w = if touch then HudSpec.SignWidth.compact else HudSpec.SignWidth.desk
+	local h = if touch then 48 else 60
+	local ty = if touch then 15 else 21
+	local live, quiet = sign.phase == "live", sign.phase == "quiet"
+	local timeW = Kit.len(sign.time) * 18
+	local room = w - 57 - 21 - timeW - 12
+	local chip = live and room - 81 >= Kit.len(sign.title) * 18
+	if chip then
+		room -= 81
+	end
+	local small = Kit.len(sign.title) * 18 > room
+	local size = if small then 12 else 18
+	local titleW = math.min(room, Kit.len(sign.title) * size)
+	local kids = {
+		Kit.icon(
+			if quiet then "clock" else "trophy",
+			21,
+			ty - 6,
+			2,
+			if quiet then "#0b3658" else nil
+		),
+		Kit.text(
+			57,
+			ty + (if small then 3 else 0),
+			room,
+			size,
+			sign.title,
+			{ name = "Title", raw = true }
+		),
+		Kit.text(w - 21 - timeW, ty, timeW, 18, sign.time, {
+			c = if sign.phase == "warn" then "w" else "y",
+			al = "r",
+			name = "Time",
+			blink = sign.phase == "warn",
+			raw = true,
+		}),
+	}
+	if chip then
+		table.insert(kids, Kit.chip(Kit.snap(57 + titleW + 15), ty - 3, "LIVE", "w", { w = 66 }))
+	end
+	local style = if live then "r" elseif quiet then "b" else "o"
+	return Kit.marquee(-w / 2, 0, w, h, style, kids, { name = "Sign", button = true })
+end
+
+-- the folded sign: its icon and the time
+function HudSpec.signChip(sign: Sign, touch: boolean): Node
+	local h = if touch then 48 else 60
+	local ty = if touch then 15 else 21
+	local quiet = sign.phase == "quiet"
+	local time = string.match(sign.time, "[%d:]+$") or sign.time
+	local timeW = Kit.len(time) * 18
+	local w = Kit.snap(21 + 24 + 12 + timeW + 21 + 1)
+	return Kit.marquee(
+		-Kit.snap(w / 2),
+		0,
+		w,
+		h,
+		if sign.phase == "live" then "r" elseif quiet then "b" else "o",
+		{
+			Kit.icon(
+				if quiet then "clock" else "trophy",
+				21,
+				ty - 6,
+				2,
+				if quiet then "#0b3658" else nil
+			),
+			Kit.text(57, ty, timeW, 18, time, { c = "y", name = "Time", raw = true }),
+		},
+		{ name = "SignChip", button = true }
+	)
+end
+
+-- a contest's standings under the sign on a computer: the leader, then your place (one centred line each)
+function HudSpec.standings(leader: string, you: string, scale: number?): { Node }
+	local y = HudSpec.signTop(false, scale) + 60
+	return {
+		Kit.anchor(
+			Kit.text(-240, y + 18, 480, 12, leader, { al = "c", name = "Leader", raw = true }),
+			0.5,
+			0
+		),
+		Kit.anchor(
+			Kit.text(-240, y + 36, 480, 12, you, { al = "c", name = "You", raw = true }),
+			0.5,
+			0
+		),
+	}
+end
+
+-- The title when an event starts: its name in big orange letters and what to do under it, mid-screen (measured
+-- from the screen's middle). The size drops for long names; a touch screen's title stays between the thumbstick
+-- side and the right column.
+function HudSpec.eventTitle(title: string, text: string, touch: boolean): Node
+	local w = if touch then 492 else 660 -- a computer's title stays between the menu and the right column
+	local n = Kit.len(title)
+	local size = 12
+	for _, s in if touch then { 36, 24, 18 } else { 60, 48, 36, 24 } do
+		if n * s <= w then
+			size = s
+			break
+		end
+	end
+	local sub = if touch then 12 else 18
+	local lines = math.clamp(#Kit.wrap(text, Kit.cols(w, sub)), 1, 3)
+	local h = size + 18 + Kit.textHeight(sub, lines)
+	local g = Kit.group(-w / 2, if touch then -66 else -150, w, h, {
+		Kit.text(0, 0, w, size, title, { c = "o", al = "c", raw = true }),
+		Kit.text(0, size + 18, w, sub, text, { al = "c", lines = lines, raw = true }),
+	}, { name = "EventTitle" })
+	return Kit.anchor(g, 0.5, 0.5)
 end
 
 ---------------------------------------------------------------------------------------------------------------

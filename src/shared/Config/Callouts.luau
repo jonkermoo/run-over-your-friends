@@ -37,6 +37,9 @@ return table.freeze({
 	PodiumHold = 4, -- the contest podium stays up this long (client/Podium)
 	CashBigGain = 500, -- a gain this big makes the cash box bump harder, flash white and throw coins
 	CashSparks = 8, -- coins and bills it throws
+	SlamFrom = 1.8, -- a shout slams in from this scale
+	SlamTime = 0.18,
+	ShoutSeconds = 1.1, -- and stays this long
 	GainSeconds = 1.1, -- how long a hit's money stays up mid-screen
 	CashSparkSize = 22, -- layout px: each one's box
 	AirTickerSize = 28, -- the air-time count while airborne

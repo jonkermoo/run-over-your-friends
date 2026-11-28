@@ -243,7 +243,7 @@ end
 
 -- the HUD pieces at the screen's edges that pointers must stay off (Rules/Clear), as real-pixel boxes;
 -- pieces that aren't showing are left out
-local KEEP_CLEAR = { "Controls", "Speed" }
+local KEEP_CLEAR = { "Controls", "KeysChip", "Speed", "RightGroup", "Menu", "Cash" }
 function Style.keepClear(): { { x: number, y: number, w: number, h: number } }
 	local out = {}
 	local hud = player:FindFirstChild("PlayerGui") and player.PlayerGui:FindFirstChild("Hud")

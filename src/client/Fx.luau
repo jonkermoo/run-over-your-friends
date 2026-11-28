@@ -4,7 +4,6 @@
 -- own hits, pooled 3D sounds (made once so they play on time), dust and glass bursts, the combo
 -- announcer, and a "112 STUDS!" readout where your victim lands.
 
-local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -17,6 +16,7 @@ local Particles = require(ReplicatedStorage.Shared.Config.Particles)
 local Loc = require(ReplicatedStorage.Shared.Loc)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Drive = require(script.Parent.Drive)
+local HudSpec = require(ReplicatedStorage.Shared.Ui.HudSpec)
 local Style = require(script.Parent.Style)
 
 local player = Players.LocalPlayer
@@ -66,7 +66,7 @@ local SOUNDS: { [string]: { id: { number }, volume: number, pitch: { number }, p
 -- the shout after a combo hit: the number of hits (the money multiplier is in the feed; words like DOUBLE
 -- would read as 2x money), with a hype word from the 4th hit
 local COMBO_WORDS = { "", "", "", "MEGA!", "ULTRA!", "MONSTER!", "RAMPAGE!" }
-local COMBO_COLORS = { C.text, C.money, C.yellow, C.orange, C.red, C.pink, C.blue }
+local COMBO_COLORS = { "w", "y", "y", "o", "o", "r", "r" } -- text colours, hotter with the combo
 
 ---------------------------------------------------------------- sound pool
 
@@ -146,6 +146,7 @@ gui.Name = "Fx"
 gui.ResetOnSpawn = false
 gui.IgnoreGuiInset = true
 gui.DisplayOrder = 4
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 gui.Parent = playerGui
 Style.fit(gui)
 local flash = Instance.new("Frame")
@@ -257,54 +258,26 @@ end
 
 ---------------------------------------------------------------- big text
 
--- combo words slam in right of centre, slanted, with two hard offset copies behind (pink, then ink)
--- top: layout px below Roblox's top bar (this screen ignores the inset, so it is added back here)
-local function announce(word: string, color: Color3, size: number, x: number?, top: number?)
-	local left = x or Callouts.ComboX
-	local y = (top or Callouts.ComboTop) + GuiService:GetGuiInset().Y / Style.scale()
-	local slam = Instance.new("Frame")
-	slam.BackgroundTransparency = 1
-	slam.AnchorPoint = Vector2.new(0.5, 0.5)
-	slam.Position = UDim2.new(left, 0, 0, y)
-	slam.Size = UDim2.fromOffset(700, math.ceil(size * 1.5))
-	slam.Rotation = math.random(-8, -3)
-	slam.Parent = gui
-	local back = math.max(2, math.floor(size * 0.12 + 0.5)) -- the offset copies behind, in step with the size
-	local labels = {}
-	for i, look in
-		{
-			{ C.ink, back },
-			{ if color == C.pink then C.blue else C.pink, math.floor(back / 2) },
-			{ color, 0 },
-		}
-	do
-		local l = Style.label(slam, word, size, F.display, look[1])
-		l.AutoLocalize = false -- callers pass text already in the player's language (src/shared/Loc)
-		l.Position = UDim2.fromOffset(look[2], look[2])
-		l.Size = UDim2.fromScale(1, 1)
-		l.ZIndex = i
-		if i == 3 then
-			Style.outline(l, 3)
-		end
-		table.insert(labels, l)
+-- a shout mid-screen in one of the callout slots (Shared.Ui.HudSpec): it slams in big, holds, then goes
+local shouts: { [string]: GuiObject } = {}
+local function announce(slot: string, word: string, color: string)
+	local old = shouts[slot]
+	if old then
+		old:Destroy() -- a new shout takes the slot over
 	end
+	local obj = Style.mount(gui, HudSpec.callout(slot, Style.upper(word), color, Style.touch()))
+	shouts[slot] = obj
 	local scale = Instance.new("UIScale")
-	scale.Scale = 2
-	scale.Parent = slam
-	TweenService:Create(scale, TweenInfo.new(0.22, Enum.EasingStyle.Back), { Scale = 1 }):Play()
-	task.delay(0.7, function()
-		TweenService:Create(slam, TweenInfo.new(0.35), { Position = UDim2.new(left, 0, 0, y - 30) })
-			:Play()
-		for _, l in labels do
-			TweenService:Create(l, TweenInfo.new(0.35), { TextTransparency = 1 }):Play()
-			local s = l:FindFirstChildOfClass("UIStroke")
-			if s then
-				TweenService:Create(s, TweenInfo.new(0.35), { Transparency = 1 }):Play()
-			end
+	scale.Scale = Callouts.SlamFrom
+	scale.Parent = obj
+	TweenService
+		:Create(scale, TweenInfo.new(Callouts.SlamTime, Enum.EasingStyle.Back), { Scale = 1 })
+		:Play()
+	task.delay(Callouts.ShoutSeconds, function()
+		if shouts[slot] == obj then
+			shouts[slot] = nil
 		end
-		task.delay(0.4, function()
-			slam:Destroy()
-		end)
+		obj:Destroy()
 	end)
 end
 
@@ -399,14 +372,13 @@ local function onFx(kind: string, at: Vector3, a: number, b: number, userId: num
 			-- a cheer or DEMOLISHED! has the middle of the screen: the till and the sting still say it
 			if b >= 2 and not Style.stageBusy() then
 				local i = math.min(b, #COMBO_WORDS)
-				local hits = math.min(b, Callouts.ComboMaxHits) - 2
 				local word = COMBO_WORDS[i]
 				announce(
+					"combo",
 					if word ~= ""
 						then Loc.text("ComboWord", { n = b, word = Loc.source(word) })
 						else Loc.text("Combo", { n = b }),
-					COMBO_COLORS[i],
-					math.floor(Callouts.ComboSize + hits * Callouts.ComboStep + 0.5)
+					COMBO_COLORS[i]
 				)
 				play("Sting", nil, 0.9 + math.min(b, 10) * 0.05)
 			end
@@ -460,8 +432,8 @@ end
 -- the money shot, in the middle of the screen, with the till
 function Fx.announceBig(word: string, amount: string)
 	task.delay(Style.stage(Callouts.BigHold), function()
-		announce(Loc.source(word), C.yellow, Callouts.BigSize, 0.5, Callouts.BigTop)
-		announce(amount, C.money, Callouts.BigAmountSize, 0.5, Callouts.BigAmountTop)
+		announce("combo", Loc.source(word), "o")
+		announce("studs", amount, "y")
 		play("Sting", nil, 0.85)
 		play("Cash", nil, 0.9)
 	end)
