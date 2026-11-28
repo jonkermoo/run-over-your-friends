@@ -225,7 +225,7 @@ local function visit(
 		return
 	end
 	local inner = if n.box then me else box
-	local clips = clipped or n.clip == true
+	local clips = clipped or n.clip == true or n.canvas ~= nil -- a scrolling well clips too
 	-- 3. siblings (a group's pieces are checked with its parent's, so the group itself checks nothing)
 	if n.kind ~= "group" then
 		local blocks: { Block } = {}

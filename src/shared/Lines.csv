@@ -177,3 +177,10 @@ TrialTitle,{car} TRIAL,,,PRUEBA: {car},TESTE: {car}
 NextToGo,{money} TO GO,,,FALTAN {money},FALTAM {money}
 GiftIn,GIFT IN {time},,,REGALO EN {time},PRESENTE EM {time}
 EventSoon,SOON {time},,,YA {time},JÁ {time}
+GarageCars,{n} OF {of} CARS,,,{n} DE {of} AUTOS,{n} DE {of} CARROS
+SaleToday,{pct} TODAY,,,{pct} HOY,{pct} HOJE
+YouHave,YOU HAVE {money},,,TIENES {money},VOCÊ TEM {money}
+OwnedNav,{n} OF {of} OWNED,,,{n} DE {of} TUYOS,{n} DE {of} SEUS
+MasteryLine,MASTERY {n}: {have} / {need},,,MAESTRÍA {n}: {have} / {need},MAESTRIA {n}: {have} / {need}
+MasteryFirst,REACH MASTERY {n} FIRST,,,LLEGA A MAESTRÍA {n} PRIMERO,CHEGUE À MAESTRIA {n} PRIMEIRO
+FitPrice,FIT {price},,,PONER {price},POR {price}

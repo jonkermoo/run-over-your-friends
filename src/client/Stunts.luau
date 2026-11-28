@@ -14,7 +14,7 @@ local Style = require(script.Parent.Style)
 
 local Stunts = {}
 
-local gui = Style.gui("Stunts", 1)
+local gui = Style.gui("Stunts", -1)
 
 -- the air-time count while airborne, in the callouts' "air" slot (Shared.Ui.HudSpec)
 local ticker = Style.mount(gui, HudSpec.callout("air", "", "y", Style.touch()))

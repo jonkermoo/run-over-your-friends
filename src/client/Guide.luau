@@ -26,6 +26,7 @@ local Clear = require(ReplicatedStorage.Shared.Rules.Clear)
 local Vehicles = require(ReplicatedStorage.Shared.Config.Vehicles)
 local Drive = require(script.Parent.Drive)
 local Pad = require(script.Parent.Pad)
+local Garage = require(script.Parent.Garage)
 local HudGroups = require(script.Parent.HudGroups)
 local Style = require(script.Parent.Style)
 
@@ -863,18 +864,18 @@ local function update()
 		say(goalText, "Look around your GARAGE")
 		barFill.Size = UDim2.fromScale(math.clamp((tour.page - 1) / (#TOUR - 1), 0, 1), 1)
 		tourSend(page)
-		local details = garage and garage:FindFirstChild("Details") :: GuiObject?
-		local onPage = garageOpen and details ~= nil and details.Visible
-		local carPage = details and details:FindFirstChild(tour.car) :: GuiObject?
-		local onCar = onPage and carPage ~= nil and carPage.Visible
-		local rows = garage and garage:FindFirstChild("Rows", true)
-		local back = garage and garage:FindFirstChild("Back", true) :: GuiObject?
-		-- a car's row in the list; from a car page, BACK first
+		-- the garage shows the picked car on its left: that is "your car's page" for the tour
+		local onPage = garageOpen and Garage.tuning()
+		local onCar = garageOpen and Garage.chosen() == tour.car
+		-- a car's tile in the list; from a car's TUNE page, BACK first
 		local function toRow(id: string): GuiObject?
 			if onPage then
-				return back
+				return Garage.back()
 			end
-			local row = rows and rows:FindFirstChild(id) :: GuiObject?
+			if Garage.chosen() == id then
+				return nil -- already picked
+			end
+			local row = Garage.row(id)
 			if row and not scrolled then
 				scrolled = true
 				bringIntoView(row)
@@ -929,9 +930,11 @@ local function update()
 			end
 		end
 		-- the box sits over the bottom left of the sheet, the car page's picture
-		if tourBox.Visible and garage then
+		local sheetCard = Garage.card()
+		if tourBox.Visible and sheetCard then
 			local k = Style.scale()
-			local at, size = garage.AbsolutePosition / k, garage.AbsoluteSize / k
+			local o = gui.AbsolutePosition
+			local at, size = (sheetCard.AbsolutePosition - o) / k, sheetCard.AbsoluteSize / k
 			tourBox.Position = UDim2.fromOffset(at.X + 18, at.Y + size.Y - 18)
 		end
 		-- in the garage the job card would sit on the sheet's BACK button; the tour box carries the step
@@ -1049,36 +1052,29 @@ local function update()
 		if not garageOpen then
 			scrolled = false
 		end
-		for _, c in garage:GetDescendants() do
-			if c:IsA("TextButton") and c.Name == "Action" then
-				-- the vehicle's detail panel (client/Hud: a frame under Details named by its id)
-				local id = c:GetAttribute("VehicleId")
-				local detailList = garage:FindFirstChild("Details")
-				local cardFrame = if typeof(id) == "string" and detailList
-					then detailList:FindFirstChild(id) :: GuiObject?
-					else nil
-				local mine = garageOpen and glowCard ~= nil and cardFrame ~= nil and id == glowCard
-				-- the garage shows one vehicle's page at a time: from the list, point at this one's row; from
-				-- another vehicle's page, at BACK
-				local onPage = detailList ~= nil and (detailList :: GuiObject).Visible
-				local shown = cardFrame ~= nil and cardFrame.Visible and onPage
-				local rowList = garage:FindFirstChild("Rows", true)
-				local row = if mine and not shown
-					then (if onPage
-						then garage:FindFirstChild("Back", true)
-						else rowList and rowList:FindFirstChild(id :: string)) :: GuiObject?
-					else nil
-				glow(c, mine and shown)
-				if mine and (stepValue == Steps.Buy or stepValue == Steps.Spawn) then
-					local at = row or c
+		-- the car the step is about: glow its key once it is picked, else point at its tile (or BACK from a
+		-- TUNE page)
+		if glowCard ~= nil then
+			local picked = garageOpen and Garage.chosen() == glowCard and not Garage.tuning()
+			local action = Garage.action()
+			glow(action, picked)
+			if garageOpen and (stepValue == Steps.Buy or stepValue == Steps.Spawn) then
+				local row = if picked
+					then nil
+					elseif Garage.tuning() then Garage.back()
+					else Garage.row(glowCard)
+				local at = row or action
+				if at then
 					if not scrolled then
 						scrolled = true
 						bringIntoView(at)
 					end
 					pressTarget = at
-					pressFromSide = row ~= nil -- from the right: from above it would cover the row over it
+					pressFromSide = row ~= nil -- from the right: from above it would cover the tile over it
 				end
 			end
+		else
+			glow(Garage.action(), false)
 		end
 	end
 	-- a card over the screen (the Starter Pack, the "need more money" card) has the player's attention: no

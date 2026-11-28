@@ -12,7 +12,10 @@ local Kit = require("../src/shared/Ui/Kit")
 local Layout = require("../src/shared/Rules/Layout")
 local LayoutConfig = require("../src/shared/Config/Layout")
 local Palette = require("../src/shared/Config/Palette")
+local PaintConfig = require("../src/shared/Config/Paints")
 local QuestConfig = require("../src/shared/Config/Quests")
+local SheetSpec = require("../src/shared/Ui/SheetSpec")
+local Upgrades = require("../src/shared/Config/Upgrades")
 local ServerGoals = require("../src/shared/Config/ServerGoals")
 local Vehicles = require("../src/shared/Config/Vehicles")
 
@@ -502,5 +505,137 @@ return function(check: (string, boolean) -> ())
 			end
 		end
 		check(`sign: every event's sign and title, {case[1]} x {case[2]}`, ok)
+	end
+
+	---------------------------------------------------------------- sheets
+
+	-- a sheet or pop-up is checked on its own: everything inside its panel, nothing overlapping
+	local function sheet(name: string, node: Kit.Node)
+		local found = Check.run({ node }, { w = node.w, h = node.h + 6, zones = {} })
+		if #found > 0 then
+			print("  " .. name .. ": " .. table.concat(found, "\n    "))
+		end
+		check(name, #found == 0)
+		-- and it fits a phone's room under the top bar without shrinking (585 - 54 - 6 layout px)
+		check(name .. " fits a phone", node.h <= 525 and node.w <= 1125 - 12)
+	end
+
+	sheet(
+		"sheet: settings",
+		SheetSpec.settings({
+			rows = {
+				{ id = "Music", icon = "music", name = "MUSIC", line = "BACKGROUND TRACKS" },
+				{
+					id = "Ui",
+					icon = "eye",
+					name = "MOSTRAR INTERFAZ",
+					line = "OCULTA TODAS LAS PANTALLAS MENOS ESTA. U TAMBIÉN LO HACE",
+				},
+			},
+			rideTitle = "QUIÉN PUEDE SUBIR A MI AUTO",
+			rideWords = { "EVERYONE", "FRIENDS", "NOBODY" },
+		})
+	)
+
+	-- the garage with every car, each picked in turn, in every tile state
+	local kinds = { "own", "p", "o", "gy" }
+	local cars = {}
+	for i, v in Vehicles.List do
+		table.insert(cars, {
+			id = v.id,
+			name = string.upper(v.name),
+			color = Palette.CarPics[v.id] or "#ffffff",
+			kind = kinds[i % 4 + 1],
+			line = if i % 4 == 0 then "DRIVING" else "$200,000",
+			locked = i % 4 == 3,
+			sale = "-25%",
+		})
+	end
+	for i, v in Vehicles.List do
+		sheet(
+			`sheet: garage, {v.name} picked`,
+			SheetSpec.garage({
+				count = "13 OF 13 CARS",
+				cars = cars,
+				name = string.upper(v.name),
+				blurb = string.upper(v.blurb),
+				stats = {
+					{ label = "SPEED", on = 5 },
+					{ label = "WEIGHT", on = 7 },
+					{ label = "GRIP", on = 4 },
+				},
+				note = "ABOUT $1,234 A HIT",
+			})
+		)
+		local base = {
+			name = string.upper(v.name),
+			sub = "MASTERY 3",
+			blurb = string.upper(v.blurb),
+			nav = "13 OF 13 OWNED",
+			tabs = { "STATS", "UPGRADES", "PAINT", "DECALS" },
+		}
+		local function page(tab: number, extra: { [string]: any }): Kit.Node
+			local m: any = table.clone(base)
+			m.tab = tab
+			for k, x in extra do
+				m[k] = x
+			end
+			return SheetSpec.carPage(m)
+		end
+		sheet(
+			`sheet: {v.name} stats`,
+			page(1, {
+				stats = {
+					{ label = "SPEED", on = 9 },
+					{ label = "ACCEL", on = 12 },
+					{ label = "HANDLING", on = 20 },
+					{ label = "WEIGHT", on = 3 },
+				},
+				lines = {
+					{ text = "ABOUT $1,234 A HIT", c = "y" },
+					{ text = "TOPPLES BUILDINGS", c = "o" },
+				},
+			})
+		)
+		local ups = {}
+		local states = { "fitted", "buy", "lock", "stored", "poor" }
+		for n, up in Upgrades.ByVehicle[v.id] or {} do
+			table.insert(ups, {
+				level = tostring(Upgrades.UpgradeLevel[n] or n),
+				name = string.upper(up.name),
+				text = string.upper(up.text),
+				state = states[(i + n) % 5 + 1],
+				key = "FIT $200,000",
+			})
+		end
+		sheet(
+			`sheet: {v.name} upgrades`,
+			page(2, {
+				mastery = "MASTERY 3: 1,820 / 12,200",
+				masteryValue = 68,
+				upgrades = ups,
+			})
+		)
+		if i == 1 then
+			local sw = {}
+			for k, paint in PaintConfig.List do
+				table.insert(sw, { id = paint.id, color = "#ff5a5a", locked = k % 3 == 0 })
+			end
+			check("sheet: the paints fit three rows of eight", #sw <= 24)
+			sheet(
+				"sheet: paint",
+				page(3, {
+					paintNote = "PAINTS WORK ON EVERY CAR.",
+					swatches = sw,
+					paintLine = "MIDNIGHT PURPLE  $25,000  ALL CARS",
+					paintKey = "BUY MIDNIGHT PURPLE $25,000",
+				})
+			)
+			local decals = { { id = "None", name = "NONE" } }
+			for _, d in Upgrades.Decals do
+				table.insert(decals, { id = d.id, name = "MONSTER MASH", need = "MASTERY 5" })
+			end
+			sheet("sheet: decals", page(4, { decals = decals }))
+		end
 	end
 end

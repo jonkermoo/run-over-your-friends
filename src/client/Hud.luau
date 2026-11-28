@@ -15,12 +15,9 @@ local UserInputService = game:GetService("UserInputService")
 
 local Callouts = require(ReplicatedStorage.Shared.Config.Callouts)
 local CockpitConfig = require(ReplicatedStorage.Shared.Config.Cockpit)
-local DailyConfig = require(ReplicatedStorage.Shared.Config.Daily)
 local DriveHudConfig = require(ReplicatedStorage.Shared.Config.DriveHud)
 local DriveHudRules = require(ReplicatedStorage.Shared.Rules.DriveHud)
-local DailyRules = require(ReplicatedStorage.Shared.Rules.Daily)
 local Economy = require(ReplicatedStorage.Shared.Config.Economy)
-local GarageRules = require(ReplicatedStorage.Shared.Rules.Garage)
 local HudSpec = require(ReplicatedStorage.Shared.Ui.HudSpec)
 local Icons = require(ReplicatedStorage.Shared.Config.Icons)
 local Kit = require(ReplicatedStorage.Shared.Ui.Kit)
@@ -30,15 +27,14 @@ local Onboarding = require(ReplicatedStorage.Shared.Config.Onboarding)
 local Loc = require(ReplicatedStorage.Shared.Loc)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Products = require(ReplicatedStorage.Shared.Config.Products)
-local SmashConfig = require(ReplicatedStorage.Shared.Config.Smash)
 local SocialConfig = require(ReplicatedStorage.Shared.Config.Social)
 local SocialRules = require(ReplicatedStorage.Shared.Rules.Social)
 local TrialConfig = require(ReplicatedStorage.Shared.Config.Trial)
 local Vehicles = require(ReplicatedStorage.Shared.Config.Vehicles)
 local Cockpit = require(script.Parent.Cockpit)
 local Drive = require(script.Parent.Drive)
+local Garage = require(script.Parent.Garage)
 local HudGroups = require(script.Parent.HudGroups)
-local PaintPicker = require(script.Parent.PaintPicker)
 local Pad = require(script.Parent.Pad)
 local Popups = require(script.Parent.Popups)
 local StarterCard = require(script.Parent.StarterCard)
@@ -571,727 +567,12 @@ local function scroller(p: Frame, x: number, y: number): ScrollingFrame
 	return list
 end
 
--- the garage, two pages. The list: every vehicle in two columns (bay number, name, and its price or that you
--- own it); tap one for its page: the 3D picture over its SPAWN / BUY button, and STATS / UPGRADES / PAINT /
--- DECALS tabs beside it (client/UpgradePanel). BACK goes back to the list, < and > (LB / RB) step through the
--- vehicles. Each vehicle has its own page frame under Details, named by its id with its button named Action
--- (client/Guide points at them); only the chosen one shows.
-local garage = sheetFrame(C.blue)
-garage.Name = "Garage"
-local listPage = Instance.new("Frame")
-listPage.Name = "List"
-listPage.BackgroundTransparency = 1
-listPage.Size = UDim2.fromScale(1, 1)
-listPage.Parent = garage
-local SP = Style.P.SheetPad
-Style.cardTitle(listPage, "Garage", "carBlue")
--- the header line: how many cars you have, and your cash
-local garageCount = Style.label(listPage, "", 20, F.medium, C.text)
-garageCount.Name = "Count"
-garageCount.AutoLocalize = false
-garageCount.TextXAlignment = Enum.TextXAlignment.Left
-garageCount.Position = UDim2.fromOffset(SP[2], SP[1] - 12)
-garageCount.Size = UDim2.new(1, -SP[2] * 2 - 200, 0, 28)
-local garageCash = Style.title(listPage, "", 28)
-garageCash.Name = "Cash"
-garageCash.AutoLocalize = false
-garageCash.TextColor3 = C.money
-garageCash.TextXAlignment = Enum.TextXAlignment.Right
-garageCash.AnchorPoint = Vector2.new(1, 0)
-garageCash.Position = UDim2.new(1, -SP[2], 0, SP[1] - 14)
-garageCash.Size = UDim2.fromOffset(200, 32)
--- the cars: a grid of colour cards in a scrolling well
-local garageWell = Style.well(listPage)
-garageWell.Position = UDim2.fromOffset(SP[2], SP[1] + 28)
-garageWell.Size = UDim2.new(1, -SP[2] * 2, 1, -(SP[1] + 28 + SP[3]))
-garageWell.ClipsDescendants = true
-local rows = Instance.new("ScrollingFrame")
-rows.Name = "Rows"
-rows.Size = UDim2.fromScale(1, 1)
-rows.BackgroundTransparency = 1
-rows.BorderSizePixel = 0
-rows.ScrollBarThickness = Style.P.ScrollBar
-rows.ScrollBarImageColor3 = C.ink
-rows.ScrollBarImageTransparency = 0.75
-rows.AutomaticCanvasSize = Enum.AutomaticSize.Y
-rows.CanvasSize = UDim2.new()
-rows.Parent = garageWell
-local rowsPad = Instance.new("UIPadding")
-rowsPad.PaddingTop = UDim.new(0, Style.P.WellPad + 22) -- the car pictures poke out of the cards' tops
-rowsPad.PaddingLeft = UDim.new(0, Style.P.WellPad)
-rowsPad.PaddingRight = UDim.new(0, Style.P.WellPad + 8)
-rowsPad.PaddingBottom = UDim.new(0, Style.P.WellFade)
-rowsPad.Parent = rows
-local rowsGrid = Instance.new("UIGridLayout")
-rowsGrid.CellPadding = UDim2.fromOffset(Style.P.CardGap, Style.P.CardGap + 22)
-rowsGrid.CellSize =
-	UDim2.new(1 / LayoutConfig.GarageColumns, -Style.P.CardGap, 0, LayoutConfig.GarageRowHeight)
-rowsGrid.SortOrder = Enum.SortOrder.LayoutOrder
-rowsGrid.Parent = rows
-local details = Instance.new("Frame")
-details.Name = "Details"
-details.BackgroundTransparency = 1
-details.Size = UDim2.fromScale(1, 1)
-details.Visible = false
-details.Parent = garage
--- the car page's header buttons and the page switch (one table: this file is at Luau's 200 top-level locals)
-local garageNav = {} :: {
-	back: TextButton,
-	prev: TextButton,
-	next: TextButton,
-	show: (car: boolean) -> (),
-	step: (dir: number) -> (),
-	landOn: string?, -- set by Hud.openCar: the garage opens on this car's page instead of the list
-}
-do
-	-- BACK sits on the card's top edge left of the X; < and > sit on the picture's sides
-	local size = LayoutConfig.GarageHeaderButton
-	local function headButton(text: string, name: string): TextButton
-		local b = Style.button(details, text, "steel", 22)
-		b.Name = name
-		b.Size = UDim2.fromOffset(size, size)
-		b.AnchorPoint = Vector2.new(0, 0.5)
-		b.ZIndex = 8
-		return b
-	end
-	garageNav.back = headButton("Back", "Back")
-	garageNav.back.TextSize = 20
-	garageNav.back.AnchorPoint = Vector2.new(1, 0.5)
-	garageNav.back.Position = UDim2.new(1, -(Style.P.CloseSize + 6), 0, Style.P.CloseInset)
-	garageNav.back.Size = UDim2.fromOffset(96, size)
-	local midY = SP[1] + LayoutConfig.GaragePictureHeight / 2
-	garageNav.prev = headButton("<", "Prev")
-	garageNav.prev.Position = UDim2.fromOffset(SP[2] + 12, midY)
-	garageNav.next = headButton(">", "Next")
-	garageNav.next.AnchorPoint = Vector2.new(1, 0.5)
-	garageNav.next.Position = UDim2.fromOffset(SP[2] + LayoutConfig.GaragePictureWidth - 12, midY)
-	-- on a gamepad: LB / RB step through the cars (B goes back to the list, client/Pad)
-	local carsChip = Pad.chip(details, { Enum.KeyCode.ButtonL1, Enum.KeyCode.ButtonR1 }, "cars")
-	carsChip.AnchorPoint = Vector2.new(1, 0.5)
-	carsChip.Position = UDim2.new(1, -(Style.P.CloseSize + 116), 0, Style.P.CloseInset)
-end
-closeButton(garage, 0)
-local garageHint = Pad.chip(listPage, { Enum.KeyCode.ButtonB }, "close")
-garageHint.AnchorPoint = Vector2.new(1, 0.5)
-garageHint.Position = UDim2.new(1, -(Style.P.CloseSize + 6), 0, Style.P.CloseInset)
-
-type Card = {
-	stats: Vehicles.Vehicle,
-	action: TextButton,
-	price: TextLabel,
-	priceBox: Frame,
-	frame: Frame,
-	picker: PaintPicker.Picker,
-	panel: { refresh: () -> () }, -- client/UpgradePanel: mastery, upgrades, decals
-	sale: TextLabel,
-	was: TextLabel,
-	strike: Frame,
-	nextUp: TextLabel,
-	row: TextButton,
-	rowBay: TextLabel,
-	rowName: TextLabel,
-	rowPrice: TextLabel,
-	rowTag: TextLabel,
-	rowNext: Frame,
-	rowFill: Frame,
-	rowDrive: TextButton,
-}
-
--- your car of the day (Config/Daily) is cheaper: the server picks it from the cars you don't own and
--- publishes it, so the card shows the price the server charges
-local function onSaleToday(): string?
-	local id = player:GetAttribute("CarOfDay")
-	return if typeof(id) == "string" and id ~= "" then id else nil
-end
-local function priceOf(stats: Vehicles.Vehicle): number
-	return DailyRules.price(
-		stats.id,
-		stats.price,
-		onSaleToday(),
-		DailyConfig.DiscountShare,
-		DailyConfig.DiscountRound
-	)
-end
+-- the garage is its own module (client/Garage); a car out of reach gets the "need more money" card below
+Garage.build(gui)
+local preview = Garage.preview
+local priceOf = Garage.priceOf
+local refreshCards = Garage.refresh
 local offerFor: ((Vehicles.Vehicle) -> ())? = nil -- set once the store exists
-local NOT_FOR_CASH = { Roadster = true } -- never NEXT UP: the pass is the way to it
--- never NEXT UP under the rookie-pay car's price (the Sedan): the Scooter and Cart are a step down
-local FIRST_STEP_UP = (Vehicles.ById[Economy.RookieUntil] or { price = 0 }).price
-local cards: { Card } = {}
-local refreshCards: () -> ()
-
--- a stat: its name and a bar
-local function statBar(parent: Instance, y: number, name: string, value: number, color: Color3)
-	local l = Style.title(parent, name, 18)
-	l.Position = UDim2.fromOffset(0, y)
-	l.Size = UDim2.fromOffset(110, 24)
-	l.TextXAlignment = Enum.TextXAlignment.Left
-	local back, fill = Style.bar(parent, color)
-	back.Name = string.upper(name) -- client/UpgradePanel adds the upgrades' share to it
-	back.Position = UDim2.fromOffset(116, y + 2)
-	back.Size = UDim2.new(1, -116, 0, Style.P.Bar)
-	fill.Size = UDim2.fromScale(math.clamp(value, 0.05, 1), 1)
-end
-
--- the template holds its moving parts as modelled: the steering wheel or handlebars stand upright and the marker
--- parts (pivots, hand grips) are still in it; lean the steering about its pivot as VehicleBuilder's weld does and
--- drop the markers, so the picture shows the vehicle as it drives
-local MARKERS =
-	{ SteerPivot = true, GripL = true, GripR = true, StickLPivot = true, StickRPivot = true }
-local function posePreview(m: Model, stats: Vehicles.Vehicle)
-	local steer = m:FindFirstChild("Steer")
-	local mark = m:FindFirstChild("SteerPivot")
-	if steer and steer:IsA("BasePart") then
-		local pivot = if mark and mark:IsA("BasePart") then mark.Position else steer.Position
-		local turn = m:GetPivot().Rotation
-		local tilt = math.rad(stats.steerTilt or CockpitConfig.steerTilt)
-		steer.CFrame = CFrame.new(pivot)
-			* turn
-			* CFrame.Angles(-tilt, 0, 0)
-			* turn:Inverse()
-			* CFrame.new(-pivot)
-			* steer.CFrame
-	end
-	for _, part in m:GetChildren() do
-		if MARKERS[part.Name] then
-			part:Destroy()
-		end
-	end
-end
-
--- a 3D picture of the vehicle: a card's top (122 px tall with a lane line under it, the Starter Pack card),
--- or bare, a picture that fills its parent
-local function preview(
-	parent: Instance,
-	stats: Vehicles.Vehicle,
-	bare: boolean?,
-	full: boolean?
-): Model?
-	local vf = Instance.new("ViewportFrame")
-	vf.Position = if bare then UDim2.new() else UDim2.fromOffset(6, 6)
-	vf.Size = if bare then UDim2.fromScale(1, 1) else UDim2.new(1, -12, 0, 122)
-	vf.BackgroundColor3 = Color3.fromRGB(46, 46, 54) -- no UIGradient here: it would tint the 3D model
-	vf.Ambient = Color3.fromRGB(175, 175, 190)
-	vf.LightColor = Color3.new(1, 1, 1)
-	vf.LightDirection = Vector3.new(-1, -2, -1)
-	vf.Parent = parent
-	if not bare then
-		local line = Style.dashes(parent, C.yellow, false, 3)
-		line.Position = UDim2.fromOffset(6, 128)
-		line.Size = UDim2.new(1, -12, 0, 3)
-	end
-	local models = ReplicatedStorage:WaitForChild("VehicleModels")
-	local template = models:FindFirstChild(stats.id) :: Model?
-	if not template then
-		return nil
-	end
-	local m = template:Clone()
-	if not full then
-		-- pictures show the car stock; the garage's own picture (full) keeps every piece and client/UpgradePanel
-		-- shows the owner's upgrades on it
-		require(ReplicatedStorage.Shared.VehicleParts).fit(m, {})
-	end
-	posePreview(m, stats)
-	m.Parent = vf
-	local cf, size = m:GetBoundingBox()
-	local cam = Instance.new("Camera")
-	cam.FieldOfView = 30
-	local dist = size.Magnitude * (if bare then 1.5 else 1.85) -- a bare picture frames it closer
-	cam.CFrame =
-		CFrame.lookAt(cf.Position + Vector3.new(-0.75, 0.45, -0.75).Unit * dist, cf.Position)
-	cam.Parent = vf
-	vf.CurrentCamera = cam
-	return m
-end
-
-local chosenId = Vehicles.Starter -- the vehicle shown big
-
-local function choose(id: string)
-	if id ~= chosenId then
-		chosenId = id
-		refreshCards()
-	end
-	-- client/Track is required where it's used: this file is at Luau's limit of 200 top-level locals
-	require(script.Parent.Track).viewed("Garage", id)
-end
-
--- the list or the chosen vehicle's page
-function garageNav.show(car: boolean)
-	listPage.Visible = not car
-	details.Visible = car
-end
-
--- the vehicle before (-1) or after (+1) the one shown, round the list
-function garageNav.step(dir: number)
-	local at = 1
-	for i, v in Vehicles.List do
-		if v.id == chosenId then
-			at = i
-		end
-	end
-	choose(Vehicles.List[(at - 1 + dir) % #Vehicles.List + 1].id)
-end
-
-garageNav.back.Activated:Connect(function()
-	garageNav.show(false)
-end)
-garageNav.prev.Activated:Connect(function()
-	garageNav.step(-1)
-end)
-garageNav.next.Activated:Connect(function()
-	garageNav.step(1)
-end)
--- the garage opens on the list, or on one car's page when Hud.openCar asked for it
-garage:GetPropertyChangedSignal("Visible"):Connect(function()
-	if garage.Visible then
-		garageNav.show(garageNav.landOn ~= nil)
-		garageNav.landOn = nil
-	end
-end)
-
-for _, stats in Vehicles.List do
-	-- its card in the list: the car's picture poking out of the top, its name, then its mastery pips (owned), a
-	-- bar toward it (the next one to buy) or its price, and a DRIVE button or a tag at the bottom
-	local row = Instance.new("TextButton")
-	row.Name = stats.id
-	row.AutoButtonColor = false
-	row.Text = ""
-	row.LayoutOrder = stats.order
-	row.Parent = rows
-	Style.surface(row, C.blue, Style.P.CornerTile)
-	local rowPic = Instance.new("Frame")
-	rowPic.Name = "Picture"
-	rowPic.BackgroundTransparency = 1
-	rowPic.AnchorPoint = Vector2.new(0.5, 0)
-	rowPic.Position = UDim2.new(0.5, 0, 0, -26)
-	rowPic.Size = UDim2.new(0.9, 0, 0, 74)
-	rowPic.ZIndex = row.ZIndex + 2
-	rowPic.Parent = row
-	local rowName = Style.title(row, stats.name, 18)
-	rowName.Name = "CarName"
-	rowName.Position = UDim2.fromOffset(4, 46)
-	rowName.Size = UDim2.new(1, -8, 0, 22)
-	rowName.TextTruncate = Enum.TextTruncate.AtEnd
-	rowName.ZIndex = row.ZIndex + 2
-	-- the struck-through full price while it's on sale
-	local rowPrice = Style.title(row, "", 16)
-	rowPrice.Name = "Was"
-	rowPrice.AutoLocalize = false
-	rowPrice.AnchorPoint = Vector2.new(0.5, 0)
-	rowPrice.Position = UDim2.new(0.5, 0, 0, 70)
-	rowPrice.Size = UDim2.new(1, -8, 0, 18)
-	rowPrice.TextTransparency = 0.2
-	rowPrice.ZIndex = row.ZIndex + 2
-	local rowStrike = Instance.new("Frame")
-	rowStrike.BackgroundColor3 = C.text
-	rowStrike.BorderSizePixel = 0
-	rowStrike.AnchorPoint = Vector2.new(0.5, 0.5)
-	rowStrike.Position = UDim2.fromScale(0.5, 0.5)
-	rowStrike.Size = UDim2.fromOffset(64, 2)
-	rowStrike.Parent = rowPrice
-	-- the car to save for: a bar toward its price
-	local rowNext, rowFill = Style.bar(row, C.green)
-	rowNext.Name = "Saving"
-	rowNext.AnchorPoint = Vector2.new(0.5, 0)
-	rowNext.Position = UDim2.new(0.5, 0, 0, 72)
-	rowNext.Size = UDim2.new(0.76, 0, 0, 14)
-	rowNext.ZIndex = row.ZIndex + 2
-	rowFill.ZIndex = row.ZIndex + 3
-	-- the bottom: a tag (Driving, a price) or the DRIVE button
-	local rowTag = Style.pill(row, "", C.steel)
-	rowTag.Name = "Tag"
-	rowTag.AutoLocalize = false
-	rowTag.TextSize = 18
-	rowTag.AnchorPoint = Vector2.new(0.5, 1)
-	rowTag.Position = UDim2.new(0.5, 0, 1, -8)
-	rowTag.Size = UDim2.fromOffset(0, 30)
-	rowTag.ZIndex = row.ZIndex + 2
-	local rowDrive = Style.button(row, "Drive", "blue", 18)
-	rowDrive.Name = "Drive"
-	rowDrive.AnchorPoint = Vector2.new(0.5, 1)
-	rowDrive.Position = UDim2.new(0.5, 0, 1, -8)
-	rowDrive.Size = UDim2.fromOffset(84, 32)
-	rowDrive.ZIndex = row.ZIndex + 3
-	rowDrive.Visible = false
-	rowDrive.Activated:Connect(function()
-		Net.waitFor("SpawnVehicle"):FireServer(stats.id)
-		garage.Visible = false
-	end)
-	local rowBay = Style.badge(row, "")
-	rowBay.Name = "SaleBadge"
-	rowBay.Visible = false
-
-	-- the car's picture in its card (no background: it pokes out of the card like a sticker)
-	preview(rowPic, stats, true)
-	local rowVf = rowPic:FindFirstChildOfClass("ViewportFrame")
-	if rowVf then
-		rowVf.BackgroundTransparency = 1
-	end
-
-	-- its page: the car's name across the card's top edge; left, the picture in a well, the blurb and the DRIVE /
-	-- BUY button; right, the tabs over one page at a time (client/UpgradePanel)
-	local PW, PH = LayoutConfig.GaragePictureWidth, LayoutConfig.GaragePictureHeight
-	local card = Instance.new("Frame")
-	card.Name = stats.id
-	card.BackgroundTransparency = 1
-	card.Size = UDim2.fromScale(1, 1)
-	card.Visible = false
-	card.Parent = details
-	Style.cardTitle(card, stats.name, "carBlue")
-	local stage = Style.well(card)
-	stage.Name = "Stage"
-	stage.ClipsDescendants = true
-	stage.Position = UDim2.fromOffset(SP[2], SP[1])
-	stage.Size = UDim2.fromOffset(PW, PH)
-	-- a grey turntable under the car
-	local turntable = Instance.new("Frame")
-	turntable.BackgroundColor3 = C.steel
-	turntable.BorderSizePixel = 0
-	turntable.AnchorPoint = Vector2.new(0.5, 1)
-	turntable.Position = UDim2.new(0.5, 0, 1, -22)
-	turntable.Size = UDim2.fromOffset(220, 36)
-	turntable.Parent = stage
-	Style.corner(turntable, 18)
-	Style.stroke(turntable, C.slateLine, 2, 0)
-	local shown = preview(stage, stats, true, true)
-	local stageVf = stage:FindFirstChildOfClass("ViewportFrame")
-	if stageVf then
-		stageVf.BackgroundTransparency = 1
-	end
-	-- car of the day and NEXT UP tags in the picture's top-right corner
-	local sale = Style.pill(stage, "", C.red)
-	Loc.set(sale, "CarOfDay", { pct = math.floor(DailyConfig.DiscountShare * 100 + 0.5) })
-	sale.Name = "Sale"
-	sale.AnchorPoint = Vector2.new(1, 0)
-	sale.Position = UDim2.new(1, -12, 0, 12)
-	sale.ZIndex = 4
-	sale.Visible = false
-	local nextUp = Style.pill(stage, "Next up", C.amber)
-	nextUp.Name = "NextUp"
-	nextUp.AnchorPoint = Vector2.new(1, 0)
-	nextUp.Position = UDim2.new(1, -12, 0, 12)
-	nextUp.ZIndex = 4
-	nextUp.Visible = false
-	-- the price at the picture's bottom while you don't own it (the old one struck through on sale)
-	local priceBox = Instance.new("Frame")
-	priceBox.Name = "PriceBox"
-	priceBox.BackgroundTransparency = 1
-	priceBox.AnchorPoint = Vector2.new(1, 1)
-	priceBox.Position = UDim2.new(1, -12, 1, -6)
-	priceBox.Size = UDim2.fromOffset(200, 60)
-	priceBox.ZIndex = 4
-	priceBox.Parent = stage
-	local price = Style.title(priceBox, "", 28)
-	price.AutoLocalize = false
-	price.TextColor3 = C.money
-	price.AnchorPoint = Vector2.new(1, 1)
-	price.Position = UDim2.fromScale(1, 1)
-	price.Size = UDim2.new(1, 0, 0, 32)
-	price.TextXAlignment = Enum.TextXAlignment.Right
-	price.ZIndex = 5
-	local was = Style.title(priceBox, "", 18)
-	was.Name = "Was"
-	was.AutoLocalize = false
-	was.AutomaticSize = Enum.AutomaticSize.X
-	was.AnchorPoint = Vector2.new(1, 0)
-	was.Position = UDim2.fromScale(1, 0)
-	was.Size = UDim2.fromOffset(0, 22)
-	was.Visible = false
-	was.ZIndex = 5
-	local strike = Instance.new("Frame")
-	strike.BackgroundColor3 = C.red
-	strike.BorderSizePixel = 0
-	strike.AnchorPoint = Vector2.new(0, 0.5)
-	strike.Position = UDim2.fromScale(0, 0.5)
-	strike.Size = UDim2.new(1, 0, 0, 3)
-	strike.ZIndex = 6
-	strike.Parent = was
-	-- the blurb under the picture
-	local blurb = Style.label(card, stats.blurb, 18, F.medium, C.text)
-	blurb.Position = UDim2.fromOffset(SP[2], SP[1] + PH + 12)
-	blurb.Size = UDim2.fromOffset(PW, 44)
-	blurb.TextWrapped = true
-	blurb.TextXAlignment = Enum.TextXAlignment.Left
-	blurb.TextYAlignment = Enum.TextYAlignment.Top
-	-- the button at the bottom of the left column (the Roadster's FREE TRIAL shares the bar)
-	local actionBar = Instance.new("Frame")
-	actionBar.Name = "ActionBar"
-	actionBar.BackgroundTransparency = 1
-	actionBar.AnchorPoint = Vector2.new(0, 1)
-	actionBar.Position = UDim2.new(0, SP[2], 1, -SP[3])
-	actionBar.Size = UDim2.fromOffset(PW, LayoutConfig.GarageActionHeight)
-	actionBar.Parent = card
-	local action = Style.button(actionBar, "Drive", "blue", 24)
-	action.Name = "Action"
-	action:SetAttribute("VehicleId", stats.id) -- client/Guide finds the button by it
-	action.AnchorPoint = Vector2.new(1, 1)
-	action.Position = UDim2.fromScale(1, 1)
-	action.Size = UDim2.new(1, 0, 0, LayoutConfig.GarageActionHeight)
-	require(script.Parent.Trial).button(stats.id, action) -- the Roadster's FREE TRIAL beside it
-
-	-- right: the tabs (client/UpgradePanel) over one page at a time in a well; STATS is the stat bars, what a hit
-	-- pays and what it can smash (the reasons to buy the next car), and shows alone while you don't own it
-	local bottom = Instance.new("Frame")
-	bottom.Name = "Bottom"
-	bottom.BackgroundTransparency = 1
-	bottom.Position = UDim2.fromOffset(SP[2] + PW + Style.P.SheetGap, SP[1])
-	bottom.Size = UDim2.new(1, -(SP[2] * 2 + PW + Style.P.SheetGap), 1, -(SP[1] + SP[3]))
-	bottom.Parent = card
-	local info = Instance.new("Frame")
-	info.Name = "Info"
-	info.BackgroundTransparency = 1
-	info.Size = UDim2.fromScale(1, 1)
-	info.Parent = bottom
-	do
-		local pad = Instance.new("UIPadding")
-		for _, side in { "PaddingTop", "PaddingLeft", "PaddingRight", "PaddingBottom" } do
-			(pad :: any)[side] = UDim.new(0, 14)
-		end
-		pad.Parent = info
-	end
-	local gap = LayoutConfig.StatRowGap
-	statBar(info, 0, "Speed", stats.topSpeed / 250, C.orange)
-	statBar(info, gap, "Accel", stats.launch / 15, C.blue)
-	statBar(info, gap * 2, "Handling", stats.grip / 22, C.green)
-	statBar(
-		info,
-		gap * 3,
-		"Weight",
-		math.log10(stats.weight / 50) / math.log10(20000 / 50),
-		C.purple
-	)
-	local pay = GarageRules.hitPay(
-		stats.weight,
-		stats.topSpeed,
-		Economy.GaragePaySpeedShare,
-		Economy,
-		stats.pay
-	)
-	local payText = Style.label(info, "", 21, F.heavy, C.money)
-	Loc.set(payText, "AboutPerHit", { money = money(pay) })
-	payText.Position = UDim2.fromOffset(0, 140)
-	payText.Size = UDim2.new(1, 0, 0, 24)
-	payText.TextXAlignment = Enum.TextXAlignment.Left
-	local topples = GarageRules.topples(stats.weight, stats.topSpeed, SmashConfig, stats.maxBreak)
-	local smashText = Style.label(
-		info,
-		if topples then "TOPPLES BUILDINGS" else "SMASHES HOLES",
-		19,
-		F.heavy,
-		if topples then C.orange else C.dim
-	)
-	smashText.Position = UDim2.fromOffset(0, 168)
-	smashText.Size = UDim2.new(1, 0, 0, 22)
-	smashText.TextXAlignment = Enum.TextXAlignment.Left
-	local paintSpot = Instance.new("Frame")
-	paintSpot.Name = "PaintSpot"
-	paintSpot.BackgroundTransparency = 1
-	paintSpot.Size = UDim2.fromScale(1, 1)
-	paintSpot.Visible = false
-	paintSpot.Parent = bottom
-	local picker = PaintPicker.attach(card, stats.id, shown, info, action, function()
-		refreshCards()
-	end, paintSpot)
-	local panel = require(script.Parent.UpgradePanel).attach({
-		card = card,
-		stats = stats,
-		shown = shown,
-		stage = stage,
-		info = info,
-		bottom = bottom,
-		paintSpot = paintSpot,
-		row = row,
-		rowTag = rowTag,
-		onTab = function(picked: string)
-			if picked ~= "Paint" then
-				picker.reset() -- a colour tried on and not bought comes off when you leave PAINT
-			end
-		end,
-	})
-	action.Activated:Connect(function()
-		if picker.action() then
-			return -- buying the paint colour shown
-		end
-		local owned = string.find(
-			"," .. ((player:GetAttribute("Owned") or "") :: string) .. ",",
-			"," .. stats.id .. ",",
-			1,
-			true
-		)
-		if owned then
-			Net.waitFor("SpawnVehicle"):FireServer(stats.id)
-			garage.Visible = false
-		elseif
-			stats.id == "Roadster"
-			and ((player:GetAttribute("Money") or 0) :: number) < priceOf(stats)
-		then
-			Net.waitFor("BuyPass"):FireServer("Roadster")
-		elseif ((player:GetAttribute("Money") or 0) :: number) < priceOf(stats) and offerFor then
-			offerFor(stats) -- not enough yet: offer the pack that covers it
-		else
-			Net.waitFor("BuyVehicle"):FireServer(stats.id)
-		end
-	end)
-	-- a tap opens its page; on a gamepad, moving onto a row marks it and A opens it on its button
-	row.Activated:Connect(function()
-		choose(stats.id)
-		garageNav.show(true)
-		if Pad.usingGamepad() then
-			GuiService.SelectedObject = action
-		end
-	end)
-	row.SelectionGained:Connect(function()
-		choose(stats.id)
-	end)
-	table.insert(cards, {
-		stats = stats,
-		action = action,
-		price = price,
-		priceBox = priceBox,
-		frame = card,
-		picker = picker,
-		panel = panel,
-		sale = sale,
-		was = was,
-		strike = strike,
-		nextUp = nextUp,
-		row = row,
-		rowBay = rowBay,
-		rowName = rowName,
-		rowPrice = rowPrice,
-		rowTag = rowTag,
-		rowNext = rowNext,
-		rowFill = rowFill,
-		rowDrive = rowDrive,
-	})
-end
-
--- the card's bottom: a tag in a colour, or nothing (the DRIVE button shows instead)
-local function setTag(c: Card, text: string?, color: Color3?)
-	c.rowTag.Visible = text ~= nil
-	if text then
-		c.rowTag.Text = text
-		c.rowTag.BackgroundColor3 = color or C.steel
-	end
-end
-
-function refreshCards()
-	local owned = "," .. ((player:GetAttribute("Owned") or "") :: string) .. ","
-	local cash = (player:GetAttribute("Money") or 0) :: number
-	local driving = player:GetAttribute("VehicleId")
-	local ownedSet = {}
-	local count = 0
-	for _, id in string.split(owned, ",") do
-		if id ~= "" then
-			ownedSet[id] = true
-			count += 1
-		end
-	end
-	Loc.set(garageCount, "GarageCount", { n = count, of = #Vehicles.List })
-	garageCash.Text = money(cash)
-	local save = GarageRules.nextUp(Vehicles.List, ownedSet, cash, function(id)
-		return priceOf(Vehicles.ById[id])
-	end, NOT_FOR_CASH, FIRST_STEP_UP)
-	local pct = `-{math.floor(DailyConfig.DiscountShare * 100 + 0.5)}%`
-	for _, c in cards do
-		local price = priceOf(c.stats)
-		local chosen = c.stats.id == chosenId
-		local mine = string.find(owned, "," .. c.stats.id .. ",", 1, true) ~= nil
-		local onSale = not mine and price < c.stats.price
-		local isNext = c.stats.id == save
-		c.frame.Visible = chosen
-		c.strike.Visible = true
-		c.nextUp.Visible = isNext
-		c.priceBox.Visible = not mine
-		c.rowNext.Visible = isNext and not mine
-		c.rowFill.Size = UDim2.fromScale(math.clamp(cash / math.max(price, 1), 0, 1), 1)
-		c.rowPrice.Visible = onSale and not isNext
-		c.rowPrice.Text = money(c.stats.price)
-		c.rowBay.Text = pct
-		c.rowBay.Visible = onSale
-		c.rowDrive.Visible = false
-		if mine then
-			local inIt = driving == c.stats.id
-			Loc.say(c.action, if inIt then "Driving" else "Drive")
-			Style.setKind(c.action, if inIt then "steel" else "blue")
-			c.sale.Visible = false
-			c.was.Visible = false
-			Style.surface(c.row, C.done, Style.P.CornerTile)
-			Style.select(c.row, inIt)
-			if inIt then
-				setTag(c, Loc.source("Driving"))
-			else
-				setTag(c, nil)
-				c.rowDrive.Visible = true
-			end
-		else
-			Style.select(c.row, false)
-			c.price.Text = if price == 0 then Loc.source("Free") else money(price)
-			c.price.TextColor3 = C.money
-			c.sale.Visible = onSale
-			c.was.Visible = onSale
-			c.was.Text = money(c.stats.price)
-			-- under the sale tag when both show
-			c.nextUp.Position = UDim2.new(1, -12, 0, if c.sale.Visible then 44 else 12)
-			setTag(c, c.price.Text, C.steel)
-			if cash >= price then
-				Loc.set(c.action, "BuyPrice", { price = money(price) })
-				Style.setKind(c.action, "green")
-				Style.surface(c.row, C.blue, Style.P.CornerTile)
-				setTag(c, c.price.Text, C.green)
-			elseif c.stats.id == "Roadster" then
-				-- a pass car: the pass is the way in; the cash price stays as a small "or"
-				Loc.say(c.action, "Get pass")
-				Style.setKind(c.action, "purple")
-				c.price.Text = Loc.source("Game pass")
-				c.price.TextColor3 = C.purpleLight
-				Loc.set(c.was, "OrPrice", { price = money(price) })
-				c.was.Visible = true
-				c.strike.Visible = false
-				Style.surface(c.row, C.purple, Style.P.CornerTile)
-				setTag(c, Loc.source("Pass"), C.purple)
-			else
-				Loc.set(c.action, "BuyPrice", { price = money(price) })
-				Style.setKind(c.action, "steel")
-				-- the one to save for is amber; the others out of reach for now are steel
-				Style.surface(c.row, if isNext then C.amber else C.steel, Style.P.CornerTile)
-			end
-		end
-		c.picker.refresh()
-		c.panel.refresh()
-	end
-end
-
--- on a gamepad the list starts on the chosen row and a page on its button; B on a page goes back to the
--- list, LB / RB step through the vehicles
-local function chosenAction(): GuiObject?
-	for _, c in cards do
-		if c.stats.id == chosenId then
-			return c.action
-		end
-	end
-	return nil
-end
-Pad.menu(garage, {
-	first = function()
-		return if details.Visible
-			then chosenAction()
-			else rows:FindFirstChild(chosenId) :: GuiObject?
-	end,
-	close = function()
-		if details.Visible then
-			garageNav.show(false)
-			GuiService.SelectedObject = rows:FindFirstChild(chosenId) :: GuiObject?
-		else
-			garage.Visible = false
-		end
-	end,
-	shoulders = function(dir: number)
-		if details.Visible then
-			garageNav.step(dir)
-			GuiService.SelectedObject = chosenAction()
-		end
-	end,
-})
 
 -- the store: a dark rail on the left lists its sections (DEALS, MONEY, PASSES, FREE: tap one to jump to it,
 -- LB/RB on a gamepad), and the right side is one scrolling page: the Starter Pack banner, the money packs,
@@ -2031,6 +1312,7 @@ offerFor = function(stats: Vehicles.Vehicle)
 	offer.Visible = true
 	require(script.Parent.Track).offer("Upsell", "Shown")
 end
+Garage.onCantAfford = offerFor
 
 -- the Starter Pack ad waits until the player has had a proper go: Products.StarterOfferAfter seconds
 -- of play, the tutorial done; then it queues behind the streak card (src/client/Popups). Once per session,
@@ -2060,7 +1342,7 @@ end
 Popups.addBusy(function()
 	local goalsGui = playerGui:FindFirstChild("Goals")
 	local sheet = goalsGui and goalsGui:FindFirstChild("GoalsSheet") :: GuiObject?
-	return garage.Visible
+	return Garage.isOpen()
 		or store.Visible
 		or offer.Visible
 		or StarterCard.isOpen()
@@ -2068,34 +1350,20 @@ Popups.addBusy(function()
 end)
 
 garageButton.Activated:Connect(function()
-	store.Visible = false
-	if garage.Visible then
-		garage.Visible = false
+	if Garage.isOpen() then
+		Garage.close()
 	else
-		refreshCards()
-		open(garage)
-		require(script.Parent.Track).opened("Garage")
-		require(script.Parent.Track).viewed("Garage", chosenId)
+		Garage.open()
 	end
 end)
--- open the garage straight on one car's page (the next-car bar under the cash)
+-- open the garage with one car picked (the next-car panel in the HUD's right column)
 function Hud.openCar(id: string)
-	if not Vehicles.ById[id] then
-		return
+	if Vehicles.ById[id] then
+		Garage.open(id)
 	end
-	store.Visible = false
-	choose(id)
-	if garage.Visible then
-		garageNav.show(true)
-		return
-	end
-	garageNav.landOn = id
-	refreshCards()
-	open(garage)
-	require(script.Parent.Track).opened("Garage")
 end
 storeButton.Activated:Connect(function()
-	garage.Visible = false
+	Garage.close()
 	if store.Visible then
 		store.Visible = false
 	else
@@ -2105,7 +1373,7 @@ storeButton.Activated:Connect(function()
 	end
 end)
 goalsButton.Activated:Connect(function()
-	garage.Visible = false
+	Garage.close()
 	store.Visible = false
 	if Hud.onGoals then
 		Hud.onGoals()
@@ -2118,7 +1386,7 @@ mapButton.Activated:Connect(function()
 end)
 -- the garage and the store close for the city map
 function Hud.closeSheets()
-	garage.Visible = false
+	Garage.close()
 	store.Visible = false
 end
 -- Roblox's own invite prompt, carrying who invited (SocialService pays the bonus when the friend joins)
@@ -2143,12 +1411,16 @@ inviteButton.Activated:Connect(function()
 	end
 	inviting = false
 end)
-for _, p in { garage, store } do
-	p:GetPropertyChangedSignal("Visible"):Connect(function()
-		if p.Visible and Hud.onMenu then
-			Hud.onMenu()
-		end
-	end)
+store:GetPropertyChangedSignal("Visible"):Connect(function()
+	if store.Visible and Hud.onMenu then
+		Hud.onMenu()
+	end
+end)
+Garage.onOpen = function()
+	store.Visible = false
+	if Hud.onMenu then
+		Hud.onMenu()
+	end
 end
 
 ---------------------------------------------------------------- phone driving buttons
@@ -2320,7 +1592,7 @@ RunService.RenderStepped:Connect(function()
 	local goalsGui = playerGui:FindFirstChild("Goals")
 	local sheet = goalsGui and goalsGui:FindFirstChild("GoalsSheet") :: GuiObject?
 	markTab(
-		if garage.Visible
+		if Garage.isOpen()
 			then garageButton
 			elseif store.Visible then storeButton
 			elseif sheet and sheet.Visible then goalsButton
@@ -2495,8 +1767,7 @@ function Hud.start()
 		end
 		task.wait(Onboarding.GarageFallback)
 		if not Drive.state.driving and player:GetAttribute("Tutorial") == 1 then
-			refreshCards()
-			open(garage)
+			Garage.open()
 		end
 	end)
 end

@@ -16,7 +16,7 @@ local Style = require(script.Parent.Style)
 local MasteryFx = {}
 
 local TOUCH = Style.touch()
-local gui = Style.gui("MasteryFx", 1)
+local gui = Style.gui("MasteryFx", -1)
 
 local refs: Style.Refs = {}
 local plate: GuiObject

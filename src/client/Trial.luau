@@ -54,88 +54,48 @@ local function owns(): boolean
 	return string.find(owned, "," .. Cfg.Car .. ",", 1, true) ~= nil
 end
 
-local function onScreen(g: GuiObject): boolean
-	local at: Instance? = g
-	while at and at:IsA("GuiObject") do
-		if not at.Visible then
-			return false
-		end
-		at = at.Parent
+-- The garage's FREE TRIAL key on the trial car (client/Garage draws it over its pass key): what it says now,
+-- or nil when there is none to offer (the car is owned, the tutorial isn't done).
+export type Offer = { text: string, style: string, ready: boolean }
+local offered = false
+function Trial.offer(vehicleId: string, onScreen: boolean): Offer?
+	if vehicleId ~= Cfg.Car then
+		return nil
 	end
-	return at ~= nil and at:IsA("ScreenGui") and at.Enabled
+	local step = (player:GetAttribute("Tutorial") or 0) :: number
+	if owns() or step < Onboarding.Steps.Done then
+		return nil
+	end
+	local left = player:GetAttribute("TrialLeft")
+	if typeof(left) == "number" then
+		local driving = player:GetAttribute("VehicleId") == Cfg.Car
+		return {
+			text = if driving
+				then Loc.source("DRIVING")
+				else Loc.text("TrialResume", { time = clock(left) }),
+			style = if driving then "gy" else "o",
+			ready = not driving,
+		}
+	end
+	local nextAt = Rules.nextAt((player:GetAttribute("TrialAt") or 0) :: number, Cfg)
+	local remaining = nextAt - workspace:GetServerTimeNow()
+	if remaining <= 0 then
+		if not offered and onScreen then
+			offered = true
+			Net.waitFor("RoadsterTrial"):FireServer("Offered")
+		end
+		return { text = Loc.source("FREE TRIAL"), style = "o", ready = true }
+	end
+	return {
+		text = Loc.text("TrialIn", { time = untilText(remaining) }),
+		style = "gy",
+		ready = false,
+	}
 end
 
--- the garage card's FREE TRIAL button: the left half of its action button's bar (GET PASS takes the right);
--- only on the trial car's card
-function Trial.button(vehicleId: string, action: TextButton)
-	if vehicleId ~= Cfg.Car then
-		return
-	end
-	local fullSize, fullText = action.Size, action.TextSize
-	local b = Style.button(action.Parent :: Instance, "FREE TRIAL", "gold", 22)
-	b.Name = "Trial"
-	b.AnchorPoint = Vector2.new(0, 1)
-	b.Position = UDim2.fromScale(0, 1)
-	b.Size = UDim2.new(0.5, -6, 0, fullSize.Y.Offset)
-	b.Visible = false
-	local ready = false -- a trial can start (or resume) from this button
-	local offered = false
-	local function refresh()
-		local step = (player:GetAttribute("Tutorial") or 0) :: number
-		local left = player:GetAttribute("TrialLeft")
-		local show = not owns() and step >= Onboarding.Steps.Done
-		b.Visible = show
-		action.Size = if show then UDim2.new(0.5, -6, 0, fullSize.Y.Offset) else fullSize
-		action.TextSize = if show then 22 else fullText
-		if not show then
-			ready = false
-			return
-		end
-		if typeof(left) == "number" then
-			local driving = player:GetAttribute("VehicleId") == Cfg.Car
-			ready = not driving
-			if driving then
-				Loc.say(b, "DRIVING")
-			else
-				Loc.set(b, "TrialResume", { time = clock(left) })
-			end
-			Style.setKind(b, if driving then "dark" else "gold")
-			return
-		end
-		local nextAt = Rules.nextAt((player:GetAttribute("TrialAt") or 0) :: number, Cfg)
-		local remaining = nextAt - workspace:GetServerTimeNow()
-		ready = remaining <= 0
-		if ready then
-			Loc.say(b, "FREE TRIAL")
-			Style.setKind(b, "gold")
-			if not offered and onScreen(b) then
-				offered = true
-				Net.waitFor("RoadsterTrial"):FireServer("Offered")
-			end
-		else
-			Loc.set(b, "TrialIn", { time = untilText(remaining) })
-			Style.setKind(b, "dark")
-		end
-	end
-	b.Activated:Connect(function()
-		if ready then
-			Net.waitFor("RoadsterTrial"):FireServer("Start")
-			local sheet = action:FindFirstAncestor("Garage") :: GuiObject?
-			if sheet then
-				sheet.Visible = false
-			end
-		end
-	end)
-	for _, name in { "Tutorial", "Owned", "Pass" .. Cfg.Car, "TrialAt", "TrialLeft", "VehicleId" } do
-		player:GetAttributeChangedSignal(name):Connect(refresh)
-	end
-	refresh()
-	task.spawn(function()
-		while b.Parent do
-			task.wait(1)
-			refresh() -- the cooldown counts down, and the card may have come on screen
-		end
-	end)
+-- start (or carry on) the trial drive
+function Trial.drive()
+	Net.waitFor("RoadsterTrial"):FireServer("Start")
 end
 
 -- the end card, a poster like the garage's "can't afford it" card (client/Hud Upsell): hazard band, yellow edge, pink

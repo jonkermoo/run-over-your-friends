@@ -175,9 +175,15 @@ function Style.screen(): (number, number)
 	return screenW, screenH
 end
 
--- run fn whenever the screen's size or scale changes
-function Style.onLayout(fn: () -> ())
+-- run fn whenever the screen's size or scale changes; returns a function that stops it
+function Style.onLayout(fn: () -> ()): () -> ()
 	table.insert(listeners, fn)
+	return function()
+		local i = table.find(listeners, fn)
+		if i then
+			table.remove(listeners, i)
+		end
+	end
 end
 
 -- touch screens get the phone layout (Roblox's thumbstick and jump button need room)
@@ -922,17 +928,34 @@ function Style.setKey(key: Instance, style: string?, flat: boolean?)
 	recolourKey(st)
 end
 
--- change a built key's words
-function Style.setKeyText(key: Instance, text: string)
+-- change a built key's words (and, when given, their size)
+function Style.setKeyText(key: Instance, text: string, size: number?)
 	local st = keys[key]
 	if not st then
 		return
 	end
 	local upper = Style.upper(text)
-	if upper ~= st.label then
+	if upper ~= st.label or (size and size ~= st.size) then
 		st.label = upper
+		if size and size ~= st.size then
+			st.size = size
+			if st.text then
+				st.text:Destroy() -- rebuilt at the new size
+				st.text = nil
+			end
+		end
 		layoutKey(st)
 	end
+end
+
+-- the biggest of these sizes at which the words fit a key `width` px wide (inside its border and padding)
+function Style.keySize(text: string, width: number, sizes: { number }): number
+	for _, size in sizes do
+		if Kit.len(text) * size <= width - 18 then
+			return size
+		end
+	end
+	return sizes[#sizes]
 end
 
 function Style.setKeyIcon(key: Instance, icon: string)
@@ -1513,6 +1536,7 @@ export type Card = {
 	card: GuiObject,
 	refs: Refs,
 	place: () -> (),
+	destroy: () -> (),
 }
 
 -- Build a sheet or pop-up tree (its root is the panel, at 0, 0) into gui, centred, with the game dimmed behind
@@ -1547,8 +1571,12 @@ function Style.modal(gui: Instance, n: Kit.Node, name: string, dim: boolean?): C
 		card.Position = UDim2.fromOffset(x, y)
 	end
 	place()
-	Style.onLayout(place)
-	return { cover = cover, card = card, refs = refs, place = place }
+	local stop = Style.onLayout(place)
+	local function destroy()
+		stop()
+		cover:Destroy()
+	end
+	return { cover = cover, card = card, refs = refs, place = place, destroy = destroy }
 end
 
 ---------------------------------------------------------------------------------------------------------------

@@ -29,7 +29,7 @@ for _, e in Config.List do
 	byKey[e.key] = e
 end
 
-local gui = Style.gui("EventBanner", 1)
+local gui = Style.gui("EventBanner", -1) -- under the HUD, so a sheet's dim covers the sign
 
 type Standings = {
 	key: string,
