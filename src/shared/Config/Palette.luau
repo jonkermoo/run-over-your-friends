@@ -1,118 +1,145 @@
 --!strict
--- The UI's one palette and the numbers of its surface recipe (client/Style). Every colour in the game UI comes
--- from Colours; shades only mix these with black or white (Style.shade). The only exception is the paint
--- swatches, which show the real paint colours. Colours are 0xRRGGBB numbers; sizes are layout px at the
--- 1280 x 720 base the whole UI is drawn for.
+-- The UI's one look, "Pixel Arcade": sky-blue stepped panels, chunky pixel keys with a dark bottom lip, Press
+-- Start 2P text and 12 x 12 pixel icons. Every colour in the game UI comes from here (Colours, Keys, Tiles, Text);
+-- the only exception is the paint swatches, which show the real paint colours. Colours are 0xRRGGBB numbers; sizes
+-- are layout px. One art pixel is 3 layout px; the UI is drawn at a snapped scale (Config/Layout).
 
 return table.freeze({
 	Colours = table.freeze({
-		-- surfaces and text
-		ink = 0x16161c, -- every outline, text stroke and shadow
+		ink = 0x16161c, -- every border, text outline and shadow
 		white = 0xffffff,
-		slate = 0x3a4663, -- menu and pop-up cards
-		slateDeep = 0x262f45, -- the card behind a card, wells, bar tracks
-		slateLine = 0x1b2234, -- a well's ring
-		steel = 0x7f889c, -- closed tabs, neutral buttons, "No thanks"
-		mist = 0xc6ccd8, -- soft text
-		-- game colours, one job each
-		blue = 0x2f7bf0, -- a normal item
-		green = 0x3fbf55, -- the main button
-		red = 0xe0453c, -- the X and badges
-		amber = 0xf0b429, -- the one thing to act on
-		purple = 0x8a4be8, -- gifts and invites
-		gold = 0xffd84d, -- money and highlights
-		orange = 0xff6a13, -- cones only
-		done = 0x8fa896, -- owned or finished
-		-- tints (45 % white) and darks (35 % black)
-		blueLight = 0x8db6f7,
-		greenLight = 0x95dca2,
-		redLight = 0xee9994,
-		amberLight = 0xf7d689,
-		purpleLight = 0xbf9cf2,
-		goldLight = 0xffea9d,
-		greenDark = 0x297c37,
-		amberDark = 0x9c751b,
-		goldDark = 0xa68c32,
+		sky1 = 0x4aa8ff, -- panel face, top of its gradient
+		sky2 = 0x2d86ee, -- panel face, bottom
+		skyD = 0x1b5fc4, -- panel bottom band, sheet headers, wells
+		skyDD = 0x154a9c, -- deep wells, bar and segment tracks
+		pale = 0xd3ecff, -- soft text
+		yellow = 0xffe066, -- money, highlights, bar fill
+		orange = 0xffae1f, -- act now
+		red = 0xf0475a, -- close, alerts
+		green = 0x55cc3a, -- the main action
+		blue = 0x2fb2f2, -- menu keys
+		window = 0xbde9ff, -- the windows of a car picture
+		mute = 0x7f869a, -- the off toggle
 	}),
 
-	-- a colour surface: lighter at the top, the colour from TopEnd down, a darker band from BandAt to the
-	-- bottom, white chevrons over it, a darker inner ring, an ink outline and a hard shadow below
-	TopLight = 0.3, -- share of white mixed into the top edge
-	TopEnd = 0.55, -- where the top light has faded out (share of the height)
-	BandAt = 0.9, -- where the darker bottom band starts
-	BandDark = 0.2, -- share of black in the bottom band
-	Ring = 3, -- inner ring width
-	RingDark = 0.26, -- share of black in the inner ring
-	Outline = 2, -- the ink outline round everything
-	DropY = 4, -- the hard shadow's offset down
-	DropTransparency = 0.6, -- the shadow is ink at 40 %
-	Chevron = 0.87, -- chevron pattern transparency on colour (13 % white)
-	ChevronCard = 0.94, -- on slate cards (6 % white)
-	ChevronTile = table.freeze({ 32, 28 }), -- the pattern's tile size
-	SelectRing = 3, -- the white ring round a picked tile, tab or day (then a 2 px ink line)
+	-- keys (buttons): face, dark lip at the bottom, light band at the top, text and icon colour
+	Keys = table.freeze({
+		g = table.freeze({ 0x55cc3a, 0x2f8a1c, 0xa6f08a, 0x16420c }), -- the main action
+		b = table.freeze({ 0x2fb2f2, 0x1a6fa8, 0x9ee0ff, 0x0b3658 }), -- menu keys, closed tabs
+		o = table.freeze({ 0xffae1f, 0xb86a00, 0xffe08a, 0x5c3000 }), -- the one thing to do now
+		r = table.freeze({ 0xf0475a, 0x9c1d2c, 0xffa3ad, 0x4e0610 }), -- close, alert chips
+		w = table.freeze({ 0xffffff, 0xa9b4c6, 0xffffff, 0x16161c }), -- picked tab, key hints
+		gy = table.freeze({ 0xc9cdd8, 0x7f869a, 0xeef0f5, 0x3a4050 }), -- quiet
+		y = table.freeze({ 0xffe066, 0xc9a400, 0xfff3b0, 0x4d3b00 }), -- levels, horn
+	}),
+	-- tiles (items inside panels): face, lip, text
+	Tiles = table.freeze({
+		p = table.freeze({ 0xd8eeff, 0x8fc2f0, 0x16161c }), -- normal
+		own = table.freeze({ 0xb6f5a0, 0x55cc3a, 0x16161c }), -- owned or done
+		gy = table.freeze({ 0xb9c0cc, 0x8a93a5, 0x3a4050 }), -- locked
+		o = table.freeze({ 0xffd38a, 0xffae1f, 0x16161c }), -- act now
+		y = table.freeze({ 0xfff0a0, 0xffd21c, 0x16161c }), -- big prize
+		w2 = table.freeze({ 0xffffff, 0xc9cdd8, 0x16161c }), -- the store's small prize cards
+	}),
+	-- text colours by name
+	Text = table.freeze({
+		w = 0xffffff,
+		y = 0xffe066,
+		o = 0xffae1f,
+		p = 0xd3ecff,
+		g = 0x8dff6e,
+		r = 0xff8a98,
+		ink = 0x16161c,
+		dim = 0x5a6273,
+	}),
+	-- marquee (the event sign): face, lip
+	Marquee = table.freeze({
+		r = table.freeze({ 0xf0475a, 0x9c1d2c }),
+		o = table.freeze({ 0xffae1f, 0xb86a00 }),
+		b = table.freeze({ 0x2fb2f2, 0x1a6fa8 }),
+	}),
+	BarFills = table.freeze({ y = 0xffe066, o = 0xffae1f, g = 0x55cc3a }),
+	-- the colour of each vehicle's small pixel picture (HUD, garage tiles), by vehicle id
+	CarPics = table.freeze({
+		Hatchback = "#ff5a5a",
+		Scooter = "#3ec1ff",
+		Sedan = "#f4f4f8",
+		Cart = "#c9cdd8",
+		Taxi = "#ffcc1a",
+		Muscle = "#9b6bff",
+		IceCream = "#ff9ccc",
+		FireTruck = "#f0475a",
+		Semi = "#9aa3b5",
+		Bulldozer = "#ffd21c",
+		Monster = "#55cc3a",
+		Supercar = "#ff8a1f",
+		Roadster = "#f0475a",
+	}),
 
-	-- corners
-	CornerTile = 14,
-	CornerButton = 16,
-	CornerSmall = 12,
-	CornerCard = 16,
-	CornerWell = 12,
+	-- the pixel grid (layout px)
+	Border = 3, -- every box's ink border
+	Step = 3, -- one corner step; big boxes have two
+	BigStep = 48, -- a key or tile is "small" (one step) at this size or under
+	HighBand = 6, -- a key's light top band (the border covers 3 of it)
+	Lip = 9, -- a raised key's or tile's dark bottom lip (the border covers 3 of it)
+	PanelTop = 6, -- a panel's light top band, white at PanelTopAlpha
+	PanelTopAlpha = 0.28,
+	PanelBand = 9, -- a panel's dark bottom band
+	HeaderLight = 0.18, -- a sheet header's light top line (white share)
+	WellShade = 9, -- a well's dark top shade, black at WellShadeAlpha
+	WellShadeAlpha = 0.18,
+	Shadow = 6, -- a panel's shadow drops this far
+	ShadowAlpha = 0.38, -- ink at this share
+	Dots = 12, -- the dot grid's pitch on panels
+	DotsAlpha = 0.16,
+	BarShine = 0.55, -- the light line on top of a bar fill (white share)
+	BarShade = 0.16, -- the dark line under it (black share)
+	SwatchShine = 0.35,
+	SwatchShade = 0.25,
+	Bulb = 6, -- the event sign's bulbs: size, pitch, inset
+	BulbPitch = 18,
+	BulbInset = 6,
+	Bracket = table.freeze({ 18, 6 }), -- picked-item corner brackets: arm length, thickness
+	BlinkTime = 0.55, -- brackets and "SOON" blink on and off this often
+	Dim = 0.45, -- the game dims behind a sheet or pop-up (transparency of an ink cover)
 
-	-- text: Fredoka (Bold, SemiBold for body text), white with an ink stroke
-	TextStroke = 5, -- titles and big numbers
-	TextStrokeSmall = 4, -- 18-22 px text
-	TextMin = 18, -- nothing smaller at the 720 base, except tags and badges
-	TagText = 15, -- small tags ("Driving", "NEW HERE?")
-	BadgeText = 16, -- red count and "-25%" badges
-	TagPad = 10,
-	BadgePad = 6,
-	BadgeInset = 3, -- a badge's centre sits this far inside its owner's top right corner
-	CloseInset = 6, -- the X's centre sits this far inside the card's top right corner
-	TitleAt = table.freeze({ 16, -34 }), -- a card title's top left, from the card's top left
-	TitleWidth = 600,
-	TitleGap = 8, -- between a title's icon and its text
-	ButtonText = 20,
-	QuietWidth = 200,
-	Icon = 52, -- an icon's default size
+	-- text: Press Start 2P (Enum.Font.Arcade), one size wide per character in the design. Roblox draws the font
+	-- at whole real-pixel sizes (TextSize x UI scale, rounded down): each character is FontAdvance real px wide per
+	-- px of that size, rounded up to half a pixel, and the capitals fill the line box from FontCapTop to
+	-- FontCapBottom of its height (measured in Studio). Ui/Kit.fontSize picks the TextSize for a design size.
+	FontAdvance = 0.5456,
+	FontCapTop = 0.3205,
+	FontCapBottom = 0.7984,
+	FontMax = 100, -- Roblox's biggest TextSize; bigger text is drawn at half size and scaled up
+	TextOutline = 1 / 8, -- the ink outline round white text, a share of the size
+	TextDrop = 1 / 4, -- the ink copy under it sits this far lower
 
-	-- the card behind a slate card (offset right, down)
-	BackCard = table.freeze({ 6, 8 }),
-
-	-- shared pieces (round 11 build numbers)
-	Sheet = table.freeze({ 880, 460 }), -- a menu sheet
-	SheetPad = table.freeze({ 44, 28, 28 }), -- top, sides, bottom
-	SheetGap = 16,
-	TitleIcon = 64, -- the icon at the start of a title across the card's top edge
-	TitleSize = 36,
-	CloseSize = 48, -- the red X on the card's corner
-	Tab = table.freeze({ 176, 56 }), -- side tabs
-	TabGap = 12,
-	TabText = 20,
-	TabIcon = 40,
-	WellPad = 16,
-	WellFade = 36, -- the fade at a scrolling well's bottom
-	ScrollBar = 6,
-	CardGap = 16,
-	Row = 72, -- goals and settings rows
-	RowIcon = 52,
-	SmallButton = 40, -- small buttons on cards and rows
-	QuietButton = 48, -- the grey "No thanks"
-	MainButton = table.freeze({ 320, 64 }), -- a pop-up's green button
-	MainText = 28,
-	Pop = 640, -- a pop-up card's width
-	PopPad = table.freeze({ 48, 28, 28 }),
-	PopGap = 18,
-	Toggle = table.freeze({ 96, 44 }),
-	ToggleKnob = 34,
-	Swatch = 52,
-	Bar = 20, -- progress bars
-	Badge = 26,
-	Tag = 26,
-	Toast = 56,
+	-- icons: 12 x 12 art, drawn at whole multiples only
+	IconArt = 12,
 
 	-- motion
-	OpenFrom = 0.8, -- a pop-up opens from this scale
-	OpenTime = 0.25,
-	Hover = 1.06,
-	Press = 0.94,
+	OpenFrom = 0.9, -- a sheet or pop-up opens from this scale
+	OpenTime = 0.15,
+	PressDrop = 3, -- a key's face drops this far while pressed
+
+	-- older screens still built with the light-card kit (removed as each screen moves to the pixel kit)
+	CornerTile = 6,
+	CornerSmall = 3,
+	CornerButton = 6,
+	CornerWell = 6,
+	Sheet = table.freeze({ 920, 500 }),
+	SheetPad = table.freeze({ 84, 18, 18 }),
+	SheetGap = 18,
+	CloseSize = 48,
+	CloseInset = 33,
+	WellPad = 9,
+	WellFade = 24,
+	CardGap = 9,
+	Tab = table.freeze({ 198, 54 }),
+	TabGap = 9,
+	TabText = 12,
+	ScrollBar = 6,
+	MainButton = table.freeze({ 384, 60 }),
+	MainText = 24,
+	Bar = 21,
 })

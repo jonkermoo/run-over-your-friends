@@ -3,12 +3,25 @@
 -- screen has less room than the layout needs (Rules/Layout, Style.fit). The numbers are GUI pixels.
 
 return table.freeze({
-	-- the UI is drawn for a 1280 x 720 screen: 662 px of GUI under Roblox's 58 px top bar. It scales with the
-	-- GUI height, and with the width below RefWidth (a menu sheet is 880 wide), between MinScale and MaxScale.
-	RefWidth = 1100,
-	RefHeight = 662,
-	MinScale = 0.7, -- never smaller, so text stays readable (a 64 tile stays 45 px)
-	MaxScale = 1.25, -- big screens grow the UI up to this
+	-- The UI is laid out on a reference screen and drawn at one snapped scale, so every art pixel (3 layout px)
+	-- lands on whole screen pixels: Small on phones and screens under NormalHeight tall (or NormalWidth wide),
+	-- 1 on computers, Big at BigHeight tall and up. Never a scale in between (pixel art blurs). Sizes are the full
+	-- screen, Roblox's top bar included (the UI ignores the inset and keeps clear of the bar itself).
+	Small = 2 / 3,
+	Big = 4 / 3,
+	NormalHeight = 712, -- a few px of slack under 720: a window that is 1280 x 719 still gets the full size
+	NormalWidth = 1000,
+	BigHeight = 1440,
+	BigWidth = 1920,
+	-- the reference layers the boards are drawn on (layout px): a computer screen at 1, a phone (844 x 390) at 2/3
+	Desk = table.freeze({ 1280, 720 }),
+	Phone = table.freeze({ 1266, 585 }),
+	-- Roblox's top bar on each (layout px): sheets and pop-ups centre in the room under it
+	DeskBar = 58,
+	PhoneBar = 54,
+	-- a sheet or pop-up keeps this far from the screen's bottom edge; when one can't fit (a phone under 390 tall)
+	-- it alone shrinks to fit
+	SheetMargin = 6,
 
 	-- the menu sheets (Style.P.Sheet, 880 x 460) sit in the middle of the screen, kept between these margins
 	-- (their titles poke 34 px above the card) (Rules/Layout.sheetCentre)

@@ -530,7 +530,7 @@ require("./upgrades")(check)
 require("./cardetail")(check)
 require("./trial")(check)
 require("./palette")(check)
-require("./hudlayout")(check)
+require("./uilayout")(check)
 require("./economy")(check)
 require("./spread")(check)
 require("./horizon")(check)
@@ -3278,14 +3278,34 @@ checkRookiePay()
 do
 	local Layout = require("../src/shared/Rules/Layout")
 	local cfg = require("../src/shared/Config/Layout")
+	check("layout: a 1280 x 720 screen is drawn at 1", Layout.scale(1280, 720, cfg) == 1)
+	check("layout: a 1920 x 1080 screen is drawn at 1", Layout.scale(1920, 1080, cfg) == 1)
+	check("layout: a 2560 x 1440 screen is drawn at 4/3", Layout.scale(2560, 1440, cfg) == cfg.Big)
+	local phone = Layout.scale(844, 390, cfg)
+	check("layout: a phone is drawn at 2/3", phone == cfg.Small)
+	check("layout: a narrow window is drawn at 2/3", Layout.scale(900, 900, cfg) == cfg.Small)
 	check(
-		"layout: a big desktop grows up to the maximum",
-		Layout.scale(1920, 1019, cfg) == cfg.MaxScale
+		"layout: the scale is always one of the three steps",
+		(function()
+			for _, w in { 568, 844, 1024, 1366, 1920, 2560, 3840 } do
+				for _, h in { 320, 390, 600, 768, 1080, 1440, 2160 } do
+					local v = Layout.scale(w, h, cfg)
+					if v ~= cfg.Small and v ~= 1 and v ~= cfg.Big then
+						return false
+					end
+				end
+			end
+			return true
+		end)()
 	)
-	check("layout: a 1280 x 720 screen is drawn at 1", Layout.scale(1280, 662, cfg) == 1)
-	local phone = Layout.scale(848, 395, cfg)
-	check("layout: a phone stops at the minimum", phone == cfg.MinScale)
-	check("layout: a tiny screen stops at the minimum", Layout.scale(300, 200, cfg) == cfg.MinScale)
+	check(
+		"layout: a 920 x 500 sheet fits a 844 x 390 phone unshrunk",
+		Layout.fitSheet(920, 500, 844 / phone, 390 / phone, cfg.PhoneBar, cfg.SheetMargin) == 1
+	)
+	check(
+		"layout: a sheet shrinks to fit a 360 tall phone",
+		Layout.fitSheet(920, 500, 740 / phone, 360 / phone, cfg.PhoneBar, cfg.SheetMargin) < 1
+	)
 	check(
 		"layout: the store opens on its first section",
 		Layout.sectionAt({ 0, 300, 600 }, cfg.SectionSlack, false) == 1
@@ -3298,11 +3318,6 @@ do
 		"layout: scrolled to the end shows the last section",
 		Layout.sectionAt({ -900, -500, 200 }, 40, true) == 3
 	)
-	check(
-		"layout: a narrow screen scales by width",
-		math.abs(Layout.scale(900, 900, cfg) - 900 / 1100) < 1e-6
-	)
-	check("layout: garage row fits the phone canvas", 395 / phone - 86 - 84 >= 310)
 	local top, bottom = cfg.SheetTop, cfg.SheetBottom
 	check(
 		"layout: a short sheet sits mid-screen",

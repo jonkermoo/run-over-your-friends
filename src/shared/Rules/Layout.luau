@@ -4,10 +4,12 @@
 local Layout = {}
 
 type Config = {
-	RefWidth: number,
-	RefHeight: number,
-	MinScale: number,
-	MaxScale: number,
+	Small: number,
+	Big: number,
+	NormalHeight: number,
+	NormalWidth: number,
+	BigHeight: number,
+	BigWidth: number,
 	SmallScreen: number,
 	ThumbZoneWidth: number,
 	ThumbZoneTop: number,
@@ -16,13 +18,27 @@ type Config = {
 }
 type Jump = { size: number, right: number, bottom: number }
 
--- the scale for a screen with this much GUI area: 1 at the reference size, smaller or bigger with the screen
+-- the snapped UI scale for a screen this size (real px, the whole screen): Small, 1 or Big, nothing between
 function Layout.scale(width: number, height: number, cfg: Config): number
-	return math.clamp(
-		math.min(width / cfg.RefWidth, height / cfg.RefHeight),
-		cfg.MinScale,
-		cfg.MaxScale
-	)
+	if height >= cfg.BigHeight and width >= cfg.BigWidth then
+		return cfg.Big
+	elseif height < cfg.NormalHeight or width < cfg.NormalWidth then
+		return cfg.Small
+	end
+	return 1
+end
+
+-- the extra shrink a sheet or pop-up (w x h layout px) needs to fit the room under the top bar on a screen of
+-- this many layout px: 1 when it fits, less on screens too small for it
+function Layout.fitSheet(
+	sheetW: number,
+	sheetH: number,
+	screenW: number,
+	screenH: number,
+	bar: number,
+	margin: number
+): number
+	return math.min(1, (screenW - 2 * margin) / sheetW, (screenH - bar - margin) / sheetH)
 end
 
 -- where a menu sheet's middle goes, from the GUI's top (layout px): the middle of the screen, nudged down

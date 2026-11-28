@@ -1,10 +1,86 @@
 --!strict
--- HUD shape images in the Road Paint style (tools/ui/icons.py): image ids. Arrow, Pointer, Pin and Sign are
--- white with ink outlines, so the game tints them (ImageColor3); Coin, Bill and the Pass pictures are full colour.
+-- UI image ids. The Pixel Arcade kit (client/Style) draws its icons from one sheet made by
+-- tools/ui/pixel_sheet.py: 12 x 12 pixel icons at 4 texels per art pixel, in PixelCell px cells on a PixelPitch
+-- px pitch, picked by {column, row}. Icons in PixelTint are white, so the game colours them; the others keep
+-- their own colours. The older shape images (arrow, pointer, pin) are white with ink outlines and tinted in game.
 
 return table.freeze({
-	-- the light-card kit (client/Style): the white chevron tile laid over every colour surface (64 x 56), and one
-	-- 1024 sheet of 3D icons drawn by tools/ui/icon_sheet.html, Cell px a side, picked by {column, row}
+	Pixel = 76319491800404,
+	PixelCell = 48,
+	PixelPitch = 64,
+	PixelCells = table.freeze({
+		car = { 0, 0 },
+		bag = { 1, 0 },
+		flag = { 2, 0 },
+		map = { 3, 0 },
+		people = { 4, 0 },
+		gear = { 5, 0 },
+		check = { 6, 0 },
+		x = { 7, 0 },
+		lock = { 0, 1 },
+		horn = { 1, 1 },
+		eye = { 2, 1 },
+		play = { 3, 1 },
+		plus = { 4, 1 },
+		minus = { 5, 1 },
+		music = { 6, 1 },
+		pin = { 7, 1 },
+		up = { 0, 2 },
+		drop = { 1, 2 },
+		star = { 2, 2 },
+		person = { 3, 2 },
+		boom = { 4, 2 },
+		bolt = { 5, 2 },
+		clock = { 6, 2 },
+		cup = { 7, 2 },
+		stuck = { 0, 3 },
+		left = { 1, 3 },
+		coin = { 2, 3 },
+		cash = { 3, 3 },
+		gift = { 4, 3 },
+		chest = { 5, 3 },
+		trophy = { 6, 3 },
+		crown = { 7, 3 },
+		cstar = { 0, 4 },
+		arrowme = { 1, 4 },
+		pinf = { 2, 4 },
+		pinw = { 3, 4 },
+		head = { 4, 4 },
+		carGlass = { 5, 4 },
+	} :: { [string]: { number } }),
+	PixelTint = table.freeze({
+		car = true,
+		bag = true,
+		flag = true,
+		map = true,
+		people = true,
+		gear = true,
+		check = true,
+		x = true,
+		lock = true,
+		horn = true,
+		eye = true,
+		play = true,
+		plus = true,
+		minus = true,
+		music = true,
+		pin = true,
+		up = true,
+		drop = true,
+		star = true,
+		person = true,
+		boom = true,
+		bolt = true,
+		clock = true,
+		cup = true,
+		stuck = true,
+		left = true,
+		carGlass = true,
+	}),
+	Dots = 95378876761720, -- the dot grid over sky panels: one white dot per tile (12 x 12 layout px)
+	Bulbs = 77123071099785, -- the event sign's bulb row: one white bulb per tile (18 x 6 layout px)
+
+	-- the light-card kit's sheet, for screens not yet moved to the pixel kit
 	Chevron = 81294938525008,
 	Sheet = 114370200125607,
 	Cell = 192,
