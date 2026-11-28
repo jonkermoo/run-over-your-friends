@@ -33,16 +33,16 @@ return table.freeze({
 	Side = 14,
 	Header = 56, -- the hint line over the picture
 	-- dots, layout px
-	SelfArrow = 24, -- you: an arrow turned the way you face
-	FriendPin = 20, -- friends' pins (the square picture; the pin is a bit narrower)
-	OtherPin = 15, -- everyone else's
+	SelfArrow = 36, -- you: an arrow turned the way you face
+	FriendPin = 36, -- friends' pins (the square picture; the pin is a bit narrower)
+	OtherPin = 24, -- everyone else's
 	OtherFade = 0.35, -- everyone who isn't a friend: this see-through
 	PickedGrow = 1.35, -- the picked player's pin grows this much
-	Crown = 20, -- over the live contest's leader
+	Crown = 24, -- over the live contest's leader
 	NameText = 15, -- friends' names under their dots
 	TapRadius = 24, -- a tap or click this close to a marker picks it
 	PlaceText = 16,
-	EventPin = 26, -- the live event's spot (the giant)
+	EventPin = 36, -- the live event's spot (the giant)
 
 	-- zoom and move: mouse wheel, pinch, the + / - buttons (and gamepad Y / X) zoom, dragging (and the right stick)
 	-- moves it. Zoom is how many times the window the whole picture is.

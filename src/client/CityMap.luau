@@ -16,79 +16,61 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local Cfg = require(ReplicatedStorage.Shared.Config.CityMap)
-local Icons = require(ReplicatedStorage.Shared.Config.Icons)
 local Loc = require(ReplicatedStorage.Shared.Loc)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Rules = require(ReplicatedStorage.Shared.Rules.CityMap)
 local Vehicles = require(ReplicatedStorage.Shared.Config.Vehicles)
 local Pad = require(script.Parent.Pad)
 local Popups = require(script.Parent.Popups)
+local SheetSpec = require(ReplicatedStorage.Shared.Ui.SheetSpec)
 local Style = require(script.Parent.Style)
 
 local CityMap = {}
 CityMap.onOpen = nil :: (() -> ())? -- set by the client entry: closes the garage, store and goals
 
 local player = Players.LocalPlayer
-local playerGui = player:WaitForChild("PlayerGui") :: PlayerGui
-local C, F = Style.colors, Style.fonts
+local C = Style.colors
 
-local SIDE_W = 250 -- the column beside the picture: the picked player's card and the key
-local GAP = 14
+local gui = Style.gui("CityMap", Cfg.DisplayOrder)
 
-local gui = Instance.new("ScreenGui")
-gui.Name = "CityMap"
-gui.ResetOnSpawn = false
-gui.DisplayOrder = Cfg.DisplayOrder
-gui.Parent = playerGui
-Style.fit(gui)
-
-local sheet = Style.panel(gui)
-sheet.Name = "Sheet"
--- a sheet in the middle of the screen over a dimmed game, as big as the room allows up to Cfg.MaxSheet
-sheet.AnchorPoint = Vector2.new(0.5, 0.5)
-sheet.Position = UDim2.new(0.5, 0, 0.5, (Cfg.Top - Cfg.Bottom) / 2)
-sheet.Size = UDim2.new(1, -2 * Cfg.Side, 1, -(Cfg.Top + Cfg.Bottom))
-sheet.Visible = false
-do
-	local limit = Instance.new("UISizeConstraint")
-	limit.MaxSize = Vector2.new(Cfg.MaxSheet[1], Cfg.MaxSheet[2])
-	limit.Parent = sheet
-	local dim = Instance.new("Frame")
-	dim.Name = "Dim"
-	dim.BackgroundColor3 = C.ink
-	dim.BackgroundTransparency = 0.5
-	dim.BorderSizePixel = 0
-	dim.Size = UDim2.fromScale(1, 1)
-	dim.Visible = false
-	dim.Parent = gui
-	sheet:GetPropertyChangedSignal("Visible"):Connect(function()
-		dim.Visible = sheet.Visible
-	end)
-end
-Style.cardTitle(sheet, "City map", "map")
-local hint = Style.label(sheet, "Tap a dot to see who it is", 18, F.medium, C.mist)
-hint.Position = UDim2.fromOffset(Style.P.SheetPad[2], Cfg.Header - 36)
-hint.Size = UDim2.new(1, -420, 0, 28)
-hint.TextXAlignment = Enum.TextXAlignment.Left
-local close = Style.closeX(sheet, function() end)
-close.Name = "Close"
-local closeHint = Pad.chip(sheet, { Enum.KeyCode.ButtonB }, "close")
-closeHint.AnchorPoint = Vector2.new(1, 0.5)
-closeHint.Position = UDim2.new(1, -(Style.P.CloseSize + 6), 0, Style.P.CloseInset)
-local pickHint = Pad.chip(sheet, { Enum.KeyCode.ButtonL1, Enum.KeyCode.ButtonR1 }, "players")
-pickHint.AnchorPoint = Vector2.new(1, 0.5)
-pickHint.Position = UDim2.new(1, -(Style.P.CloseSize + 110), 0, Style.P.CloseInset)
+-- the sheet (Shared.Ui.SheetSpec.cityMap): the map in one wide well, with the zoom keys, the key to the marks
+-- and the picked player's panel over it
+local modal = Style.modal(
+	gui,
+	SheetSpec.cityMap({
+		sub = Style.upper(
+			Loc.source(
+				if UserInputService.TouchEnabled
+					then "Tap a dot to see who it is"
+					else "Click a dot to see who it is"
+			)
+		),
+		legend = {
+			{ icon = "arrowme", label = Style.upper(Loc.text("BoardYou")) },
+			{ icon = "pinf", label = Style.upper(Loc.source("FRIEND")) },
+			{ icon = "pinw", label = Style.upper(Loc.source("PLAYER")) },
+			{ icon = "crown", label = Style.upper(Loc.source("EVENT LEADER")) },
+			{ icon = "trophy", label = Style.upper(Loc.source("LIVE EVENT")) },
+		},
+		me = Style.upper(Loc.source("ME")),
+	}),
+	"Sheet"
+)
+local sheet = modal.cover
+local refs = modal.refs
+Style.setText(refs.Title, Loc.source("City map"))
+local close = refs.Close :: TextButton
+local WINDOW_W, WINDOW_H = SheetSpec.MapWindow[1], SheetSpec.MapWindow[2]
 
 -- the window onto the map ("Picture"), and inside it the canvas: the whole picture in tiles with the layers
 -- drawn on it (places, the event, pins, names), all in its 0..1 square. Zooming sizes the canvas, moving shifts it.
 local picture = Instance.new("Frame")
 picture.Name = "Picture"
-picture.BackgroundColor3 = C.slateDeep
+picture.BackgroundColor3 = C.skyDD
 picture.BorderSizePixel = 0
 picture.ClipsDescendants = true
-picture.Parent = sheet
-Style.corner(picture, Style.P.CornerWell)
-Style.stroke(picture, C.slateLine, 2, 0)
+picture.Size = UDim2.fromScale(1, 1)
+picture.Parent = refs.Map
 local canvas = Instance.new("Frame")
 canvas.Name = "Canvas"
 canvas.BackgroundTransparency = 1
@@ -131,148 +113,34 @@ local othersLayer = layer("Others", 3)
 local friendsLayer = layer("Friends", 4)
 local selfLayer = layer("You", 6)
 
--- + / - and ME in the window's top-right corner
-local zoomBar = Instance.new("Frame")
-zoomBar.Name = "Zoom"
-zoomBar.BackgroundTransparency = 1
-zoomBar.AnchorPoint = Vector2.new(1, 0)
-zoomBar.Position = UDim2.new(1, -8, 0, 8)
-zoomBar.Size = UDim2.fromOffset(40, 3 * 40 + 2 * 8)
-zoomBar.ZIndex = 20
-zoomBar.Parent = picture
-local zoomList = Instance.new("UIListLayout")
-zoomList.Padding = UDim.new(0, 8)
-zoomList.SortOrder = Enum.SortOrder.LayoutOrder
-zoomList.Parent = zoomBar
-local function zoomButton(text: string, name: string, order: number, kind: string): TextButton
-	local b = Style.button(zoomBar, text, kind, if #text > 1 then 15 else 24)
-	b.Name = name
-	b.LayoutOrder = order
-	b.Size = UDim2.fromOffset(40, 40)
-	b.ZIndex = 20
-	return b
-end
-local zoomIn = zoomButton("+", "ZoomIn", 1, "gold")
-local zoomOut = zoomButton("-", "ZoomOut", 2, "gold")
-local meButton = zoomButton("ME", "ZoomMe", 3, "purple")
-local zoomHint = Pad.chip(picture, { Enum.KeyCode.ButtonY, Enum.KeyCode.ButtonX }, "zoom")
-zoomHint.AnchorPoint = Vector2.new(1, 1)
-zoomHint.Position = UDim2.new(1, -8, 1, -8)
-zoomHint.ZIndex = 20
+-- + / - and ME over the window's right side
+local zoomIn, zoomOut, meButton =
+	refs.ZoomIn :: TextButton, refs.ZoomOut :: TextButton, refs.ZoomMe :: TextButton
 
--- the side column: the picked player's card over a key to the dots
-local side = Instance.new("Frame")
-side.Name = "Side"
-side.BackgroundTransparency = 1
-side.Size = UDim2.fromOffset(SIDE_W, 0)
-side.Parent = sheet
-
-local card = Style.card(side)
-card.Name = "Picked"
-card.Size = UDim2.fromOffset(SIDE_W, 150)
-local cardTag = Style.pill(card, "PLAYER", C.text)
-cardTag.Position = UDim2.fromOffset(14, 14)
-cardTag.TextSize = 13
-cardTag.Size = UDim2.fromOffset(0, 22)
-local cardLeader = Style.pill(card, "LEADER", C.yellow)
-cardLeader.TextSize = 13
-cardLeader.Size = UDim2.fromOffset(0, 22)
-cardLeader.Visible = false
-local cardName = Style.label(card, "", 28, F.display, C.text)
-cardName.Position = UDim2.fromOffset(14, 42)
-cardName.Size = UDim2.new(1, -28, 0, 36)
-cardName.TextXAlignment = Enum.TextXAlignment.Left
-cardName.TextTruncate = Enum.TextTruncate.AtEnd
-local cardCarWord = Style.label(card, "DRIVING", 13, F.heavy, C.dim)
-cardCarWord.Position = UDim2.fromOffset(14, 84)
-cardCarWord.Size = UDim2.new(1, -28, 0, 18)
-cardCarWord.TextXAlignment = Enum.TextXAlignment.Left
-local cardCar = Style.label(card, "", 22, F.display, C.yellow)
-cardCar.Position = UDim2.fromOffset(14, 102)
-cardCar.Size = UDim2.new(1, -28, 0, 30)
-cardCar.TextXAlignment = Enum.TextXAlignment.Left
-cardCar.TextTruncate = Enum.TextTruncate.AtEnd
-local cardEmpty = Style.label(card, "PICK A DOT ON THE MAP", 16, F.heavy, C.dim)
-cardEmpty.Size = UDim2.fromScale(1, 1)
-cardEmpty.TextWrapped = true
-
--- the key: what each mark means
-local legend = Instance.new("Frame")
-legend.Name = "Key"
-legend.BackgroundTransparency = 1
-legend.Size = UDim2.fromOffset(SIDE_W, 5 * 34)
-legend.Parent = side
-local legendList = Instance.new("UIListLayout")
-legendList.SortOrder = Enum.SortOrder.LayoutOrder
-legendList.Padding = UDim.new(0, 6)
-legendList.Parent = legend
-
-local function legendRow(order: number, text: string, draw: (Frame) -> ())
-	local row = Instance.new("Frame")
-	row.BackgroundTransparency = 1
-	row.Size = UDim2.fromOffset(SIDE_W, 28)
-	row.LayoutOrder = order
-	row.Parent = legend
-	local icon = Instance.new("Frame")
-	icon.BackgroundTransparency = 1
-	icon.Size = UDim2.fromOffset(28, 28)
-	icon.Parent = row
-	draw(icon)
-	local l = Style.label(row, text, 16, F.heavy, C.text)
-	l.Position = UDim2.fromOffset(40, 0)
-	l.Size = UDim2.new(1, -40, 1, 0)
-	l.TextXAlignment = Enum.TextXAlignment.Left
-end
-
--- a map pin (Config/CityMap.Pin) tinted `color`, its tip on the holder's spot
-local function pin(parent: Instance, size: number, color: Color3, fade: number): ImageLabel
-	local d = Style.image(parent, Cfg.Pin, color)
+-- the marks, from the pixel icon sheet: other players' pins (friends' are yellow), your arrow, the leader's crown
+local function pin(parent: Instance, size: number, friend: boolean, fade: number): ImageLabel
+	local d = Style.icon(parent, if friend then "pinf" else "pinw", size)
 	d.Name = "Pin"
-	d.AnchorPoint = Vector2.new(0.5, 1)
+	d.AnchorPoint = Vector2.new(0.5, 0.8)
 	d.Position = UDim2.fromOffset(0, 0)
-	d.Size = UDim2.fromOffset(size, size)
 	d.ImageTransparency = fade
 	return d
 end
 
 local function arrow(parent: Instance, size: number): ImageLabel
-	local a = Style.image(parent, Icons.Arrow, C.pink)
+	local a = Style.icon(parent, "arrowme", size)
 	a.Name = "Arrow"
 	a.AnchorPoint = Vector2.new(0.5, 0.5)
 	a.Position = UDim2.fromScale(0.5, 0.5)
-	a.Size = UDim2.fromOffset(size, size)
-	a.Rotation = 180 -- the picture points down; 180 points it north
 	return a
 end
 
 local function crown(parent: Instance, size: number): ImageLabel
-	local c = Style.image(parent, Icons.PassVIP)
+	local c = Style.icon(parent, "crown", size)
 	c.Name = "Crown"
-	c.ImageColor3 = Color3.new(1, 1, 1)
 	c.AnchorPoint = Vector2.new(0.5, 1)
-	c.Size = UDim2.fromOffset(size, size)
 	return c
 end
-
-legendRow(1, Loc.text("BoardYou"), function(f)
-	arrow(f, 26)
-end)
-legendRow(2, "FRIEND", function(f)
-	pin(f, 26, C.yellow, 0).Position = UDim2.fromScale(0.5, 1)
-end)
-legendRow(3, "PLAYER", function(f)
-	pin(f, 20, C.text, Cfg.OtherFade).Position = UDim2.fromScale(0.5, 0.9)
-end)
-legendRow(4, "EVENT LEADER", function(f)
-	local c = crown(f, 26)
-	c.Position = UDim2.fromScale(0.5, 1)
-end)
-legendRow(5, "LIVE EVENT", function(f)
-	local s = Style.image(f, Icons.Sign, Color3.new(1, 1, 1))
-	s.Size = UDim2.fromScale(1, 1)
-end)
-
----------------------------------------------------------------- key places and the event's spot
 
 local function placeLabel(parent: Instance, text: string, u: number, v: number): Frame
 	local holder = Instance.new("Frame")
@@ -281,18 +149,9 @@ local function placeLabel(parent: Instance, text: string, u: number, v: number):
 	holder.Position = UDim2.fromScale(u, v)
 	holder.Size = UDim2.fromOffset(0, 0)
 	holder.Parent = parent
-	local l = Style.label(holder, text, Cfg.PlaceText, F.display, C.text)
-	l.AnchorPoint = Vector2.new(0.5, 0.5)
-	l.AutomaticSize = Enum.AutomaticSize.XY
-	l.Size = UDim2.fromOffset(0, 0)
-	l.BackgroundColor3 = C.ink
-	l.BackgroundTransparency = 0.15
-	local pad = Instance.new("UIPadding")
-	pad.PaddingLeft = UDim.new(0, 7)
-	pad.PaddingRight = UDim.new(0, 7)
-	pad.PaddingTop = UDim.new(0, 4)
-	pad.PaddingBottom = UDim.new(0, 1)
-	pad.Parent = l
+	local words = Style.upper(Loc.source(text))
+	local w = Style.Kit.len(words) * 12
+	Style.text(holder, -w / 2, -6, w, 12, words, { al = "c" })
 	return holder
 end
 
@@ -310,9 +169,8 @@ eventPin.Visible = false
 eventPin.ZIndex = 5
 eventPin.Parent = canvas
 do
-	local s = Style.image(eventPin, Icons.Sign, Color3.new(1, 1, 1))
+	local s = Style.icon(eventPin, "trophy", Cfg.EventPin)
 	s.AnchorPoint = Vector2.new(0.5, 0.5)
-	s.Size = UDim2.fromOffset(Cfg.EventPin, Cfg.EventPin)
 	s.ZIndex = 5
 end
 
@@ -324,7 +182,7 @@ type Dot = {
 	mark: GuiObject, -- the pin or your arrow
 	size: number, -- the mark's size when not picked
 	pinned: boolean, -- a pin (tip on the spot), not your arrow (centred)
-	name: TextLabel,
+	name: GuiObject,
 	crown: ImageLabel,
 	-- where it slides from and to, and when the last update came
 	fromX: number,
@@ -394,27 +252,17 @@ local function makeDot(id: number, x: number, z: number, h: number): Dot
 	if you then
 		mark = arrow(holder, size)
 	else
-		mark = pin(
-			holder,
-			size,
-			if friend then C.yellow else C.text,
-			if friend then 0 else Cfg.OtherFade
-		)
+		mark = pin(holder, size, friend, if friend then 0 else Cfg.OtherFade)
 	end
 	-- a pin's name hangs under its tip and its crown sits on its head; your arrow is centred on your spot
 	local below = if you then size / 2 + 2 else 2
 	local top = if you then -size / 2 + 2 else -size + 2
-	local name = Style.label(
-		holder,
-		if p then p.DisplayName else "",
-		Cfg.NameText,
-		F.heavy,
-		if friend then C.yellow else C.text
-	)
-	Style.outline(name, 2)
-	name.AnchorPoint = Vector2.new(0.5, 0)
-	name.Position = UDim2.fromOffset(0, below)
-	name.Size = UDim2.fromOffset(200, Cfg.NameText + 4)
+	local nameText = Style.upper(if p then p.DisplayName else "")
+	local nameW = Style.Kit.len(nameText) * 12
+	local name = Style.text(holder, -nameW / 2, below + 3, nameW, 12, nameText, {
+		c = if friend then "y" else "w",
+		al = "c",
+	})
 	name.Visible = friend
 	local c = crown(holder, Cfg.Crown)
 	c.Position = UDim2.fromOffset(0, top)
@@ -521,12 +369,9 @@ local function setRing(id: number?)
 	for did, d in dots do
 		local want = did == id
 		if d.pinned then
-			local size = if want then d.size * Cfg.PickedGrow else d.size
-			d.mark.Size = UDim2.fromOffset(size, size)
 			local img = d.mark :: ImageLabel
 			img.ImageTransparency = if want or d.friend then 0 else Cfg.OtherFade
 			d.holder.ZIndex = if want then 2 else 1
-			d.crown.Position = UDim2.fromOffset(0, -size + 2)
 		end
 		d.name.Visible = d.friend or (want and did ~= player.UserId)
 	end
@@ -534,22 +379,18 @@ end
 
 local function refreshCard()
 	local p = selectedId and Players:GetPlayerByUserId(selectedId)
-	cardEmpty.Visible = p == nil
-	for _, o in { cardTag, cardName, cardCarWord, cardCar } do
-		o.Visible = p ~= nil
-	end
-	cardLeader.Visible = p ~= nil and p.UserId == leaderId
+	refs.Picked.Visible = p ~= nil
 	if not p then
 		return
 	end
 	local you = p == player
 	local friend = not you and friends[p.UserId] == true
-	cardTag.Text = if you then Loc.text("BoardYou") elseif friend then "FRIEND" else "PLAYER"
-	cardTag.BackgroundColor3 = if you then C.pink elseif friend then C.yellow else C.text
-	cardTag.TextColor3 = if you then C.text else C.ink
-	cardLeader.Position = UDim2.fromOffset(14 + cardTag.AbsoluteSize.X / Style.scale() + 6, 14)
-	cardName.Text = p.DisplayName
-	cardName.TextColor3 = if friend then C.yellow else C.text
+	local tag = if you
+		then Loc.text("BoardYou")
+		elseif p.UserId == leaderId then Loc.source("LEADER")
+		else nil
+	Style.setText(refs.PickedName, string.sub(p.DisplayName, 1, 16))
+	Style.setTextColour(refs.PickedName, if friend then "y" else "w")
 	-- driving their own car, riding in someone else's, or on foot
 	local d = dots[p.UserId]
 	local seated, rideId = false, nil
@@ -563,16 +404,17 @@ local function refreshCard()
 	local owner = if rideId then Players:GetPlayerByUserId(rideId) else (if seated then p else nil)
 	local carId = owner and owner:GetAttribute("VehicleId")
 	local car = typeof(carId) == "string" and Vehicles.ById[carId] or nil
-	-- the rider line is translated here (with the name in it); the fixed words AutoLocalize
-	cardCarWord.AutoLocalize = rideId == nil
+	local line
 	if rideId then
-		cardCarWord.Text = if owner
-			then Loc.text("MapRidingIn", { name = Loc.upper(owner.DisplayName) })
+		line = if owner
+			then Loc.text("MapRidingIn", { name = Loc.upper(string.sub(owner.DisplayName, 1, 12)) })
 			else Loc.text("MapRiding")
+	elseif car then
+		line = Loc.source("DRIVING") .. ": " .. Loc.source(car.name)
 	else
-		cardCarWord.Text = if car then "DRIVING" else "ON FOOT"
+		line = Loc.source("ON FOOT")
 	end
-	cardCar.Text = if car then string.upper(car.name) else ""
+	Style.setText(refs.PickedLine, if tag then tag .. " | " .. line else line)
 end
 
 local function pick(id: number?)
@@ -586,14 +428,16 @@ end
 local zoom = 1
 local panX, panY = 0, 0 -- the canvas's offset in the window, layout px
 
+-- the window is wider than it is tall; the square picture is as wide as the window at zoom 1, so it pans up
+-- and down from the start
 local function windowSize(): number
-	return picture.Size.X.Offset
+	return WINDOW_W
 end
 
 local function applyView()
 	local w = windowSize()
 	panX = Rules.clampPan(panX, zoom, w)
-	panY = Rules.clampPan(panY, zoom, w)
+	panY = math.clamp(panY, math.min(0, WINDOW_H - w * zoom), 0)
 	canvas.Size = UDim2.fromOffset(w * zoom, w * zoom)
 	canvas.Position = UDim2.fromOffset(panX, panY)
 end
@@ -603,7 +447,7 @@ local function zoomTo(z: number, ax: number?, ay: number?)
 	local w = windowSize()
 	z = math.clamp(z, Cfg.MinZoom, Cfg.MaxZoom)
 	panX = Rules.zoomAbout(panX, ax or w / 2, zoom, z)
-	panY = Rules.zoomAbout(panY, ay or w / 2, zoom, z)
+	panY = Rules.zoomAbout(panY, ay or WINDOW_H / 2, zoom, z)
 	zoom = z
 	applyView()
 end
@@ -612,7 +456,7 @@ end
 local function centreOn(u: number, v: number)
 	local w = windowSize()
 	panX = w / 2 - u * w * zoom
-	panY = w / 2 - v * w * zoom
+	panY = WINDOW_H / 2 - v * w * zoom
 	applyView()
 end
 
@@ -823,28 +667,10 @@ end
 
 ---------------------------------------------------------------- layout and drawing
 
--- the picture as big a square as fits, with the side column on its right
 local function layout()
-	local k = Style.scale()
-	local w = sheet.AbsoluteSize.X / k
-	local h = sheet.AbsoluteSize.Y / k
-	local bodyTop = Cfg.Header + GAP
-	local bodyH = h - bodyTop - GAP
-	local size = math.max(120, math.min(bodyH, w - SIDE_W - 3 * GAP))
-	local used = size + GAP + SIDE_W
-	local x0 = math.max(GAP, (w - used) / 2)
-	picture.Position = UDim2.fromOffset(x0, bodyTop)
-	picture.Size = UDim2.fromOffset(size, size)
+	modal.place()
 	applyView()
-	side.Position = UDim2.fromOffset(x0 + size + GAP, bodyTop)
-	side.Size = UDim2.fromOffset(SIDE_W, size)
-	legend.Position = UDim2.fromOffset(0, card.Size.Y.Offset + GAP)
-	hint.Visible = w > 760
-	hint.Text = if UserInputService.TouchEnabled
-		then "Tap a dot to see who it is"
-		else "Click a dot to see who it is"
 end
-sheet:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
 
 local lastCard = 0
 local lastDraw = os.clock()
@@ -915,6 +741,8 @@ function CityMap.open()
 	drawing = RunService.RenderStepped:Connect(draw)
 	draw()
 	pick(selectedId or player.UserId)
+	-- the window shows a band of the square picture: start on the band you are in
+	centreOnPlayer(player.UserId)
 end
 
 function CityMap.close()

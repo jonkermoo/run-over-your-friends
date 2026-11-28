@@ -872,4 +872,19 @@ return function(check: (string, boolean) -> ())
 			note = "VUELVE MAÑANA: EL DÍA 2 PAGA $500",
 		})
 	)
+
+	sheet(
+		"sheet: city map",
+		SheetSpec.cityMap({
+			sub = "HAZ CLIC EN UN PUNTO PARA VER QUIÉN ES",
+			legend = {
+				{ icon = "arrowme", label = "TÚ" },
+				{ icon = "pinf", label = "AMIGO" },
+				{ icon = "pinw", label = "JUGADOR" },
+				{ icon = "crown", label = "LÍDER DEL EVENTO" },
+				{ icon = "trophy", label = "EVENTO EN VIVO" },
+			},
+			me = "YO",
+		})
+	)
 end
