@@ -491,6 +491,7 @@ end
 
 local stepStarted = os.clock()
 local stepEntered = os.clock()
+local eventWaitFrom: number? = nil -- seconds to the next event when the event step's wait first showed
 local lastStep = -1
 local lastCount = 0
 local tipsShown: { [string]: boolean } = {}
@@ -968,7 +969,9 @@ local function update()
 		local event = eventOf(workspace:GetAttribute("EventKey"))
 		local endsAt = workspace:GetAttribute("EventEndsAt")
 		local left = if typeof(endsAt) == "number" then endsAt - workspace:GetServerTimeNow() else 0
-		local waited = os.clock() - stepEntered
+		if phase ~= "quiet" then
+			eventWaitFrom = nil
+		end
 		if phase == "live" and event then
 			say(goalText, Loc.msg("GuideEventLive", { event = Loc.src(event.title) }))
 			barFill.Size = UDim2.fromScale(1, 1)
@@ -983,7 +986,10 @@ local function update()
 				goalText,
 				Loc.msg("GuideEventNext", { time = clock(left + EventConfig.WarnSeconds) })
 			)
-			barFill.Size = UDim2.fromScale(math.clamp(waited / Onboarding.EventWait, 0, 1), 1)
+			-- the bar fills as the event's own clock runs down, from what was left when it first showed
+			local toStart = left + EventConfig.WarnSeconds
+			eventWaitFrom = math.max(eventWaitFrom or toStart, toStart, 1)
+			barFill.Size = UDim2.fromScale(math.clamp(1 - toStart / eventWaitFrom, 0, 1), 1)
 		end
 		local signs = playerGui:FindFirstChild("EventBanner")
 		local sign = signs and signs:FindFirstChild("Sign") :: GuiObject?

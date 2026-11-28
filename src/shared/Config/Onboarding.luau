@@ -92,7 +92,9 @@ return table.freeze({
 	SpawnCrowd = 12, -- NPCs that always hang around the spawn plaza
 	HintAfter = 20, -- seconds stuck on a step before the hint pulses
 	SkipAfter = 10, -- seconds on a step before its SKIP button shows
-	EventWait = 45, -- seconds the event step waits while no event is live or about to start, then ends itself
+	-- the event step waits for the next event (its card counts down the event's own clock). Only if none has
+	-- come after this long (events switched off, a stuck schedule) does the step end itself
+	EventWait = 600,
 	-- markers: GUI pixels kept clear for the off-screen pointer (menu strip on top, speedometer below)
 	EdgeMargins = table.freeze({ left = 70, top = 150, right = 70, bottom = 130 }),
 	EdgeBox = 120, -- layout px: the edge pointer's size, kept off the controls card and speedometer (Rules/Clear)
