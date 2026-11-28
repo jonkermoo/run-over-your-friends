@@ -122,25 +122,4 @@ return table.freeze({
 	OpenFrom = 0.9, -- a sheet or pop-up opens from this scale
 	OpenTime = 0.15,
 	PressDrop = 3, -- a key's face drops this far while pressed
-
-	-- older screens still built with the light-card kit (removed as each screen moves to the pixel kit)
-	CornerTile = 6,
-	CornerSmall = 3,
-	CornerButton = 6,
-	CornerWell = 6,
-	Sheet = table.freeze({ 920, 500 }),
-	SheetPad = table.freeze({ 84, 18, 18 }),
-	SheetGap = 18,
-	CloseSize = 48,
-	CloseInset = 33,
-	WellPad = 9,
-	WellFade = 24,
-	CardGap = 9,
-	Tab = table.freeze({ 198, 54 }),
-	TabGap = 9,
-	TabText = 12,
-	ScrollBar = 6,
-	MainButton = table.freeze({ 384, 60 }),
-	MainText = 24,
-	Bar = 21,
 })

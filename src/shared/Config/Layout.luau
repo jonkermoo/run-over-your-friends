@@ -23,7 +23,7 @@ return table.freeze({
 	-- it alone shrinks to fit
 	SheetMargin = 6,
 
-	-- the menu sheets (Style.P.Sheet, 880 x 460) sit in the middle of the screen, kept between these margins
+	-- the menu sheets (Shared/Ui/SheetSpec, 921 x 501) sit in the middle of the screen, kept between these margins
 	-- (their titles poke 34 px above the card) (Rules/Layout.sheetCentre)
 	SheetTop = 48,
 	SheetBottom = 18,

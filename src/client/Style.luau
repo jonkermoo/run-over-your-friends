@@ -1629,14 +1629,8 @@ function Style.money(n: number): string
 end
 
 ---------------------------------------------------------------------------------------------------------------
--- The older kit's helpers, for screens not yet rebuilt as kit trees. They draw in the pixel look (square corners,
--- ink borders, Press Start 2P) but keep their old sizes; each goes away with the last screen that uses it.
-
-Style.SHADOW = P.Shadow
-
-function Style.corner(_obj: Instance, _radius: number): UICorner
-	return Instance.new("UICorner")
-end
+-- Plain helpers for labels in the world (boards, name tags, event props, the guide's arrows): text in the pixel
+-- font, an ink edge, a picture, a bar. Screens are kit trees (above), not these.
 
 function Style.stroke(
 	obj: Instance,
@@ -1654,36 +1648,8 @@ function Style.stroke(
 	return s
 end
 
+-- world labels once had a drop shadow; the ink edge does that job now
 function Style.shadow(_obj: GuiObject, _color: Color3?, _offset: number?) end
-function Style.setShadow(_obj: GuiObject, _color: Color3) end
-function Style.laneGaps(_back: Frame, _behind: Color3) end
-
-function Style.gradient(obj: Instance, top: Color3, bottom: Color3): UIGradient
-	if obj:IsA("GuiObject") then
-		obj.BackgroundColor3 = WHITE
-	end
-	local g = obj:FindFirstChildOfClass("UIGradient") or Instance.new("UIGradient")
-	g.Rotation = 90
-	g.Color = ColorSequence.new(top, bottom)
-	g.Parent = obj
-	return g
-end
-
-function Style.surface(obj: GuiObject, c: Color3, _radius: number?): GuiObject
-	obj.BackgroundColor3 = c
-	obj.BackgroundTransparency = 0
-	obj.BorderSizePixel = 0
-	local outline = (obj:FindFirstChild("Outline") or Style.stroke(obj, C.ink, B)) :: UIStroke
-	outline.Name = "Outline"
-	return obj
-end
-
-function Style.select(obj: GuiObject, on: boolean)
-	local outline = obj:FindFirstChild("Outline") :: UIStroke?
-	if outline then
-		outline.Color = if on then WHITE else C.ink
-	end
-end
 
 function Style.label(
 	parent: Instance,
@@ -1702,15 +1668,6 @@ function Style.label(
 	return l
 end
 
-function Style.fitText(l: TextLabel | TextButton, padX: number, padY: number)
-	local function fit()
-		local s = currentScale
-		l.Size = UDim2.fromOffset(l.TextBounds.X / s + padX * 2, l.TextBounds.Y / s + padY * 2)
-	end
-	l:GetPropertyChangedSignal("TextBounds"):Connect(fit)
-	fit()
-end
-
 function Style.outline(l: TextLabel | TextButton, thickness: number?): UIStroke
 	local s = (l:FindFirstChild("TextStroke") or Instance.new("UIStroke")) :: UIStroke
 	s.Name = "TextStroke"
@@ -1721,69 +1678,6 @@ function Style.outline(l: TextLabel | TextButton, thickness: number?): UIStroke
 	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
 	s.Parent = l
 	return s
-end
-
-function Style.title(parent: Instance, text: string, size: number): TextLabel
-	local l = Style.label(parent, text, size, F.display, C.text)
-	Style.outline(l)
-	return l
-end
-
-function Style.panel(parent: Instance, _radius: number?, transparency: number?): Frame
-	local f = Instance.new("Frame")
-	f.BackgroundColor3 = C.sky2
-	f.BackgroundTransparency = transparency or 0
-	f.BorderSizePixel = 0
-	f.Parent = parent
-	Style.stroke(f, C.ink, B).Name = "Outline"
-	return f
-end
-
-function Style.well(parent: Instance, _radius: number?): Frame
-	local f = Instance.new("Frame")
-	f.BackgroundColor3 = C.skyD
-	f.BorderSizePixel = 0
-	f.Parent = parent
-	Style.stroke(f, C.ink, B).Name = "Ring"
-	return f
-end
-
-local KINDS: { [string]: string } = {
-	red = "r",
-	orange = "o",
-	gold = "o",
-	amber = "o",
-	green = "g",
-	blue = "b",
-	purple = "b",
-	dark = "gy",
-	steel = "gy",
-	done = "gy",
-}
-
-function Style.setKind(b: GuiObject, kind: string)
-	local face, _, _, tx = keyColours(KINDS[kind] or "g")
-	Style.surface(b, face)
-	if b:IsA("TextButton") then
-		b.TextColor3 = tx
-	end
-end
-
-function Style.button(parent: Instance, text: string, kind: string?, size: number?): TextButton
-	local b = Instance.new("TextButton")
-	b.AutoButtonColor = false
-	b.Text = text
-	b.TextSize = size or 18
-	b.FontFace = F.display
-	b.Parent = parent
-	Style.setKind(b, kind or "green")
-	return b
-end
-
-function Style.quietButton(parent: Instance, text: string): TextButton
-	local b = Style.button(parent, text, "steel", 18)
-	b.Size = UDim2.fromOffset(240, 42)
-	return b
 end
 
 function Style.bar(parent: Instance, color: Color3?): (Frame, Frame)
@@ -1801,35 +1695,6 @@ function Style.bar(parent: Instance, color: Color3?): (Frame, Frame)
 	fill.BackgroundColor3 = color or C.yellow
 	fill.Parent = back
 	return back, fill
-end
-
-function Style.setBarColor(fill: Frame, c: Color3)
-	fill.BackgroundColor3 = c
-end
-
-function Style.dashes(
-	parent: Instance,
-	_color: Color3?,
-	vertical: boolean?,
-	thickness: number?
-): Frame
-	local t = thickness or 3
-	local line = Instance.new("Frame")
-	line.Name = "Dashes"
-	line.BackgroundTransparency = 1
-	line.Size = if vertical then UDim2.new(0, t, 1, 0) else UDim2.new(1, 0, 0, t)
-	line.Parent = parent
-	return line
-end
-
-function Style.hazard(parent: Instance, _width: number, height: number): Frame
-	local bandFrame = Instance.new("Frame")
-	bandFrame.Name = "Hazard"
-	bandFrame.BackgroundTransparency = 1
-	bandFrame.Size = UDim2.new(1, 0, 0, height)
-	bandFrame.Visible = false
-	bandFrame.Parent = parent
-	return bandFrame
 end
 
 function Style.image(parent: Instance, id: number, color: Color3?): ImageLabel
@@ -1855,44 +1720,5 @@ function Style.pill(parent: Instance, text: string, color: Color3?): TextLabel
 	pad.Parent = p
 	return p
 end
-
-function Style.badge(parent: GuiObject, text: string): TextLabel
-	local b = Style.pill(parent, text, C.red)
-	b.Name = "Badge"
-	b.AnchorPoint = Vector2.new(0.5, 0.5)
-	b.Position = UDim2.new(1, -3, 0, 3)
-	b.ZIndex = parent.ZIndex + 5
-	return b
-end
-
-function Style.closeX(card: GuiObject, onClose: () -> ()): TextButton
-	local x = Style.button(card, "X", "red", 24)
-	x.Name = "CloseX"
-	x.AnchorPoint = Vector2.new(0.5, 0.5)
-	x.Position = UDim2.new(1, -P.CloseInset, 0, P.CloseInset)
-	x.Size = UDim2.fromOffset(P.CloseSize, P.CloseSize)
-	x.ZIndex = card.ZIndex + 10
-	Style.onTap(x, onClose)
-	return x
-end
-
-function Style.cardTitle(card: GuiObject, text: string, _icon: string?): Frame
-	local t = Instance.new("Frame")
-	t.Name = "Title"
-	t.BackgroundTransparency = 1
-	t.Position = UDim2.fromOffset(18, 18)
-	t.Size = UDim2.fromOffset(600, 30)
-	t.ZIndex = card.ZIndex + 4
-	t.Parent = card
-	local l = Style.title(t, text, 30)
-	l.Name = "Text"
-	l.TextXAlignment = Enum.TextXAlignment.Left
-	l.Size = UDim2.fromScale(1, 1)
-	return t
-end
-
-function Style.liftTitle(_card: GuiObject, _title: TextLabel, _icon: string?) end
-
-Style.card = Style.well
 
 return Style

@@ -686,33 +686,6 @@ do
 	)
 	check("route: past the end stays at the end", select(1, Route.at(path, path.length + 50)) == xe)
 end
-do
-	-- the event sign never touches the menu strip, at any screen width, while it shares the strip's row
-	local menu = { left = 14, top = 8, right = 14 + 560, bottom = 8 + 46 }
-	local clear = true
-	for screenW = 320, 2600, 5 do
-		for _, w in { 112, 250, 320, 360 } do
-			for _, h in { 42, 62 } do
-				local y = EventRules.signTop(8, h, w, screenW, menu, 8)
-				local left = screenW / 2 - w / 2
-				clear = clear and (y >= menu.bottom + 8 or left >= menu.right + 8)
-			end
-		end
-	end
-	check("event sign: clear of the menu strip at every width", clear)
-	check(
-		"event sign: stays put on a wide screen",
-		EventRules.signTop(8, 42, 360, 2000, menu, 8) == 8
-	)
-	check(
-		"event sign: stays put in the top bar",
-		EventRules.signTop(-50, 42, 360, 800, menu, 8) == -50
-	)
-	check(
-		"event sign: stays put with the menu hidden",
-		EventRules.signTop(8, 42, 360, 800, nil, 8) == 8
-	)
-end
 local evKeys = {}
 for _, e in EventConfig.List do
 	evKeys[e.key] = true
