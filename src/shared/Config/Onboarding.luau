@@ -26,17 +26,18 @@ local Offer = table.freeze({
 return table.freeze({
 	Steps = Steps,
 	Offer = Offer,
-	-- the event step comes before the buy step since 2026-11-24: the finish bonus is paid as the lessons end, so
-	-- the last step is spending it on a car. Since 2026-11-25 the garage tour runs right before that, as the bonus
-	-- lands (it lost 65% of players when it came after the smash step)
+	-- since 2026-11-28 the event is the last step: the garage tour and the buy come first, so a new player has
+	-- seen the garage and spent the bonus before being asked to wait for an event (before that the event came
+	-- ahead of the tour: 2026-11-24, 2026-11-25). The tour still must not follow the smash step directly (it
+	-- lost 65% of players there)
 	Order = table.freeze({
 		Steps.Spawn,
 		Steps.Hits,
 		Steps.Smash,
 		Steps.Goal,
-		Steps.Event,
 		Steps.Garage,
 		Steps.Buy,
+		Steps.Event,
 	}),
 	BonusAt = Steps.Garage, -- the finish bonus is paid as a player who said yes reaches this step
 	-- saved steps no longer in Order, and where they go: 3 meant "save for the next car", 4 was "take a ramp"
@@ -80,7 +81,7 @@ return table.freeze({
 		[Steps.Goal] = "FIRST GOAL CLAIMED!",
 		[Steps.Event] = "YOU JOINED AN EVENT!",
 	}),
-	-- paid once, the first time the tutorial reaches its last step (or its end) after a yes: enough with the
+	-- paid once, the first time the tutorial reaches BonusAt (the garage tour) or later after a yes: enough with the
 	-- step rewards for the first real car (the Sedan, Config/Economy RookieUntil)
 	FinishBonus = 1250,
 	OfferDelay = 1, -- seconds after the data is ready before the offer shows, so the screen has settled

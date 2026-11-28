@@ -2,10 +2,10 @@
 -- First session: a new player is first asked whether they want the tutorial (a big offer card with the finish
 -- bonus on it, client/TutorialOffer); "No thanks" ends it, asks once more on a later join, and leaves a TUTORIAL
 -- tab in the menu strip that starts it again. The tutorial: start in the starter car (the server spawns it; the
--- garage if that fails), run over three people (bonus and confetti), smash a building, a garage tour (car page,
--- upgrades, paint, decals, the next car; client/Guide), finish a short first goal (a few more hits, then a big
--- CLAIM pop-up that claims itself if left alone), join an event, then the finish bonus (Config/Onboarding
--- FinishBonus) and a last step to spend it on a car. The
+-- garage if that fails), run over three people (bonus and confetti), smash a building, finish a short first goal
+-- (a few more hits, then a big CLAIM pop-up that claims itself if left alone), then the finish bonus
+-- (Config/Onboarding FinishBonus) with a garage tour (your car, the next car; client/Guide), a step to spend
+-- it on a car, and last, join an event (Config/Onboarding Order). The
 -- step is saved in the profile and shown as the player attribute "Tutorial"; "TutorialCount" counts toward the
 -- step (hits, building pieces) and "TutorialClaim" is set while the first goal waits to be claimed. The client
 -- draws the job card, markers, hints and the CLAIM pop-up. Things done before their step comes up
@@ -162,7 +162,7 @@ local function payBonus(player: Player): boolean
 	)
 	Analytics.tutorialOffer(player, "RewardPaid", sessionOf(player).where, Onboarding.FinishBonus)
 	Net.remote("Celebrate")
-		:FireClient(player, "TUTORIAL COMPLETE!", Loc.msg("FinishBonusSub", { n = BONUS_TEXT }))
+		:FireClient(player, "BONUS!", Loc.msg("FinishBonusSub", { n = BONUS_TEXT }))
 	refreshOffer(player)
 	return true
 end
@@ -193,7 +193,7 @@ local function moveOn(player: Player, from: number)
 	if landing == Steps.Done and not paid then
 		Net.remote("Celebrate"):FireClient(
 			player,
-			"YOU'RE ALL SET!",
+			"TUTORIAL COMPLETE!",
 			"The whole city is yours now. Check GOALS for more cash!"
 		)
 	end

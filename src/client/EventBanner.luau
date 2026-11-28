@@ -146,8 +146,8 @@ local function update()
 		return
 	end
 	local left = endsAt - workspace:GetServerTimeNow()
-	-- a player still early in the tutorial isn't interrupted by the big title (the sign still shows it);
-	-- from the tutorial's event step on, it plays
+	-- a player in the tutorial isn't interrupted by the big title (the sign still shows it); from the
+	-- tutorial's event step, its last, the title plays
 	local step = (player:GetAttribute("Tutorial") or 0) :: number
 	local inTutorial = not OnboardingRules.reached(step, Onboarding.Steps.Event, Onboarding)
 	if phase == "live" and (lastPhase ~= "live" or lastKey ~= key) and not inTutorial then

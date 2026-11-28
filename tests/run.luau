@@ -2811,7 +2811,7 @@ do
 		local none = { pieces = 0, ownsExtra = false }
 		local spawnN, total = Rules.stepNumber(S.Spawn, Config)
 		local hitsN = Rules.stepNumber(S.Hits, Config)
-		local lastN = Rules.stepNumber(S.Buy, Config)
+		local lastN = Rules.stepNumber(S.Event, Config)
 		check(
 			"tutorial: steps count from the first one you play (the spawn shares 1), the last is the total",
 			spawnN == 1
@@ -2873,9 +2873,9 @@ do
 			at = Rules.after(at, Config)
 		end
 		check(
-			"tutorial: the steps run spawn, hits, smash, goal, event, garage tour, buy",
+			"tutorial: the steps run spawn, hits, smash, goal, garage tour, buy, event",
 			table.concat(order, ",")
-				== table.concat({ S.Spawn, S.Hits, S.Smash, S.Goal, S.Event, S.Garage, S.Buy }, ",")
+				== table.concat({ S.Spawn, S.Hits, S.Smash, S.Goal, S.Garage, S.Buy, S.Event }, ",")
 		)
 		check(
 			"tutorial: the garage tour has a new number, never an old or retired one",
@@ -2895,14 +2895,15 @@ do
 		check("tutorial: too few pieces don't pass the smash step", landing == S.Smash)
 		landing, passed = Rules.landing(S.Buy, { pieces = 0, ownsExtra = true }, Config)
 		check(
-			"tutorial: a car bought early passes the buy step, the last one",
-			landing == S.Done and #passed == 1
+			"tutorial: a car bought early passes the buy step and lands on the event, the last one",
+			landing == S.Event and #passed == 1 and Rules.after(S.Event, Config) == S.Done
 		)
 		check(
 			"tutorial: reached follows the order, not the numbers",
-			Rules.reached(S.Garage, S.Event, Config)
+			Rules.reached(S.Event, S.Garage, Config)
 				and not Rules.reached(S.Goal, S.Garage, Config)
-				and Rules.reached(S.Buy, S.Event, Config)
+				and Rules.reached(S.Event, S.Buy, Config)
+				and not Rules.reached(S.Buy, S.Event, Config)
 				and not Rules.reached(S.Hits, S.Goal, Config)
 				and Rules.reached(S.Done, S.Goal, Config)
 				and not Rules.reached(0, S.Goal, Config)
@@ -2939,7 +2940,8 @@ do
 				and Rules.bonusDue(O.Accepted, S.Garage, false, Config)
 				and Rules.bonusDue(O.Accepted, S.Buy, false, Config)
 				and Rules.bonusDue(O.Accepted, S.Done, false, Config)
-				and not Rules.bonusDue(O.Accepted, S.Event, false, Config)
+				and Rules.bonusDue(O.Accepted, S.Event, false, Config)
+				and not Rules.bonusDue(O.Accepted, S.Goal, false, Config)
 				and not Rules.bonusDue(O.Accepted, S.Buy, true, Config)
 				and not Rules.bonusDue(O.DeclinedOnce, S.Done, false, Config)
 				and not Rules.bonusDue(O.Old, S.Done, false, Config)
