@@ -2,8 +2,8 @@
 -- The first-join tutorial offer: a big card in the middle of a dimmed screen, the finish bonus on it, a huge
 -- START TUTORIAL and a small NO THANKS. It shows while the player attribute "TutorialOffer" is set (by
 -- server/Onboarding: a new player, or the join after one "No thanks") and holds every other pop-up back until
--- it's answered (Popups.addBusy). Also the menu strip's TUTORIAL tab (made by client/Hud, named TutorialButton),
--- shown while "TutorialTab" is set: it starts the tutorial again.
+-- it's answered (Popups.addBusy). Also the START TUTORIAL key at the top of the HUD's right column (named
+-- TutorialButton), shown while "TutorialTab" is set: it starts the tutorial again.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -190,21 +190,22 @@ local function refresh()
 	end
 end
 
--- the menu strip's TUTORIAL tab (client/Hud makes it hidden; it only shows after a "No thanks")
+-- after a "No thanks": a START TUTORIAL key at the top of the HUD's right column (client/HudGroups)
 local function bindTab()
-	local hud = player:WaitForChild("PlayerGui"):WaitForChild("Hud", 30)
-	local tab = hud and hud:FindFirstChild("TutorialButton", true) :: TextButton?
-	if not tab then
-		return
-	end
+	local right = require(script.Parent.HudGroups).right
 	local function showTab()
-		tab.Visible = player:GetAttribute("TutorialTab") == true
+		right.set(
+			"tutorial",
+			if player:GetAttribute("TutorialTab") == true
+				then { title = "NEW HERE?", button = "START TUTORIAL" }
+				else nil
+		)
 	end
 	player:GetAttributeChangedSignal("TutorialTab"):Connect(showTab)
 	showTab()
-	Style.onTap(tab, function()
-		if tab.Visible then
-			tab.Visible = false
+	right.onTap("TutorialButton", function()
+		if player:GetAttribute("TutorialTab") == true then
+			right.set("tutorial", nil)
 			Net.waitFor("TutorialOffer"):FireServer("Restart")
 		end
 	end)

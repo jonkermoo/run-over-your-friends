@@ -1,7 +1,7 @@
 --!strict
--- Screen UI: money and pop-ups, the speedometer with jet and thruster meters, the garage (3D previews,
--- stats, buy and spawn), the store (passes, group reward) and the phone driving buttons.
--- Every visual comes from Style.
+-- Screen UI: the driving HUD (cash, menu keys, toasts, the speed, the controls card, the car card with its
+-- meters and keys, the phone's touch buttons), the garage (3D previews, stats, buy and spawn) and the store
+-- (passes, group reward). The HUD pieces are kit trees from Shared.Ui.HudSpec, built with Style.
 
 local GroupService = game:GetService("GroupService")
 local GuiService = game:GetService("GuiService")
@@ -21,8 +21,9 @@ local DriveHudRules = require(ReplicatedStorage.Shared.Rules.DriveHud)
 local DailyRules = require(ReplicatedStorage.Shared.Rules.Daily)
 local Economy = require(ReplicatedStorage.Shared.Config.Economy)
 local GarageRules = require(ReplicatedStorage.Shared.Rules.Garage)
-local HudLayout = require(ReplicatedStorage.Shared.Config.HudLayout)
+local HudSpec = require(ReplicatedStorage.Shared.Ui.HudSpec)
 local Icons = require(ReplicatedStorage.Shared.Config.Icons)
+local Kit = require(ReplicatedStorage.Shared.Ui.Kit)
 local LayoutConfig = require(ReplicatedStorage.Shared.Config.Layout)
 local LayoutRules = require(ReplicatedStorage.Shared.Rules.Layout)
 local Onboarding = require(ReplicatedStorage.Shared.Config.Onboarding)
@@ -32,9 +33,11 @@ local Products = require(ReplicatedStorage.Shared.Config.Products)
 local SmashConfig = require(ReplicatedStorage.Shared.Config.Smash)
 local SocialConfig = require(ReplicatedStorage.Shared.Config.Social)
 local SocialRules = require(ReplicatedStorage.Shared.Rules.Social)
+local TrialConfig = require(ReplicatedStorage.Shared.Config.Trial)
 local Vehicles = require(ReplicatedStorage.Shared.Config.Vehicles)
 local Cockpit = require(script.Parent.Cockpit)
 local Drive = require(script.Parent.Drive)
+local HudGroups = require(script.Parent.HudGroups)
 local PaintPicker = require(script.Parent.PaintPicker)
 local Pad = require(script.Parent.Pad)
 local Popups = require(script.Parent.Popups)
@@ -45,145 +48,129 @@ local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui") :: PlayerGui
 
 local Hud = {}
-Hud.onGoals = nil :: (() -> ())? -- set by the goals sheet; the GOALS tab calls it
+Hud.onGoals = nil :: (() -> ())? -- set by the goals sheet; the GOALS key calls it
 Hud.onMenu = nil :: (() -> ())? -- set by the goals sheet; called when the garage or store opens
-Hud.onMap = nil :: (() -> ())? -- set by the city map; the MAP tab calls it
-Hud.mapOpen = nil :: (() -> boolean)? -- set by the city map; the MAP tab is painted while it's open
+Hud.onMap = nil :: (() -> ())? -- set by the city map; the MAP key calls it
+Hud.mapOpen = nil :: (() -> boolean)? -- set by the city map; the MAP key is painted while it's open
 local C, F = Style.colors, Style.fonts
 local money = Style.money
 
-local gui = Instance.new("ScreenGui")
-gui.Name = "Hud"
-gui.ResetOnSpawn = false
-gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-gui.Parent = playerGui
-Style.fit(gui)
+local gui = Style.gui("Hud", 0)
+local TOUCH = HudGroups.touch()
 
----------------------------------------------------------------- money and pop-ups
+---------------------------------------------------------------- money and toasts
 
--- the driving HUD's groups (client/HudGroups): cash and menu on the left, a column on the right, toasts bottom left
-local groups = require(script.Parent.HudGroups).build(gui)
-local moneyBox = groups.cash
-local moneyScale = groups.cashScale
-local moneyLabel = groups.cashLabel
-local feed = groups.toasts
-local feedItems: { GuiObject } = {}
+-- the driving HUD's groups (client/HudGroups): cash and menu on the left, the right column's panels
+local groups = HudGroups.build(gui)
+local right = HudGroups.right
 
--- bottom left: the friend bonus line while Roblox friends are in the server (the toasts stack above it)
-local friendChip = Style.toast(gui, C.green, "people", "", true)
-friendChip.Name = "FriendChip"
-friendChip.AnchorPoint = Vector2.new(0, 1)
-friendChip.Position = UDim2.new(0, HudLayout.Toasts[1], 1, -HudLayout.Toasts[2])
-friendChip.Visible = false
-local function refreshFriends()
-	local n = (player:GetAttribute("Friends") or 0) :: number
-	local pct =
-		SocialRules.friendPercent(n, SocialConfig.FriendBonusPer, SocialConfig.FriendBonusMax)
-	Loc.set(
-		friendChip:FindFirstChild("Text") :: TextLabel,
-		if n == 1 then "FriendsHere1" else "FriendsHere",
-		{ n = n, pct = pct }
-	)
-	friendChip.Visible = n > 0
-	Hud.placeToasts()
+-- toasts: top centre under the event sign, the newest on top, a couple at once (Shared.Ui.HudSpec)
+local toasts: { { obj: GuiObject, node: Kit.Node } } = {}
+local TOAST_ICONS = { goal = "flag", big = "coin", social = "people", info = "boom" }
+local TOAST_HOLD = { goal = 3, big = 2.4, social = 2.6, info = 2.4 }
+
+local function placeToasts()
+	local y = HudSpec.toastTop(TOUCH, Style.scale())
+	for _, t in toasts do
+		Style.pin(t.obj, 0.5, 0, t.node.x, y)
+		y += t.node.h + (HudSpec.ToastPitch - 54)
+	end
 end
+Style.onLayout(placeToasts)
 
--- the toasts and the friend line stack above whatever sits at the bottom left (the controls card or KEYS chip)
-local bottomLeft: { GuiObject } = {}
-function Hud.placeToasts()
-	local base = HudLayout.Toasts[2]
-	for _, g in bottomLeft do
-		if g.Visible then
-			base = math.max(base, HudLayout.Toasts[2] + g.Size.Y.Offset + HudLayout.ToastGap)
+local function dropToast(obj: GuiObject)
+	for i, t in toasts do
+		if t.obj == obj then
+			table.remove(toasts, i)
+			break
 		end
 	end
-	friendChip.Position = UDim2.new(0, HudLayout.Toasts[1], 1, -base)
-	local up = if friendChip.Visible then HudLayout.ToastSmall + HudLayout.ToastGap else 0
-	feed.Position = UDim2.new(0, HudLayout.Toasts[1], 1, -base - up)
+	obj:Destroy()
+	placeToasts()
 end
 
-local function fadeOut(obj: GuiObject, seconds: number)
-	local info = TweenInfo.new(seconds)
-	for _, d in { obj, table.unpack(obj:GetDescendants()) } do
-		if d:IsA("TextLabel") then
-			TweenService:Create(d, info, { TextTransparency = 1, BackgroundTransparency = 1 })
-				:Play()
-		elseif d:IsA("ImageLabel") then
-			TweenService:Create(d, info, { ImageTransparency = 1 }):Play()
-		elseif d:IsA("Frame") and d.BackgroundTransparency < 1 then
-			TweenService:Create(d, info, { BackgroundTransparency = 1 }):Play()
-		elseif d:IsA("UIStroke") or d:IsA("UIShadow") then
-			TweenService:Create(d, info, { Transparency = 1 }):Play()
-		end
+local function pushToast(icon: string, text: string, amount: string?, hold: number)
+	local w = Style.screen()
+	local node = HudSpec.toast(icon, Style.upper(text), amount, TOUCH, HudSpec.toastRoom(w))
+	local obj = Style.build(gui, node)
+	obj.ZIndex = 20
+	local face = obj:FindFirstChild("Face") :: GuiObject?
+	if face then
+		face.Active = false -- a toast never takes a tap meant for the game
 	end
-end
-
--- toasts stack upward from the bottom left, the newest at the bottom
-local function pushFeed(item: GuiObject, hold: number, height: number)
-	local h = height + HudLayout.ToastGap
-	for _, other in feedItems do
-		TweenService:Create(other, TweenInfo.new(0.18, Enum.EasingStyle.Quad), {
-			Position = other.Position - UDim2.fromOffset(0, h),
-		}):Play()
+	table.insert(toasts, 1, { obj = obj, node = node })
+	local most = if TOUCH then HudSpec.ToastMax.touch else HudSpec.ToastMax.desk
+	while #toasts > most do
+		toasts[#toasts].obj:Destroy()
+		table.remove(toasts)
 	end
-	table.insert(feedItems, item)
-	local scale = Instance.new("UIScale")
-	scale.Scale = 0.4
-	scale.Parent = item
-	TweenService:Create(scale, TweenInfo.new(0.22, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+	placeToasts()
+	-- it drops in from a little higher
+	local pop = Instance.new("UIScale")
+	pop.Scale = Style.P.OpenFrom
+	pop.Parent = obj
+	TweenService:Create(pop, TweenInfo.new(Style.P.OpenTime), { Scale = 1 }):Play()
 	task.delay(hold, function()
-		fadeOut(item, 0.4)
-		task.delay(0.45, function()
-			local i = table.find(feedItems, item)
-			if i then
-				table.remove(feedItems, i)
-			end
-			item:Destroy()
-		end)
+		if obj.Parent then
+			dropToast(obj)
+		end
 	end)
 end
 
--- one toast: its colour, its icon (Config/Icons cell), small for money gains
-local function plate(text: string, fill: Color3, icon: string?, small: boolean?): Frame
-	local t = Style.toast(feed, fill, icon, text, small)
-	t.AnchorPoint = Vector2.new(0, 1)
-	t.Position = UDim2.fromScale(0, 1)
-	return t
+-- the money a hit just paid: yellow, mid-screen under the combo shout
+local gain = Style.mount(gui, HudSpec.gain(TOUCH))
+local gainShown = 0
+local function showGain(text: string)
+	gainShown += 1
+	local mine = gainShown
+	Style.setText(gain, text)
+	gain.Visible = true
+	task.delay(Callouts.GainSeconds, function()
+		if gainShown == mine then
+			gain.Visible = false
+		end
+	end)
 end
+gain.Visible = false
 
 -- text: English (matched in the translation table) or a Loc.msg line from the server (src/shared/Loc)
 local function popup(line: string | Loc.Msg, kind: string)
 	local text = Loc.resolve(line)
-	local item: Frame
-	local hold = 1.4
 	if kind == "goal" then
-		item = plate(`{Loc.text("GoalDone")}  {text}`, C.red, "flagWhite")
-		hold = 3
-	elseif kind == "big" then
-		item = plate(text, C.amber, "coin")
-		hold = 2.4
-	elseif kind == "social" then
-		item = plate(text, C.purple, "people")
-		hold = 2.6
-	elseif kind == "info" then
-		item = plate(text, C.blue, "warn")
-		hold = 2.4
-	else
-		item = plate(text, C.green, "coin", true)
+		text = `{Loc.text("GoalDone")}: {text}`
+	elseif not TOAST_ICONS[kind] then
+		showGain(text)
+		return
 	end
-	pushFeed(item, hold, item.Size.Y.Offset)
+	pushToast(TOAST_ICONS[kind], text, nil, TOAST_HOLD[kind] or 2.4)
 end
 
+-- a toast when Roblox friends are in the server: everyone here earns more
+local friendsShown = 0
+local function refreshFriends()
+	local n = (player:GetAttribute("Friends") or 0) :: number
+	if n > 0 and n ~= friendsShown then
+		local pct =
+			SocialRules.friendPercent(n, SocialConfig.FriendBonusPer, SocialConfig.FriendBonusMax)
+		pushToast(
+			"people",
+			Loc.text(if n == 1 then "FriendsHere1" else "FriendsHere", { n = n, pct = pct }),
+			nil,
+			3
+		)
+	end
+	friendsShown = n
+end
+
+local cashCols = if TOUCH then HudSpec.CashCols.touch else HudSpec.CashCols.desk
 local shownMoney = 0
 -- coins flying up out of the cash on a big gain
 local function sparkle()
 	for i = 1, Callouts.CashSparks do
-		local coin =
-			Style.icon(moneyBox, if i % 2 == 0 then "coin" else "bill", Callouts.CashSparkSize)
+		local coin = Style.icon(groups.cash, if i % 2 == 0 then "coin" else "cash", 24)
 		coin.AnchorPoint = Vector2.new(0.5, 0.5)
-		coin.Rotation = math.random(-20, 20)
 		coin.Position = UDim2.fromScale(0.3 + math.random() * 0.6, 0.6)
-		coin.ZIndex = 5
+		coin.ZIndex = 30
 		local fly = TweenService:Create(
 			coin,
 			TweenInfo.new(0.5 + math.random() * 0.3, Enum.EasingStyle.Quad),
@@ -194,7 +181,6 @@ local function sparkle()
 					1.2 + math.random() * 0.6,
 					0
 				),
-				Rotation = math.random(-180, 180),
 				ImageTransparency = 1,
 			}
 		)
@@ -211,17 +197,17 @@ local function refreshMoney()
 	local from = shownMoney
 	shownMoney = target
 	if target > from then
-		-- every gain bumps the cash; a big one bumps harder, flashes gold and throws coins
+		-- every gain bumps the cash; a big one bumps harder, flashes white and throws coins
 		local big = target - from >= Callouts.CashBigGain
-		moneyScale.Scale = if big then 1.3 else 1.12
+		groups.cashScale.Scale = if big then 1.3 else 1.12
 		TweenService:Create(
-			moneyScale,
+			groups.cashScale,
 			TweenInfo.new(if big then 0.45 else 0.3, Enum.EasingStyle.Back),
 			{ Scale = 1 }
 		):Play()
 		if big then
-			moneyLabel.TextColor3 = C.gold
-			TweenService:Create(moneyLabel, TweenInfo.new(0.5), { TextColor3 = C.money }):Play()
+			Style.setTextColour(groups.cashText, "w")
+			task.delay(0.3, Style.setTextColour, groups.cashText, "y")
 			sparkle()
 		end
 	end
@@ -234,7 +220,7 @@ local function refreshMoney()
 	conn = RunService.RenderStepped:Connect(function()
 		local k = math.clamp((os.clock() - t0) / seconds, 0, 1)
 		local eased = 1 - (1 - k) ^ 3
-		moneyLabel.Text = money(from + (target - from) * eased)
+		Style.setText(groups.cashText, HudSpec.cashText(from + (target - from) * eased, cashCols))
 		if k >= 1 then
 			conn:Disconnect()
 		end
@@ -242,303 +228,266 @@ local function refreshMoney()
 	countUp = conn
 end
 
----------------------------------------------------------------- speedometer
+---------------------------------------------------------------- speed, controls card, stuck hint
 
--- bottom centre: the speed, bare (a big stroked number and "mph"), an R chip while reversing, and the flight
--- and thruster meters under it as small bars
-local DASH_W, METER_H = 200, 14
-local DASH_H = HudLayout.SpeedText + 4
-local dash = Instance.new("Frame")
-dash.Name = "Speedometer"
-dash.BackgroundTransparency = 1
-dash.AnchorPoint = Vector2.new(0.5, 1)
-dash.Position = UDim2.new(0.5, 0, 1, -HudLayout.SpeedBottom)
-dash.Size = UDim2.fromOffset(DASH_W, DASH_H)
+-- bottom centre: the speed in three digits over a row of segments, and an R chip while reversing
+local speedRefs: Style.Refs = {}
+local dash = Style.mount(gui, HudSpec.speed(TOUCH), speedRefs)
 dash.Visible = false
-dash.Parent = gui
-local gearLabel = Style.pill(dash, "R", C.red)
-gearLabel.AnchorPoint = Vector2.new(1, 1)
-gearLabel.Position = UDim2.new(0, 2, 1, -14)
-local speedLabel = Style.title(dash, "0", HudLayout.SpeedText)
-speedLabel.AutoLocalize = false
-speedLabel.TextXAlignment = Enum.TextXAlignment.Right
-speedLabel.Size = UDim2.new(0.62, 0, 0, DASH_H)
-local unitLabel = Style.title(dash, "mph", HudLayout.SpeedUnit)
-unitLabel.TextXAlignment = Enum.TextXAlignment.Left
-unitLabel.TextYAlignment = Enum.TextYAlignment.Bottom
-unitLabel.Position = UDim2.new(0.62, 8, 0, 0)
-unitLabel.Size = UDim2.new(0.38, -8, 0, DASH_H - 12)
 
-local function meter(color: Color3): (Frame, Frame)
-	local back, fill = Style.bar(dash, color)
-	back.Size = UDim2.new(1, 0, 0, METER_H - 4)
-	back.Visible = false
-	return back, fill
-end
-local jetBar, jetFill = meter(C.blue)
-local thrustBar, thrustFill = meter(C.orange)
-
--- lay the meters out under the number and grow the frame to fit them
-local function layoutMeters()
-	local y = DASH_H + 2
-	for _, bar in { jetBar, thrustBar } do
-		if bar.Visible then
-			bar.Position = UDim2.fromOffset(0, y)
-			y += METER_H
-		end
-	end
-	dash.Size = UDim2.fromOffset(DASH_W, if y > DASH_H + 2 then y + 2 else DASH_H)
-end
-
----------------------------------------------------------------- key caps (keyboard players)
-
--- a key cap: a small steel key with an ink edge and a darker bottom band, the key in stroked white
-local function keyCap(parent: Instance, text: string, color: Color3?): TextLabel
-	local cap = Style.label(parent, text, 18, F.display, C.text)
-	cap.Name = "Cap"
-	cap.BackgroundColor3 = color or C.steel
-	cap.BackgroundTransparency = 0
-	Style.corner(cap, 8)
-	Style.stroke(cap, C.ink, 2, 0).ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	Style.outline(cap)
-	Style.shadow(cap)
-	local pad = Instance.new("UIPadding")
-	pad.PaddingBottom = UDim.new(0, 2)
-	pad.Parent = cap
-	Style.fitText(cap, 8, 4)
-	return cap
-end
-
--- bottom left (the right column is the HUD's): the controls card, open for your first drives (Config/DriveHud), then folded into a
--- KEYS chip; K or a click opens and folds it
-local controls = Style.panel(gui)
-controls.Name = "Controls"
-controls.AnchorPoint = Vector2.new(0, 1)
-controls.Position = UDim2.new(0, DriveHudConfig.Margin, 1, -DriveHudConfig.Margin)
-controls.Visible = false
-local controlsEdge = Instance.new("Frame")
-controlsEdge.BackgroundTransparency = 1
-controlsEdge.Size = UDim2.new(0, 4, 1, 0)
-controlsEdge.Parent = controls
-local PAD = DriveHudConfig.CardPad
-local controlsTitle = Style.title(controls, "Controls", 20)
-controlsTitle.TextXAlignment = Enum.TextXAlignment.Left
-controlsTitle.Position = UDim2.fromOffset(PAD + 4, PAD - 2)
-controlsTitle.Size = UDim2.fromOffset(100, DriveHudConfig.TitleHeight)
-local foldHint = Style.label(controls, DriveHudConfig.ToggleKey .. " to hide", 15, F.medium, C.dim)
-foldHint.TextXAlignment = Enum.TextXAlignment.Right
-foldHint.AnchorPoint = Vector2.new(1, 0)
-foldHint.Position = UDim2.new(1, -PAD, 0, PAD - 2)
-foldHint.Size = UDim2.fromOffset(80, DriveHudConfig.TitleHeight)
-local foldButton = Instance.new("TextButton")
-foldButton.Name = "Fold"
-foldButton.BackgroundTransparency = 1
-foldButton.Text = ""
-foldButton.Size = UDim2.new(1, 0, 0, PAD + DriveHudConfig.TitleHeight)
-foldButton.Parent = controls
-
--- one row per key; rebuilt only when the keys change, labels are updated in place
-local keyRows: { { row: Frame, cap: TextLabel, label: TextLabel } } = {}
-local shownKeys = ""
-local function setRows(rows: { DriveHudRules.Row })
-	local keys = {}
-	for _, r in rows do
-		table.insert(keys, r.key)
-	end
-	local signature = table.concat(keys, ",")
-	if signature ~= shownKeys then
-		shownKeys = signature
-		for _, r in keyRows do
-			r.row:Destroy()
-		end
-		table.clear(keyRows)
-		for i, r in rows do
-			local row = Instance.new("Frame")
-			row.BackgroundTransparency = 1
-			row.Position = UDim2.fromOffset(
-				PAD + 4,
-				PAD
-					+ DriveHudConfig.TitleHeight
-					+ 4
-					+ (i - 1) * (DriveHudConfig.RowHeight + DriveHudConfig.RowGap)
-			)
-			row.Size = UDim2.new(1, -PAD * 2 - 4, 0, DriveHudConfig.RowHeight)
-			row.Parent = controls
-			local cap = keyCap(row, r.key)
-			cap.AnchorPoint = Vector2.new(0, 0.5)
-			cap.Position = UDim2.fromScale(0, 0.5)
-			local label = Style.label(row, r.label, 18, F.medium, C.text)
-			label.TextXAlignment = Enum.TextXAlignment.Left
-			label.Size = UDim2.new(0, 200, 1, 0)
-			table.insert(keyRows, { row = row, cap = cap, label = label })
-		end
-	end
-	for i, r in rows do
-		local l = keyRows[i].label
-		l.AutoLocalize = false
-		l.Text = if r.wait then Loc.text("UnstuckWait", { n = r.wait }) else Loc.source(r.label)
-	end
-end
-
--- line the labels up after the widest cap and size the card round its rows
-local function layoutControls()
-	local s = Style.scale()
-	local capW = 0
-	for _, r in keyRows do
-		capW = math.max(capW, r.cap.Size.X.Offset)
-	end
-	local labelW = 0
-	for _, r in keyRows do
-		r.label.Position = UDim2.fromOffset(capW + 10, 0)
-		labelW = math.max(labelW, r.label.TextBounds.X / s)
-	end
-	local width = math.max(PAD + 4 + capW + 10 + labelW + PAD, PAD + 4 + 100 + 80 + PAD)
-	local n = #keyRows
-	local height = PAD
-		+ DriveHudConfig.TitleHeight
-		+ 4
-		+ n * (DriveHudConfig.RowHeight + DriveHudConfig.RowGap)
-		- DriveHudConfig.RowGap
-		+ PAD
-	controls.Size = UDim2.fromOffset(math.ceil(width), height)
-end
-
--- the folded card: a K cap and KEYS
-local keysChip = Instance.new("TextButton")
-keysChip.Name = "KeysChip"
-keysChip.Text = ""
-keysChip.AutoButtonColor = false
-keysChip.BackgroundColor3 = C.slate
-keysChip.BorderSizePixel = 0
-Style.corner(keysChip, Style.P.CornerTile)
-Style.stroke(keysChip, C.ink, 2, 0)
-keysChip.AnchorPoint = Vector2.new(0, 1)
-keysChip.Position = controls.Position
-keysChip.Size = UDim2.fromOffset(104, 42)
+-- The controls card, bottom left (keyboard and gamepad players): the keys every car has, three to a column. It
+-- is open for your first drives (Config/DriveHud), then folds into a KEYS chip; K or a click opens and folds it.
+-- A car's own keys (its feature, the jet, the thruster) are on its card in the right column.
+local controls = {
+	card = nil :: GuiObject?,
+	refs = {} :: Style.Refs,
+	shape = "",
+	open = false,
+	choice = nil :: boolean?,
+	drives = 0,
+	returning = nil :: boolean?,
+}
+local keysChip = Style.mount(gui, HudSpec.keysChip(DriveHudConfig.ToggleKey))
 keysChip.Visible = false
-keysChip.Parent = gui
-Style.shadow(keysChip)
-local chipEdge = controlsEdge:Clone()
-chipEdge.Parent = keysChip
-local chipCap = keyCap(keysChip, DriveHudConfig.ToggleKey)
-chipCap.AnchorPoint = Vector2.new(0, 0.5)
-chipCap.Position = UDim2.new(0, 14, 0.5, 0)
-local chipText = Style.title(keysChip, "Keys", 20)
-chipText.TextXAlignment = Enum.TextXAlignment.Left
-chipText.Position = UDim2.fromOffset(48, 0)
-chipText.Size = UDim2.new(1, -48, 1, 0)
 
-for _, g in { controls, keysChip } do
-	table.insert(bottomLeft, g)
-	g:GetPropertyChangedSignal("Visible"):Connect(Hud.placeToasts)
-	g:GetPropertyChangedSignal("Size"):Connect(Hud.placeToasts)
+local function toggleControls()
+	controls.open = not controls.open
+	controls.choice = controls.open
+end
+
+-- gamepad button pictures in a slot built for them
+local function pictures(slot: Instance?, keys: { string })
+	if not slot or slot:FindFirstChild("Picture") then
+		return
+	end
+	for i, name in keys do
+		local img = Instance.new("ImageLabel")
+		img.Name = "Picture"
+		img.BackgroundTransparency = 1
+		img.Position = UDim2.fromOffset((i - 1) * (HudSpec.PadPicture + HudSpec.PadPictureGap), 0)
+		img.Size = UDim2.fromOffset(HudSpec.PadPicture, HudSpec.PadPicture)
+		img.Image = UserInputService:GetImageForKeyCode((Enum.KeyCode :: any)[name])
+		img.Parent = slot
+	end
+end
+
+-- a row's words: its translated label, or the unstuck countdown
+local function rowLabel(r: { label: string, wait: number? }): string
+	return Style.upper(
+		if r.wait then Loc.text("UnstuckWait", { n = r.wait }) else Loc.source(r.label)
+	)
+end
+
+-- rows: {key?, keys?, label, wait?} from Rules/DriveHud; rebuilt only when the keys or the labels' lengths change
+local function showControls(rows: { any })
+	local list: { HudSpec.ControlRow } = {}
+	local sig = {}
+	for _, r in rows do
+		local label = rowLabel(r)
+		table.insert(
+			list,
+			{ key = r.key, pictures = if r.keys then #r.keys else nil, label = label }
+		)
+		table.insert(sig, (r.key or table.concat(r.keys, "+")) .. #label)
+	end
+	local w = Style.screen()
+	local shape = table.concat(sig, ",") .. w
+	if shape ~= controls.shape then
+		controls.shape = shape
+		if controls.card then
+			controls.card:Destroy()
+		end
+		controls.refs = {}
+		local card =
+			Style.mount(gui, HudSpec.controls(list, HudSpec.controlsRoom(w)), controls.refs)
+		controls.card = card
+		local fold = Instance.new("TextButton")
+		fold.Name = "Fold"
+		fold.Text = ""
+		fold.BackgroundTransparency = 1
+		fold.Size = UDim2.fromScale(1, 1)
+		fold.ZIndex = 50
+		fold.Parent = card
+		fold.Activated:Connect(toggleControls)
+		for i, r in rows do
+			if r.keys then
+				pictures(controls.refs["Pictures" .. i], r.keys)
+			end
+		end
+	end
+	for i, r in list do
+		local label = controls.refs["Label" .. i]
+		if label then
+			Style.setText(label, r.label)
+		end
+	end
+end
+
+do
+	local fold = Instance.new("TextButton")
+	fold.Name = "Fold"
+	fold.Text = ""
+	fold.BackgroundTransparency = 1
+	fold.Size = UDim2.fromScale(1, 1)
+	fold.ZIndex = 50
+	fold.Parent = keysChip
+	fold.Activated:Connect(toggleControls)
+	UserInputService.InputBegan:Connect(function(input, used)
+		if
+			not used
+			and Drive.state.driving
+			and input.KeyCode == (Enum.KeyCode :: any)[DriveHudConfig.ToggleKey]
+		then
+			toggleControls()
+		end
+	end)
 end
 
 -- open for the first drives each time you join; once you open or fold it yourself, that sticks
-local controlsOpen = false
-local controlsChoice: boolean? = nil
-local drives = 0
-local returning: boolean? = nil
-local function toggleControls()
-	controlsOpen = not controlsOpen
-	controlsChoice = controlsOpen
-end
-foldButton.Activated:Connect(toggleControls)
-keysChip.Activated:Connect(toggleControls)
-UserInputService.InputBegan:Connect(function(input, used)
-	if
-		not used
-		and Drive.state.driving
-		and input.KeyCode == (Enum.KeyCode :: any)[DriveHudConfig.ToggleKey]
-	then
-		toggleControls()
-	end
-end)
 local function onDriveStart()
-	drives += 1
-	if returning == nil then
-		returning = player:GetAttribute("Tutorial") == Onboarding.Steps.Done
+	controls.drives += 1
+	if controls.returning == nil then
+		controls.returning = player:GetAttribute("Tutorial") == Onboarding.Steps.Done
 	end
-	controlsOpen = if controlsChoice ~= nil
-		then controlsChoice
-		else DriveHudRules.startsOpen(drives, returning == true, DriveHudConfig)
+	controls.open = if controls.choice ~= nil
+		then controls.choice
+		else DriveHudRules.startsOpen(
+			controls.drives,
+			controls.returning == true,
+			DriveHudConfig
+		)
 end
 
--- over the speedometer: the one hint you need right now (stuck: press T), a T cap and yellow words (a D-pad
--- picture on console, PadControls)
-local hint = Style.panel(gui)
-hint.Name = "DriveHint"
-hint.AnchorPoint = Vector2.new(0.5, 1)
-hint.Position = UDim2.new(0.5, 0, 1, -104)
-hint.Size = UDim2.fromOffset(260, 38)
-hint.Visible = false
-local hintEdge = Instance.new("Frame")
-hintEdge.BackgroundTransparency = 1
-hintEdge.AnchorPoint = Vector2.new(0, 1)
-hintEdge.Position = UDim2.fromScale(0, 1)
-hintEdge.Size = UDim2.new(1, 0, 0, 3)
-hintEdge.Parent = hint
-local hintCap = keyCap(hint, "T")
-hintCap.AnchorPoint = Vector2.new(0, 0.5)
-hintCap.Position = UDim2.new(0, 10, 0.5, -1)
-local hintText = Style.title(hint, "Stuck? Back on the road", 18)
-hintText.TextColor3 = C.gold
-hintText.TextXAlignment = Enum.TextXAlignment.Left
-hintText.Position = UDim2.fromOffset(44, 0)
-hintText.Size = UDim2.new(1, -44, 1, -3)
-hintText:GetPropertyChangedSignal("TextBounds"):Connect(function()
-	hint.Size = UDim2.fromOffset(44 + hintText.TextBounds.X / Style.scale() + 14, 38)
-end)
-local hintBox = hint
--- console players get the same card with gamepad button pictures, and a D-pad picture on this hint
-do
-	require(script.Parent.PadControls).start(gui, {
-		open = function()
-			return controlsOpen
-		end,
-		hint = hint,
-		hintCap = hintCap,
-	})
+-- over the speed: the one hint you need right now (stuck: press T, or D-pad left on a gamepad)
+local hintRefs: Style.Refs = {}
+local hintBox = Style.mount(
+	gui,
+	HudSpec.stuckHint("T", Style.upper(Loc.source("Stuck? Back on the road"))),
+	hintRefs
+)
+hintBox.Visible = false
+pictures(hintRefs.HintPicture, { "DPadLeft" })
+
+---------------------------------------------------------------- the car card (right column)
+
+-- The car you drive gets a card in the right column when it has something of its own to show: the Roadster
+-- trial's clock, a jet or thruster meter, and (keyboard and gamepad) the keys only this car has.
+local carShape = ""
+local function clock(seconds: number): string
+	local s = math.max(0, math.floor(seconds))
+	return string.format("%d:%02d", s // 60, s % 60)
 end
 
----------------------------------------------------------------- side buttons and panels
+local function showCar(
+	s: typeof(Drive.state),
+	stats: Vehicles.Vehicle?,
+	rows: { any },
+	console: boolean
+)
+	if not s.driving or not stats then
+		if carShape ~= "" then
+			carShape = ""
+			right.set("car", nil)
+		end
+		return
+	end
+	local hasJet = Vehicles.has(stats, "Jet")
+	local hasThruster = Vehicles.has(stats, "Thruster")
+	local left = player:GetAttribute("TrialLeft")
+	local trial = typeof(left) == "number" and stats.id == TrialConfig.Car
+	local meters = {}
+	if hasJet then
+		local pct = math.floor(s.boost + 0.5)
+		table.insert(meters, { value = pct, label = Loc.text("JetMeter", { n = pct }) })
+	elseif hasThruster then
+		local pct = math.floor(s.thruster * 100 + 0.5)
+		table.insert(
+			meters,
+			{ value = pct, label = Loc.text("BoostMeter", { n = pct }), style = "o" }
+		)
+	end
+	local keys: { HudSpec.ControlRow } = {}
+	if not TOUCH then
+		for _, r in rows do
+			table.insert(
+				keys,
+				{
+					key = r.key,
+					pictures = if r.keys then #r.keys else nil,
+					label = rowLabel(r),
+					names = r.keys,
+				} :: any
+			)
+		end
+	end
+	if not trial and #meters == 0 and #keys == 0 then
+		if carShape ~= "" then
+			carShape = ""
+			right.set("car", nil)
+		end
+		return
+	end
+	local line = if trial then Loc.text("TrialTimeLeft", { time = clock(left :: number) }) else nil
+	local title = if trial
+		then Loc.text("TrialTitle", { car = Loc.source(stats.name) })
+		else Loc.source(stats.name)
+	local hint = if TOUCH and hasJet then Loc.source("Hold FLY to rise") else nil
+	local shape = table.concat({
+		title,
+		line or "",
+		if meters[1] then meters[1].label else "",
+		tostring(#keys),
+		if keys[1] then keys[#keys].label else "",
+		tostring(console),
+	}, "|")
+	if shape == carShape then
+		return
+	end
+	carShape = shape
+	right.set("car", { title = title, line = line, meters = meters, keys = keys, hint = hint })
+	task.defer(function()
+		for i, k in keys do
+			local names = (k :: any).names
+			if names then
+				pictures(right.ref("CarPictures" .. i), names)
+			end
+		end
+	end)
+end
 
--- the menu tiles (client/HudGroups lays them out: a 2 x 3 block under the cash on a computer, one row in the top
--- bar on a touch screen): each a colour of its own, an icon and its name
-local strip = groups.menu
-local tabRow = strip
+---------------------------------------------------------------- menu keys
+
+-- the menu keys (client/HudGroups lays them out: a column under the cash on a computer, one row after it on a
+-- touch screen): blue keys with a pixel icon each; the open one is white and flat
 local tabs: { TextButton } = {}
-local function tab(
-	name: string,
-	color: Color3,
-	icon: string,
-	text: string,
-	order: number
-): TextButton
-	local b = groups.tile(name, color, icon, text, order)
+local function tab(id: string, icon: string, label: string, order: number, key: string?): TextButton
+	local b = groups.item({ id = id, icon = icon, label = label, key = key }, order)
 	table.insert(tabs, b)
 	return b
 end
-local garageButton = tab("GarageButton", C.blue, "car", "Garage", 1)
-local storeButton = tab("StoreButton", C.green, "bag", "Store", 2)
-local goalsButton = tab("GoalsButton", C.red, "flagWhite", "Goals", 3)
-goalsButton.Visible = false
-local mapButton = tab("MapButton", C.amber, "map", "Map", 4) -- the full-screen city map (client/CityMap)
+local garageButton = tab("Garage", "car", "Garage", 1)
+local storeButton = tab("Store", "bag", "Store", 2)
+local goalsButton = tab("Goals", "flag", "Goals", 3)
+groups.show("Goals", false)
+-- the full-screen city map (client/CityMap); M opens it too
+local mapButton = tab("Map", "map", "Map", 4, if TOUCH then nil else "M")
 -- invite friends (Config/Social): Roblox's invite prompt; a friend who joins from it pays you a bonus
-local inviteButton = tab("InviteButton", C.purple, "people", "Invite", 5)
-groups.slot("SettingsSlot", 6) -- client/Settings draws its tile here, in its own gui
--- after a "No thanks" to the tutorial offer: starts the tutorial again (client/TutorialOffer shows it and
--- handles the press)
-tab("TutorialButton", C.amber, "cone", "Tutorial", 7).Visible = false
--- gamepad: D-pad right puts the selection on the tiles (client/Pad)
-Pad.strip(tabRow, Enum.KeyCode.DPadRight, function()
+local inviteButton = tab("Invite", "people", "Invite", 5)
+groups.slot("SettingsSlot", 6) -- client/Settings draws its key here, in its own gui
+-- gamepad: D-pad right puts the selection on the keys (client/Pad)
+Pad.strip(gui:FindFirstChild("Menu") :: GuiObject, Enum.KeyCode.DPadRight, function()
 	return garageButton
 end)
 
--- the open tab gets a white ring
+-- the open sheet's key is white and flat
+local markedTab: TextButton? = nil
 local function markTab(active: TextButton?)
+	if active == markedTab then
+		return
+	end
+	markedTab = active
 	for _, b in tabs do
-		Style.select(b, b == active)
+		Style.setKey(b, if b == active then "w" else "b", b == active)
 	end
 end
 
@@ -2199,22 +2148,16 @@ for _, p in { garage, store } do
 		if p.Visible and Hud.onMenu then
 			Hud.onMenu()
 		end
-		markTab(if garage.Visible then garageButton elseif store.Visible then storeButton else nil)
 	end)
 end
 
 ---------------------------------------------------------------- phone driving buttons
 
 -- their own screen, so they stay up while the UI ON/OFF button hides the rest (client/HideUi)
-local touchGui = Instance.new("ScreenGui")
-touchGui.Name = "HudTouch"
-touchGui.ResetOnSpawn = false
-touchGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-touchGui.Parent = playerGui
-Style.fit(touchGui)
+local touchGui = Style.gui("HudTouch", 0)
 
--- a screen-sized holder: each key is placed in real pixels (undoing the screen's UI scale) around Roblox's
--- jump button, so the fan hugs it on every screen
+-- Pixel keys fanned round Roblox's jump button (Shared.Ui.HudSpec TouchSpots): HONK, VIEW and STUCK? on the
+-- inner arc, a car's feature and BOOST on the outer one; a jet car gets two arcs of smaller keys.
 local touch = Instance.new("Frame")
 touch.BackgroundTransparency = 1
 touch.Size = UDim2.fromScale(1, 1)
@@ -2222,158 +2165,132 @@ touch.Name = "TouchRack"
 touch.Visible = false
 touch.Parent = touchGui
 
--- each button's fan slot name (Config/Layout TouchSlots), filled as they are made
-local slotOf: { [TextButton]: string } = {}
-
--- Roblox's jump button: its centre and size in real px from touchGui's top-left, read from its TouchGui
--- when it's there, else where Roblox puts it on a screen this size
-local function jumpButton(): (number, number, number)
-	local tg = playerGui:FindFirstChild("TouchGui")
-	local jb = tg and tg:FindFirstChild("JumpButton", true)
-	if jb and jb:IsA("GuiObject") and jb.AbsoluteSize.X > 0 then
-		local at = jb.AbsolutePosition - touchGui.AbsolutePosition
-		if (tg :: ScreenGui).IgnoreGuiInset ~= touchGui.IgnoreGuiInset then
-			local inset = GuiService:GetGuiInset()
-			at += if touchGui.IgnoreGuiInset then inset else -inset
-		end
-		local x, y = at.X + jb.AbsoluteSize.X / 2, at.Y + jb.AbsoluteSize.Y / 2
-		-- only trusted where a jump button belongs: the screen's bottom-right quarter
-		if x > touchGui.AbsoluteSize.X / 2 and y > touchGui.AbsoluteSize.Y / 2 then
-			return x, y, jb.AbsoluteSize.X
-		end
-	end
-	local size = touchGui.AbsoluteSize
-	return LayoutRules.jumpButton(size.X, size.Y, LayoutConfig)
-end
-
--- thumb-sized on any screen (never under TouchMinScale), fanned out from the jump button
-local function placeTouch()
-	local s = Style.scale()
-	local m = math.max(s, LayoutConfig.TouchMinScale)
-	local key = LayoutConfig.TouchKey * m
-	local jx, jy, js = jumpButton()
-	for b, name in slotOf do
-		local x, y = LayoutRules.touchSpot(
-			LayoutConfig.TouchSlots[name],
-			jx,
-			jy,
-			js,
-			key,
-			LayoutConfig.TouchPitch * m,
-			LayoutConfig.TouchGap * m
-		)
-		b.Position = UDim2.fromOffset(x / s, y / s)
-		local boost = b:FindFirstChildOfClass("UIScale")
-		if boost then
-			boost.Scale = m / s -- drawn at TouchKey * m real px
-		end
-	end
-end
-
-local RIM = {
-	blue = C.blue,
-	gold = C.mist,
-	orange = C.orange,
-	red = C.red,
-	pink = C.purple,
-	dark = C.mist,
+type TouchButton = {
+	id: string,
+	plain: GuiObject?,
+	jet: GuiObject?,
+	refs: { Style.Refs },
+	shown: boolean,
 }
+local touchButtons: { [string]: TouchButton } = {}
+
 local function holdButton(
-	text: string,
-	slot: string,
-	kind: string,
+	id: string,
+	icon: string,
+	label: string,
+	style: string,
 	down: () -> (),
-	up: () -> ()
-): TextButton
-	-- a plain round button: a dark see-through face, a white rim, and a ring inside it in the button's colour
-	-- (orange BOOST, blue FLY, purple STUCK?). The touch area is the 74 px square; the face sits a little inside
-	-- it so neighbours keep a clear gap.
-	local b = Instance.new("TextButton")
-	b.AutoButtonColor = false
-	b.BackgroundTransparency = 1
-	b.Text = text
-	b.TextTransparency = 1 -- the caption below shows the text; code keeps setting b.Text
-	b.Parent = touch
-	b.AnchorPoint = Vector2.new(0.5, 0.5)
-	b.Size = UDim2.fromOffset(LayoutConfig.TouchKey, LayoutConfig.TouchKey)
-	Instance.new("UIScale").Parent = b -- placeTouch keeps it at least TouchMinScale
-	slotOf[b] = slot
-	local face = Instance.new("Frame")
-	face.Name = "Face"
-	face.BackgroundColor3 = C.ink
-	face.BackgroundTransparency = 0.45
-	face.BorderSizePixel = 0
-	face.AnchorPoint = Vector2.new(0.5, 0.5)
-	face.Position = UDim2.fromScale(0.5, 0.5)
-	face.Size = UDim2.new(1, -8, 1, -8)
-	face.Parent = b
-	Style.corner(face, LayoutConfig.TouchKey)
-	Style.stroke(face, C.text, 3, 0)
-	local ring = Style.stroke(face, RIM[kind] or C.mist, 3, 0.2)
-	ring.BorderStrokePosition = Enum.BorderStrokePosition.Inner
-	local caption = Style.title(face, text, 18)
-	caption.Size = UDim2.new(1, -12, 1, 0)
-	caption.Position = UDim2.fromOffset(6, 0)
-	-- a longer word in another language (¿ATORADO?) shrinks to fit the key
-	caption.TextScaled = true
-	local fit = Instance.new("UITextSizeConstraint")
-	fit.MaxTextSize = 18
-	fit.Parent = caption
-	b:GetPropertyChangedSignal("Text"):Connect(function()
-		caption.Text = b.Text
-	end)
-	b.InputBegan:Connect(function(input)
-		if
-			input.UserInputType == Enum.UserInputType.Touch
-			or input.UserInputType == Enum.UserInputType.MouseButton1
-		then
-			down()
+	up: () -> (),
+	flip: boolean?
+): TouchButton
+	local b: TouchButton = { id = id, refs = {}, shown = false }
+	for _, layout in { "plain", "jet" } do
+		local spots = (HudSpec.TouchSpots :: any)[layout]
+		if spots[id] then
+			local refs: Style.Refs = {}
+			local node = HudSpec.touchKey(
+				{ id = id, icon = icon, label = label, style = style, flip = flip },
+				spots.size
+			)
+			local obj = Style.build(touch, node, refs)
+			obj.Visible = false
+			obj:SetAttribute("OffsetX", node.x)
+			obj:SetAttribute("OffsetY", node.y);
+			(b :: any)[layout] = obj
+			table.insert(b.refs, refs)
+			local key = refs.Key :: TextButton
+			key.InputBegan:Connect(function(input)
+				if
+					input.UserInputType == Enum.UserInputType.Touch
+					or input.UserInputType == Enum.UserInputType.MouseButton1
+				then
+					down()
+				end
+			end)
+			key.InputEnded:Connect(function(input)
+				if
+					input.UserInputType == Enum.UserInputType.Touch
+					or input.UserInputType == Enum.UserInputType.MouseButton1
+				then
+					up()
+				end
+			end)
 		end
-	end)
-	b.InputEnded:Connect(function(input)
-		if
-			input.UserInputType == Enum.UserInputType.Touch
-			or input.UserInputType == Enum.UserInputType.MouseButton1
-		then
-			up()
-		end
-	end)
+	end
+	touchButtons[id] = b
 	return b
 end
-local boostB = holdButton("FLY", "Fly", "blue", function()
+
+local function touchLabel(b: TouchButton, text: string)
+	for _, refs in b.refs do
+		Style.setText(refs.Label, text)
+	end
+end
+
+local function touchIcon(b: TouchButton, icon: string)
+	for _, refs in b.refs do
+		Style.setKeyIcon(refs.Key, icon)
+	end
+end
+
+-- show the buttons a car needs, in the plain or the jet layout, round the jump button
+local function placeTouch(jet: boolean)
+	local jx, jy = HudGroups.jump(touchGui)
+	local layout = if jet then "jet" else "plain"
+	local spots = (HudSpec.TouchSpots :: any)[layout]
+	for id, b in touchButtons do
+		for _, name in { "plain", "jet" } do
+			local obj = (b :: any)[name] :: GuiObject?
+			if obj then
+				local on = b.shown and name == layout
+				obj.Visible = on
+				if on then
+					local spot = spots[id]
+					obj.Position = UDim2.fromOffset(
+						Kit.snap(jx + spot[1]) + (obj:GetAttribute("OffsetX") :: number),
+						Kit.snap(jy + spot[2]) + (obj:GetAttribute("OffsetY") :: number)
+					)
+				end
+			end
+		end
+	end
+end
+
+local FEATURE_ICONS = { ["TAXI!"] = "people", JINGLE = "music", WATER = "drop" }
+local boostB = holdButton("Fly", "up", "FLY", "b", function()
 	Drive.input.boost = true
 end, function()
 	Drive.input.boost = false
 end)
-local featureB = holdButton("HORN", "Feature", "gold", function()
+local featureB = holdButton("Feature", "music", "HORN", "w", function()
 	Drive.input.feature = true
 end, function()
 	Drive.input.feature = false
 end)
-local thrustB = holdButton("BOOST", "Boost", "orange", function()
+local thrustB = holdButton("Boost", "bolt", "BOOST", "o", function()
 	Drive.input.thrust = true
 	Drive.thruster()
 end, function()
 	Drive.input.thrust = false
 end)
-local rollL = holdButton("ROLL L", "RollL", "dark", function()
+local rollL = holdButton("RollL", "left", "ROLL L", "w", function()
 	Drive.input.roll = -1
 end, function()
 	Drive.input.roll = 0
 end)
 -- first-person view: a tap toggles it
-local viewB = holdButton("VIEW", "View", "dark", function()
+local viewB = holdButton("View", "eye", "VIEW", "b", function()
 	Cockpit.toggle()
 end, function() end)
-local hornB = holdButton("HONK", "Honk", "gold", function()
+local hornB = holdButton("Honk", "horn", "HONK", "y", function()
 	Drive.horn()
 end, function() end)
-local rollR = holdButton("ROLL R", "RollR", "dark", function()
+local rollR = holdButton("RollR", "left", "ROLL R", "w", function()
 	Drive.input.roll = 1
 end, function()
 	Drive.input.roll = 0
-end)
-local unstuckB = holdButton("STUCK?", "Stuck", "pink", function()
+end, true)
+local unstuckB = holdButton("Stuck", "stuck", "STUCK?", "r", function()
 	Drive.unstuck()
 end, function() end)
 
@@ -2381,96 +2298,151 @@ end, function() end)
 
 local wasDriving = false
 local touchControlsHidden = false
+-- the labels of the rows every car has (Rules/DriveHud); the rest are the car's own and go on its card
+local BASE_LABELS = {
+	Drive = true,
+	["Get out"] = true,
+	View = true,
+	Horn = true,
+	Map = true,
+	Menu = true,
+	Steer = true,
+	["Gas / reverse"] = true,
+	["Skip step"] = true,
+}
+local function isBase(r: { label: string }): boolean
+	return BASE_LABELS[r.label] == true or string.sub(r.label, 1, 7) == "Unstuck"
+end
+
 RunService.RenderStepped:Connect(function()
 	local s = Drive.state
-	-- the GOALS tab is painted while the goals sheet is open
+	-- the GOALS key is painted while the goals sheet is open
 	local goalsGui = playerGui:FindFirstChild("Goals")
 	local sheet = goalsGui and goalsGui:FindFirstChild("GoalsSheet") :: GuiObject?
-	if not (garage.Visible or store.Visible) then
-		markTab(
-			if sheet and sheet.Visible
-				then goalsButton
-				elseif Hud.mapOpen and Hud.mapOpen() then mapButton
-				else nil
-		)
-	end
+	markTab(
+		if garage.Visible
+			then garageButton
+			elseif store.Visible then storeButton
+			elseif sheet and sheet.Visible then goalsButton
+			elseif Hud.mapOpen and Hud.mapOpen() then mapButton
+			else nil
+	)
+	right.show(not Style.sheetOpen())
 	dash.Visible = s.driving
 	local guide = playerGui:FindFirstChild("Guide")
 	local tipShown = guide ~= nil
 		and (guide:FindFirstChild("Tip") :: GuiObject?) ~= nil
 		and (guide:FindFirstChild("Tip") :: GuiObject).Visible
-	local keyboard = s.driving and not UserInputService.TouchEnabled and not Pad.console() -- keys, not pads
+	local console = Pad.console()
+	local keyboard = s.driving and not TOUCH and not console -- keys, not pads
 	if s.driving and not wasDriving then
 		onDriveStart()
 	end
 	wasDriving = s.driving
-	controls.Visible = keyboard and controlsOpen
-	keysChip.Visible = keyboard and not controlsOpen
+	local cardUser = s.driving and not TOUCH
+	if controls.card then
+		controls.card.Visible = cardUser and controls.open
+	end
+	keysChip.Visible = cardUser and not controls.open and not console
 	-- hidden while the garage, store, goals or a card is open over the game
 	local busy = Popups.busy()
-	touch.Visible = s.driving and UserInputService.TouchEnabled and not busy
+	touch.Visible = s.driving and TOUCH and not busy
 	-- Roblox's own thumbstick and jump arrow too: on a small phone the jump arrow sits over the garage
 	-- sheet's corner and takes its taps. Set only when it changes, so nothing else's choice is fought.
-	if UserInputService.TouchEnabled and busy ~= touchControlsHidden then
+	if TOUCH and busy ~= touchControlsHidden then
 		touchControlsHidden = busy
 		GuiService.TouchControlsEnabled = not busy
 	end
-	if touch.Visible then
-		placeTouch()
-	end
-	if not s.driving then
+	local stats = if s.driving then Vehicles.ById[s.vehicleId] else nil
+	if not s.driving or not stats then
 		hintBox.Visible = false
+		showCar(s, nil, {}, console)
+		right.setJet(false)
 		return
 	end
-	local stats = Vehicles.ById[s.vehicleId]
-	speedLabel.Text = tostring(s.speedMph)
-	gearLabel.Visible = s.reverse
-	local hasJet = stats ~= nil and Vehicles.has(stats, "Jet")
-	local hasThruster = stats ~= nil and Vehicles.has(stats, "Thruster")
+	local cart = Vehicles.has(stats, "Cart")
+	Style.setText(speedRefs.Number, string.format("%03d", math.min(s.speedMph, 999)))
+	Style.setSeg(
+		speedRefs.Segments,
+		math.floor(
+			DriveHudConfig.SpeedSegments
+					* s.speedMph
+					/ (stats.topSpeed * DriveHudConfig.SpeedFull * (if cart then 10 else 1))
+				+ 0.5
+		)
+	)
+	speedRefs.Reverse.Visible = s.reverse
+	local hasJet = Vehicles.has(stats, "Jet")
+	local hasThruster = Vehicles.has(stats, "Thruster")
 	local feature: string? = nil
-	if stats then
-		for f, text in DriveHudRules.Features do
-			if Vehicles.has(stats, f :: any) then
-				feature = text
-			end
+	for f, text in DriveHudRules.Features do
+		if Vehicles.has(stats, f :: any) then
+			feature = text
 		end
 	end
-	jetBar.Visible = hasJet
-	jetFill.Size = UDim2.fromScale(s.boost / 100, 1)
-	thrustBar.Visible = hasThruster and not hasJet -- the Roadster's rear jet runs on the flight meter
-	layoutMeters()
-	hint.Position = UDim2.new(0.5, 0, 1, -(18 + dash.Size.Y.Offset + 14))
-	thrustFill.Size = UDim2.fromScale(s.thruster, 1)
 	local wait = math.ceil(s.unstuckIn)
 	local jingleOn = Drive.view.car ~= nil
 		and Drive.view.car.PrimaryPart ~= nil
 		and Drive.view.car.PrimaryPart:GetAttribute("JingleOn") == true
-	if keyboard then
-		setRows(DriveHudRules.rows({
+	local keyRows: { any } = {}
+	if not TOUCH then
+		local car = {
 			feature = feature,
 			jingleOn = jingleOn,
 			jet = hasJet,
 			thruster = hasThruster,
 			unstuckWait = wait,
-		}))
-		if controls.Visible then
-			layoutControls()
+		}
+		if console then
+			local step = player:GetAttribute("Tutorial")
+			keyRows = DriveHudRules.padRows({
+				feature = car.feature,
+				jingleOn = car.jingleOn,
+				jet = car.jet,
+				thruster = car.thruster,
+				unstuckWait = car.unstuckWait,
+				view = CockpitConfig.pads[1],
+				tutorial = step ~= nil and step ~= Onboarding.Steps.Done,
+			})
+		else
+			keyRows = DriveHudRules.rows(car)
 		end
+		local base, own = {}, {}
+		for _, r in keyRows do
+			table.insert(if isBase(r) then base else own, r)
+		end
+		showControls(base)
+		keyRows = own
 	end
+	showCar(s, stats, keyRows, console)
+	hintBox.Visible = (keyboard or console) and not tipShown and s.stuck and wait == 0
+	hintRefs.HintKey.Visible = not console
+	hintRefs.HintPicture.Visible = console
+	if not touch.Visible then
+		return
+	end
+	right.setJet(hasJet)
 	if feature == "JINGLE" then
-		feature = if jingleOn then "JINGLE OFF" else "JINGLE ON"
+		touchLabel(featureB, if jingleOn then "JINGLE OFF" else "JINGLE ON")
+	elseif feature then
+		touchLabel(featureB, feature)
 	end
-	hintBox.Visible = (keyboard or Pad.console()) and not tipShown and s.stuck and wait == 0
-	unstuckB.Text = if wait > 0 then tostring(wait) else "STUCK?"
-	boostB.Visible = hasJet
-	featureB.Visible = feature ~= nil
-	featureB.Text = feature or ""
-	thrustB.Visible = hasThruster
-	viewB.Visible = true
-	hornB.Visible = true
-	viewB.Text = if Cockpit.isOn() then "OUT" else "VIEW"
-	rollL.Visible = hasJet and s.airborne
-	rollR.Visible = hasJet and s.airborne
+	if feature and FEATURE_ICONS[feature] then
+		touchIcon(featureB, FEATURE_ICONS[feature])
+	end
+	touchLabel(unstuckB, if wait > 0 then tostring(wait) else "STUCK?")
+	touchLabel(viewB, if Cockpit.isOn() then "OUT" else "VIEW")
+	boostB.shown = hasJet
+	featureB.shown = feature ~= nil and not hasJet
+	thrustB.shown = hasThruster
+	viewB.shown = true
+	rollL.shown = hasJet and s.airborne
+	rollR.shown = hasJet and s.airborne
+	-- a jet car's outer arc has one spot for HONK and STUCK?: STUCK? takes it while the car is stuck
+	local stuckNow = s.stuck or wait > 0
+	hornB.shown = not (hasJet and stuckNow)
+	unstuckB.shown = not hasJet or stuckNow
+	placeTouch(hasJet)
 end)
 
 function Hud.start()
@@ -2496,7 +2468,7 @@ function Hud.start()
 	local function tutorialStep()
 		local step = (player:GetAttribute("Tutorial") or 0) :: number
 		-- steps don't run in number order (Config/Onboarding Order)
-		goalsButton.Visible = OnboardingRules.reached(step, Onboarding.Steps.Goal, Onboarding)
+		groups.show("Goals", OnboardingRules.reached(step, Onboarding.Steps.Goal, Onboarding))
 	end
 	player:GetAttributeChangedSignal("Tutorial"):Connect(tutorialStep)
 	tutorialStep()

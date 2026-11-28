@@ -1,23 +1,25 @@
 --!strict
--- The driving HUD's groups (numbers in Config/HudLayout, sums in Rules/HudLayout), built into the Hud gui:
--- - LeftGroup: the cash (coin and a green stroked number) and the menu tiles. On a computer the tiles are a 2 x 3
---   block under the cash; on a touch screen they are one row after the cash in Roblox's top bar, out of the
---   thumbstick's area.
--- - RightGroup: a column for the next car (client/NextCar), the pinned goals (client/PinnedGoals) and the gift
---   tile (client/GiftChip), under the player list on a computer and under the menu row on a touch screen.
--- - Toasts: bottom left, for gains and messages (client/Hud).
+-- The driving HUD's fixed groups, built into the Hud gui from the kit trees in Shared.Ui.HudSpec:
+-- - the cash (a coin and the number) and the menu keys: a column under the cash on a computer, one row after it
+--   on a touch screen (Roblox's thumbstick takes the left 40 % from a third of the way down)
+-- - the right column: a stack of panels (tutorial key, job card, car card, next car + pinned goals + gift), each
+--   owned by another module that hands its part of the model to HudGroups.right. The column is rebuilt only when
+--   its shape changes; numbers and words are updated in place.
 
-local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
-local Cfg = require(ReplicatedStorage.Shared.Config.HudLayout)
-local Rules = require(ReplicatedStorage.Shared.Rules.HudLayout)
+local HudSpec = require(ReplicatedStorage.Shared.Ui.HudSpec)
+local Kit = require(ReplicatedStorage.Shared.Ui.Kit)
+local LayoutConfig = require(ReplicatedStorage.Shared.Config.Layout)
+local LayoutRules = require(ReplicatedStorage.Shared.Rules.Layout)
 local Style = require(script.Parent.Style)
 
-local C, F = Style.colors, Style.fonts
-
 local HudGroups = {}
+
+-- show a red badge on a menu key's corner (nil hides it); set once the HUD is built
+HudGroups.badge = function(_id: string, _text: string?) end
 
 -- touch screens get the one-row menu (Roblox's thumbstick and action buttons need the rest)
 function HudGroups.touch(): boolean
@@ -25,180 +27,382 @@ function HudGroups.touch(): boolean
 end
 
 export type Groups = {
-	left: Frame,
-	cash: Frame,
-	cashLabel: TextLabel,
+	cash: GuiObject,
+	cashText: GuiObject,
 	cashScale: UIScale,
-	menu: Frame,
-	right: Frame,
-	toasts: Frame,
-	tile: (name: string, color: Color3, icon: string, label: string, order: number) -> TextButton,
-	slot: (name: string, order: number) -> TextButton,
+	item: (item: HudSpec.MenuItem, order: number) -> TextButton,
+	slot: (name: string, order: number) -> GuiObject,
+	show: (id: string, on: boolean) -> (),
+	badge: (id: string, text: string?) -> (),
 	relayout: () -> (),
 }
 
-function HudGroups.build(gui: ScreenGui): Groups
-	local left = Instance.new("Frame")
-	left.Name = "LeftGroup"
-	left.BackgroundTransparency = 1
-	left.Size = UDim2.fromOffset(0, 0)
-	left.Parent = gui
+---------------------------------------------------------------------------------------------------------------
+-- the right column
 
-	-- the cash: a coin and the number, green with an ink stroke and an ink copy just under it
-	local cash = Instance.new("Frame")
-	cash.Name = "Cash"
-	cash.BackgroundTransparency = 1
-	cash.Size = UDim2.fromOffset(Cfg.Coin, Cfg.CashRow)
-	cash.Parent = left
+type Model = HudSpec.Right
+local model: Model = { touch = false, room = 400, goals = {} }
+local holder: Frame? = nil
+local refs: Style.Refs = {}
+local builtShape = ""
+local taps: { [string]: () -> () } = {}
+local hovers: { [string]: (over: boolean) -> () } = {}
+local rightShown = true
+local dirty = true
+local jet = false -- the touch buttons are in their two-arc layout (the column must end higher)
+
+local function lineCount(text: string?, cols: number): number
+	return if text then #Kit.wrap(Style.upper(text), cols) else 0
+end
+
+-- everything about the model that changes the column's layout (not its numbers)
+local function shapeOf(m: Model): string
+	local parts = { tostring(m.touch), tostring(math.floor(m.room)), tostring(Style.scale()) }
+	table.insert(parts, if m.tutorial then "T" else "-")
+	table.insert(parts, if m.job then "J" .. lineCount(m.job.text, 14) else "-")
+	local car = m.car
+	if car then
+		local keys = {}
+		for _, k in car.keys or {} do
+			table.insert(keys, (k.key or "") .. ":" .. tostring(k.pictures or 0))
+		end
+		table.insert(
+			parts,
+			`C{car.line ~= nil}{#car.meters}{table.concat(keys, ",")}{lineCount(car.hint, 21)}`
+		)
+	else
+		table.insert(parts, "-")
+	end
+	local next = m.next
+	table.insert(parts, if next then `N{next.ready}{Kit.len(next.name) > 10}{next.color}` else "-")
+	for _, g in m.goals do
+		table.insert(parts, `G{lineCount(g.text, 18)}{g.icon}`)
+	end
+	table.insert(parts, if m.gift then `F{m.gift.ready}` else "-")
+	table.insert(parts, `O{lineCount(m.note, 21)}`)
+	return table.concat(parts, "|")
+end
+
+local function setText(name: string, text: string?)
+	local obj = refs[name]
+	if obj and text then
+		Style.setText(obj, text)
+	end
+end
+
+-- write the model's words and numbers onto the built pieces
+local function apply(m: Model)
+	if m.job then
+		local lines = Kit.wrap(Style.upper(m.job.text), 14)
+		setText("JobTitle", m.job.title)
+		setText("JobHead", lines[1])
+		setText("JobText", table.concat(lines, " ", 2))
+		setText("JobReward", m.job.reward)
+		if refs.JobBar then
+			Style.setBar(refs.JobBar, m.job.value, m.job.label)
+		end
+	end
+	local car = m.car
+	if car then
+		setText("CarTitle", car.title)
+		setText("CarLine", car.line)
+		setText("CarHint", car.hint)
+		for i, meter in car.meters do
+			local bar = refs["Meter" .. i]
+			if bar then
+				Style.setBar(bar, meter.value, meter.label)
+				Style.setBarStyle(bar, meter.style or "y")
+			end
+		end
+		for i, k in car.keys or {} do
+			setText("CarKey" .. i, k.label)
+		end
+	end
+	local next = m.next
+	if next then
+		setText("NextName", next.name)
+		setText("NextToGo", next.toGo)
+		if refs.NextBar then
+			-- with no room for the "to go" line (a touch screen showing a long goal) the bar says it
+			Style.setBar(refs.NextBar, next.value, if refs.NextToGo then next.label else next.toGo)
+		end
+	end
+	for i, g in m.goals do
+		setText("GoalText" .. i, g.text)
+		local bar = refs["GoalBar" .. i]
+		if bar then
+			Style.setBar(bar, g.value, g.label)
+			Style.setBarStyle(bar, g.style or "o")
+		end
+	end
+	if m.gift and refs.GiftKey then
+		Style.setKeyText(refs.GiftKey, m.gift.text)
+	end
+	setText("GiftNote", m.note)
+end
+
+-- an invisible button over a built piece
+local function tapArea(over: GuiObject, name: string): TextButton
+	local b = Instance.new("TextButton")
+	b.Name = name
+	b.Text = ""
+	b.BackgroundTransparency = 1
+	b.Size = UDim2.fromScale(1, 1)
+	b.ZIndex = 50
+	b.Parent = over
+	return b
+end
+
+local function rebuild(gui: ScreenGui, m: Model)
+	if holder then
+		holder:Destroy()
+	end
+	refs = {}
+	local f = Instance.new("Frame")
+	f.Name = "RightGroup"
+	f.BackgroundTransparency = 1
+	f.Size = UDim2.fromOffset(HudSpec.RightWidth, 0)
+	f.Visible = rightShown
+	f.Parent = gui
+	holder = f
+	local ox, oy = HudSpec.rightOrigin(m.touch, Style.scale())
+	Style.pin(f, 1, 0, ox, oy)
+	for _, panel in HudSpec.right(m) do
+		Style.build(f, panel, refs)
+	end
+	-- taps: the tutorial and gift keys are buttons themselves; the next car and each goal get an area over them
+	for name, action in taps do
+		local obj = refs[name]
+		if obj and obj:IsA("GuiButton") then
+			Style.onTap(obj, action)
+		end
+	end
+	local main = refs.MainPanel
+	if main and m.next then
+		local toGo = refs.NextToGo or refs.NextBar or refs.NextBuy
+		local area = tapArea(main, "NextCar")
+		local bottom = if toGo then toGo.Position.Y.Offset + toGo.Size.Y.Offset + 6 else 100
+		area.Size = UDim2.new(1, 0, 0, bottom)
+		if taps.NextCar then
+			area.Activated:Connect(taps.NextCar)
+		end
+	end
+	for i in m.goals do
+		local text, bar = refs["GoalText" .. i], refs["GoalBar" .. i]
+		local hover = hovers["Goal" .. i]
+		if main and text and bar and hover then
+			local area = tapArea(main, "Goal" .. i)
+			area.Position = UDim2.fromOffset(0, text.Position.Y.Offset - 3)
+			area.Size = UDim2.new(
+				1,
+				0,
+				0,
+				bar.Position.Y.Offset + bar.Size.Y.Offset - text.Position.Y.Offset + 6
+			)
+			area.MouseEnter:Connect(function()
+				hover(true)
+			end)
+			area.MouseLeave:Connect(function()
+				hover(false)
+			end)
+			if taps["Goal" .. i] then
+				area.Activated:Connect(taps["Goal" .. i])
+			end
+		end
+	end
+end
+
+-- Roblox's jump button: its centre in layout px on this gui, read from its TouchGui when it's there, else where
+-- Roblox puts it on a screen this size
+function HudGroups.jump(gui: ScreenGui): (number, number)
+	local s = Style.scale()
+	local playerGui = gui.Parent
+	local tg = playerGui and playerGui:FindFirstChild("TouchGui")
+	local jb = tg and tg:FindFirstChild("JumpButton", true)
+	if jb and jb:IsA("GuiObject") and jb.AbsoluteSize.X > 0 then
+		local at = jb.AbsolutePosition - gui.AbsolutePosition
+		local x, y = at.X + jb.AbsoluteSize.X / 2, at.Y + jb.AbsoluteSize.Y / 2
+		-- only trusted where a jump button belongs: the screen's bottom-right quarter
+		if x > gui.AbsoluteSize.X / 2 and y > gui.AbsoluteSize.Y / 2 then
+			return x / s, y / s
+		end
+	end
+	local size = gui.AbsoluteSize
+	local x, y = LayoutRules.jumpButton(size.X, size.Y, LayoutConfig)
+	return x / s, y / s
+end
+
+local Right = {}
+HudGroups.right = Right
+
+-- set one part of the column's model: "tutorial", "job", "car", "next", "goals", "gift" or "note"
+function Right.set(part: string, value: any)
+	(model :: any)[part] = if part == "goals" then value or {} else value
+	dirty = true
+end
+
+-- what a tap on a piece does: "TutorialButton", "GiftKey", "NextCar" or "Goal<i>"
+function Right.onTap(name: string, action: () -> ())
+	taps[name] = action
+	builtShape = ""
+end
+
+-- called with true / false as the mouse enters / leaves goal i's row
+function Right.onHover(i: number, action: (over: boolean) -> ())
+	hovers["Goal" .. i] = action
+	builtShape = ""
+end
+
+-- a built piece by name (nil while its section isn't showing)
+function Right.ref(name: string): any
+	return refs[name]
+end
+
+function Right.show(on: boolean)
+	rightShown = on
+	if holder then
+		holder.Visible = on
+	end
+end
+
+-- the touch buttons are in their two-arc layout (a jet car): the column ends higher
+function Right.setJet(on: boolean)
+	if jet ~= on then
+		jet = on
+		dirty = true
+	end
+end
+
+---------------------------------------------------------------------------------------------------------------
+
+function HudGroups.build(gui: ScreenGui): Groups
+	local touch = HudGroups.touch()
+	model.touch = touch
+
+	local refsCash: Style.Refs = {}
+	local cash = Style.mount(gui, HudSpec.cash("$0", touch, Style.scale()), refsCash)
 	local cashScale = Instance.new("UIScale")
 	cashScale.Parent = cash
-	local coin = Style.icon(cash, "coin", Cfg.Coin)
-	coin.Name = "Coin"
-	coin.AnchorPoint = Vector2.new(0, 0.5)
-	coin.Position = UDim2.fromScale(0, 0.5)
-	local x = Cfg.Coin + Cfg.CashGap
-	local drop = Style.label(cash, "$0", Cfg.CashText, F.display, C.ink)
-	drop.Name = "CashDrop"
-	drop.AutoLocalize = false
-	drop.TextXAlignment = Enum.TextXAlignment.Left
-	drop.Position = UDim2.fromOffset(x, Cfg.CashDrop)
-	drop.Size = UDim2.new(1, -x, 1, 0)
-	Style.outline(drop)
-	local label = Style.label(cash, "$0", Cfg.CashText, F.display, C.money)
-	label.Name = "Amount"
-	label.AutoLocalize = false
-	label.TextXAlignment = Enum.TextXAlignment.Left
-	label.Position = UDim2.fromOffset(x, 0)
-	label.Size = UDim2.new(1, -x, 1, 0)
-	label.ZIndex = drop.ZIndex + 1
-	Style.outline(label)
 
+	-- the menu: every item is built once and placed by its order among the visible ones
 	local menu = Instance.new("Frame")
 	menu.Name = "Menu"
 	menu.BackgroundTransparency = 1
-	menu.Size = UDim2.fromOffset(0, 0)
-	menu.Parent = left
-
-	local right = Instance.new("Frame")
-	right.Name = "RightGroup"
-	right.BackgroundTransparency = 1
-	right.AnchorPoint = Vector2.new(1, 0)
-	right.Size = UDim2.fromOffset(Cfg.RightWidth, 0)
-	right.AutomaticSize = Enum.AutomaticSize.Y
-	right.Parent = gui
-	local list = Instance.new("UIListLayout")
-	list.FillDirection = Enum.FillDirection.Vertical
-	list.HorizontalAlignment = Enum.HorizontalAlignment.Right
-	list.SortOrder = Enum.SortOrder.LayoutOrder
-	list.Padding = UDim.new(0, Cfg.RightGap)
-	list.Parent = right
-
-	local toasts = Instance.new("Frame")
-	toasts.Name = "Toasts"
-	toasts.BackgroundTransparency = 1
-	toasts.AnchorPoint = Vector2.new(0, 1)
-	toasts.Position = UDim2.new(0, Cfg.Toasts[1], 1, -Cfg.Toasts[2])
-	toasts.Size = UDim2.fromOffset(600, 0)
-	toasts.Parent = gui
-
-	local tiles: { TextButton } = {}
+	menu.Parent = gui
+	-- Roblox's top bar is in real px: at another UI scale the pieces under it sit at another layout height
+	local function placeTop()
+		local scale = Style.scale()
+		local ox, oy = HudSpec.menuOrigin(touch, scale)
+		Style.pin(menu, 0, 0, ox, oy)
+		local c = HudSpec.cash("", touch, scale)
+		Style.pin(cash, 0, 0, c.x, c.y)
+	end
+	placeTop()
+	Style.onLayout(placeTop)
+	local items: { GuiObject } = {}
+	local byId: { [string]: GuiObject } = {}
+	local badges: { [string]: GuiObject } = {}
 
 	local function relayout()
-		local touch = HudGroups.touch()
-		local s = Style.scale()
-		local cashWidth = Cfg.Coin + Cfg.CashGap + label.TextBounds.X / s + 8
-		cash.Size = UDim2.fromOffset(cashWidth, Cfg.CashRow)
 		local shown = 0
-		for _, t in tiles do
-			if t.Visible then
+		for _, it in items do
+			if it.Visible then
+				local x, y = HudSpec.menuSlot(shown, touch)
+				it.Position = UDim2.fromOffset(x, y)
 				shown += 1
-				local tx, ty = Rules.slot(shown, touch, cashWidth, Cfg)
-				t.Position = UDim2.fromOffset(tx, ty)
 			end
-			local name = t:FindFirstChild("Name") :: GuiObject?
-			if name then
-				name.Visible = not touch
-			end
-		end
-		if touch then
-			-- in the top bar's free part, after Roblox's own buttons; the cash sits level with the tiles
-			local bar = GuiService.TopbarInset
-			local inset = GuiService:GetGuiInset()
-			local lx = if bar.Width > 0 then bar.Min.X / s + Cfg.RowLeftSpare else Cfg.Left[1]
-			local barMid = if bar.Height > 0 then (bar.Min.Y + bar.Height / 2) else inset.Y / 2
-			local ly = (barMid - inset.Y) / s - Cfg.Tile / 2
-			left.Position = UDim2.fromOffset(lx, ly)
-			cash.Position = UDim2.fromOffset(0, (Cfg.Tile - Cfg.CashRow) / 2)
-			menu.Position = UDim2.fromOffset(0, 0)
-			right.Position = UDim2.new(1, -Cfg.RightInset, 0, ly + Cfg.Tile + Cfg.RightTopTouch)
-		else
-			left.Position = UDim2.fromOffset(Cfg.Left[1], Cfg.Left[2])
-			cash.Position = UDim2.fromOffset(0, 0)
-			menu.Position = UDim2.fromOffset(0, 0)
-			right.Position = UDim2.new(1, -Cfg.RightInset, 0, Cfg.RightTop)
 		end
 	end
 
-	local function tile(
-		name: string,
-		color: Color3,
-		icon: string,
-		text: string,
-		order: number
-	): TextButton
-		local t = Style.tile(menu, color, icon, text)
-		t.Name = name
-		t.LayoutOrder = order
-		table.insert(tiles, t)
-		table.sort(tiles, function(a, b)
+	local function add(obj: GuiObject, order: number)
+		obj.LayoutOrder = order
+		table.insert(items, obj)
+		table.sort(items, function(a, b)
 			return a.LayoutOrder < b.LayoutOrder
 		end)
-		t:GetPropertyChangedSignal("Visible"):Connect(relayout)
+		obj:GetPropertyChangedSignal("Visible"):Connect(relayout)
 		relayout()
-		return t
 	end
 
-	-- an empty slot in the menu for a tile drawn by another gui (the SETTINGS tile stays up while the UI is hidden,
+	local function item(spec: HudSpec.MenuItem, order: number): TextButton
+		local r: Style.Refs = {}
+		local obj = Style.build(menu, HudSpec.menuItem(spec, touch), r)
+		local key = r[spec.id .. "Button"] :: TextButton
+		badges[spec.id] = r.Badge
+		byId[spec.id] = obj
+		r.Badge.Visible = false
+		add(obj, order)
+		return key
+	end
+
+	-- show or hide a menu item; the others close up
+	local function show(id: string, on: boolean)
+		local obj = byId[id]
+		if obj then
+			obj.Visible = on
+		end
+	end
+
+	-- an empty slot in the menu for a key drawn by another gui (the SETTINGS key stays up while the UI is hidden,
 	-- so client/Settings draws it in its own gui and keeps it over this slot)
-	local function slot(name: string, order: number): TextButton
-		local t = Instance.new("TextButton")
-		t.Name = name
-		t.Text = ""
-		t.Active = false
-		t.Selectable = false
-		t.BackgroundTransparency = 1
-		t.Size = UDim2.fromOffset(Cfg.Tile, Cfg.Tile)
-		t.LayoutOrder = order
-		t.Parent = menu
-		table.insert(tiles, t)
-		table.sort(tiles, function(a, b)
-			return a.LayoutOrder < b.LayoutOrder
-		end)
-		relayout()
-		return t
+	local function slot(name: string, order: number): GuiObject
+		local s = Instance.new("Frame")
+		s.Name = name
+		s.BackgroundTransparency = 1
+		s.Size = UDim2.fromOffset(if touch then HudSpec.MenuKey else 288, HudSpec.MenuKey)
+		s.Parent = menu
+		byId[string.gsub(name, "Slot$", "")] = s
+		add(s, order)
+		return s
 	end
 
-	label:GetPropertyChangedSignal("Text"):Connect(function()
-		drop.Text = label.Text
-	end)
-	label:GetPropertyChangedSignal("TextBounds"):Connect(relayout)
-	GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(relayout)
-	local fit = gui:FindFirstChild("ScreenFit") :: UIScale?
-	if fit then
-		fit:GetPropertyChangedSignal("Scale"):Connect(relayout)
+	-- show a red badge on a menu key's corner (nil hides it)
+	local function badge(id: string, text: string?)
+		local b = badges[id]
+		if b then
+			b.Visible = text ~= nil
+			if text then
+				Style.setChip(b, text)
+			end
+		end
 	end
-	relayout()
+	HudGroups.badge = badge
+
+	-- the right column: rebuilt when its shape changes, updated in place otherwise
+	RunService.RenderStepped:Connect(function()
+		local _, h = Style.screen()
+		local _, top = HudSpec.rightOrigin(touch, Style.scale())
+		local room
+		if touch then
+			local _, jy = HudGroups.jump(gui)
+			room = HudSpec.touchTop(jet, jy) - top
+		else
+			room = h - top - 18
+		end
+		if math.abs(room - model.room) >= 3 then
+			model.room = room
+			dirty = true
+		end
+		if not dirty then
+			return
+		end
+		dirty = false
+		local shape = shapeOf(model)
+		if shape ~= builtShape then
+			builtShape = shape
+			rebuild(gui, model)
+		end
+		apply(model)
+	end)
 
 	return {
-		left = left,
 		cash = cash,
-		cashLabel = label,
+		cashText = refsCash.Amount,
 		cashScale = cashScale,
-		menu = menu,
-		right = right,
-		toasts = toasts,
-		tile = tile,
+		item = item,
 		slot = slot,
+		show = show,
+		badge = badge,
 		relayout = relayout,
 	}
 end

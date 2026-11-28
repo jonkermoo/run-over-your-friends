@@ -5,10 +5,15 @@
 -- controls or in the thumbstick's area. Called from tests/run.
 
 local Check = require("../src/shared/Ui/Check")
+local DriveHud = require("../src/shared/Rules/DriveHud")
+local HudSpec = require("../src/shared/Ui/HudSpec")
 local Kit = require("../src/shared/Ui/Kit")
 local Layout = require("../src/shared/Rules/Layout")
 local LayoutConfig = require("../src/shared/Config/Layout")
 local Palette = require("../src/shared/Config/Palette")
+local QuestConfig = require("../src/shared/Config/Quests")
+local ServerGoals = require("../src/shared/Config/ServerGoals")
+local Vehicles = require("../src/shared/Config/Vehicles")
 
 -- Roblox's own controls on each screen, layout px (the boards' dashed boxes)
 local function deskScreen(w: number, h: number, list: boolean, scale: number?): Check.Screen
@@ -33,7 +38,7 @@ local function phoneScreen(w: number, h: number, driving: boolean): Check.Screen
 	local function r(x: number, y: number, rw: number, rh: number): Check.Rect
 		return { x = x / s, y = y / s, w = rw / s, h = rh / s }
 	end
-	local bar = 58
+	local bar = HudSpec.TopBar
 	local zones = { r(0, 0, 164, bar) }
 	local thumb = {}
 	if driving then
@@ -45,6 +50,78 @@ local function phoneScreen(w: number, h: number, driving: boolean): Check.Screen
 		table.insert(zones, r(jx - js / 2, jy - js / 2, js, js))
 	end
 	return { w = w / s, h = h / s, zones = zones, thumb = thumb }
+end
+
+-- the jump button's centre on a phone, layout px
+local function jumpCentre(w: number, h: number): (number, number)
+	local s = Layout.scale(w, h, LayoutConfig)
+	local jx, jy = Layout.jumpButton(w, h, LayoutConfig)
+	return jx / s, jy / s
+end
+
+local MENU: { HudSpec.MenuItem } = {
+	{ id = "Garage", icon = "car", label = "GARAGE" },
+	{ id = "Store", icon = "bag", label = "STORE" },
+	{ id = "Goals", icon = "flag", label = "GOALS" },
+	{ id = "Map", icon = "map", label = "MAP", key = "M" },
+	{ id = "Invite", icon = "people", label = "INVITE" },
+	{ id = "Settings", icon = "gear", label = "SETTINGS" },
+}
+
+-- every goal line the game can pin, with its biggest number filled in
+local function goalTexts(): { string }
+	local out = {}
+	local function take(list: any)
+		for _, g in list do
+			if typeof(g) == "table" then
+				if typeof(g.text) == "string" then
+					local text = string.gsub(g.text, "{n}", "2500")
+					text = string.gsub(text, "{car}", "Ice-Cream Truck")
+					table.insert(out, string.upper(text))
+				end
+				take(g)
+			end
+		end
+	end
+	take(QuestConfig)
+	take(ServerGoals)
+	return out
+end
+
+-- the whole driving HUD on one screen
+local function hud(
+	screen: Check.Screen,
+	touch: boolean,
+	right: HudSpec.Right,
+	extra: { Kit.Node }?,
+	scale: number?
+): { Kit.Node }
+	local items = table.clone(MENU)
+	local nodes = {
+		HudSpec.cash(HudSpec.cashText(123456789, if touch then 6 else 10), touch, scale),
+		HudSpec.menu(items, touch, scale),
+		HudSpec.rightGroup(right, scale),
+		HudSpec.speed(touch),
+	}
+	local top = HudSpec.toastTop(touch, scale)
+	local toasts = true
+	for i, t in
+		{
+			{ "boom", "YOU LAUNCHED BUILDERMAN1234 300 STUDS", nil },
+			{ "people", "SAM CAME!", "+$250" },
+		}
+	do
+		if not toasts or i > (if touch then HudSpec.ToastMax.touch else HudSpec.ToastMax.desk) then
+			break
+		end
+		local toast = HudSpec.toast(t[1], t[2], t[3], touch, HudSpec.toastRoom(screen.w))
+		toast.y = top + (i - 1) * HudSpec.ToastPitch
+		table.insert(nodes, Kit.anchor(toast, 0.5, 0))
+	end
+	for _, n in extra or {} do
+		table.insert(nodes, n)
+	end
+	return nodes
 end
 
 return function(check: (string, boolean) -> ())
@@ -153,4 +230,196 @@ return function(check: (string, boolean) -> ())
 			return x % 3 == 0 and math.abs(x - (1265 / 2 - 270)) <= 1.5
 		end)()
 	)
+
+	---------------------------------------------------------------- the HUD
+
+	local function clean(name: string, nodes: { Kit.Node }, screen: Check.Screen)
+		local found = Check.run(nodes, screen)
+		if #found > 0 then
+			print("  " .. name .. ": " .. table.concat(found, "\n    "))
+		end
+		check(name, #found == 0)
+	end
+
+	check("hud: cash stays whole while it fits", HudSpec.cashText(4080, 6) == "$4,080")
+	check("hud: cash shortens on a phone", HudSpec.cashText(110000, 6) == "$110K")
+	check("hud: short cash rounds down", HudSpec.cashText(10590, 6) == "$10.5K")
+	check("hud: a computer shows millions whole", HudSpec.cashText(1234567, 10) == "$1,234,567")
+	check(
+		"hud: cash never outgrows its box",
+		(function()
+			for _, n in { 0, 9, 9999, 10000, 99999, 999999, 1e6, 12345678, 999999999, 1e12, 5e14 } do
+				if #HudSpec.cashText(n, 6) > 6 or #HudSpec.cashText(n, 10) > 10 then
+					return false
+				end
+			end
+			return true
+		end)()
+	)
+
+	local goals = goalTexts()
+	check("hud: the game's goal lines were found", #goals >= 12)
+	local function rightModel(touch: boolean, room: number, i: number): HudSpec.Right
+		local v = Vehicles.List[(i - 1) % #Vehicles.List + 1]
+		local list = {}
+		for k = 0, 2 do
+			table.insert(list, {
+				icon = "flag",
+				text = goals[(i + k * 7 - 1) % #goals + 1],
+				value = 40,
+				label = "12.5K/25.0K",
+			})
+		end
+		return {
+			touch = touch,
+			room = room,
+			next = {
+				name = string.upper(v.name),
+				color = "#9b6bff",
+				value = 68,
+				label = "68%",
+				toGo = "$1,234,567 TO GO",
+				ready = i % 5 == 0,
+			},
+			goals = list,
+			gift = {
+				text = if i % 2 == 0 then "OPEN GIFT!" else "GIFT IN 14:59",
+				ready = i % 2 == 0,
+			},
+		}
+	end
+	-- the controls card lists the keys every car has; a car's own keys go on its card in the right column
+	local BASE = { WASD = true, SPACE = true, V = true, H = true, T = true, M = true }
+	local controlRows, carKeys = {}, {}
+	for _, car in
+		{
+			{ feature = "JINGLE", jet = true, unstuckWait = 12 },
+			{ feature = "WATER", thruster = true, unstuckWait = 12 },
+		}
+	do
+		for _, r in DriveHud.rows(car) do
+			local row = { key = r.key, label = string.upper(r.label) }
+			if not BASE[r.key] then
+				table.insert(carKeys, row)
+			elseif #controlRows < 6 then
+				table.insert(controlRows, row)
+			end
+		end
+	end
+	local padRows = {}
+	for _, r in
+		DriveHud.padRows({
+			feature = "JINGLE",
+			unstuckWait = 12,
+			view = "ButtonR3",
+			tutorial = true,
+		})
+	do
+		table.insert(padRows, { pictures = #r.keys, label = string.upper(r.label) })
+	end
+
+	for _, size in
+		{
+			{ 1280, 720 },
+			{ 1280, 712 },
+			{ 1920, 1080 },
+			{ 2560, 1440 },
+			{ 1313, 679 },
+			{ 1366, 705 },
+		}
+	do
+		local scale = Layout.scale(size[1], size[2], LayoutConfig)
+		local w, h = size[1] / scale, size[2] / scale
+		local screen = deskScreen(w, h, true, scale)
+		local _, oy = HudSpec.rightOrigin(false, scale)
+		for i = 1, math.max(#goals, #Vehicles.List) do
+			clean(
+				`hud: computer {size[1]} x {size[2]}, content {i}`,
+				hud(screen, false, rightModel(false, h - oy - 18, i), {
+					HudSpec.controls(
+						if i % 2 == 0 then padRows else controlRows,
+						HudSpec.controlsRoom(w)
+					),
+					HudSpec.stuckHint("T", "STUCK? BACK ON THE ROAD"),
+				}, scale),
+				screen
+			)
+		end
+		-- the tutorial's job card and a car card over the main panel: what doesn't fit is left out
+		local m = rightModel(false, h - oy - 18, 3)
+		m.tutorial = { title = "NEW HERE?", button = "START TUTORIAL" }
+		m.job = {
+			title = "JOB 2 OF 7",
+			text = "RUN OVER 3 PEOPLE ON THE ROAD",
+			value = 33,
+			label = "1/3",
+			reward = "+$250 WHEN DONE",
+		}
+		m.car = {
+			title = "ROADSTER TRIAL",
+			line = "2:14 LEFT",
+			meters = { { value = 40, label = "JET 40%" } },
+			keys = carKeys,
+		}
+		clean(
+			`hud: computer {size[1]} x {size[2]}, job and car cards`,
+			hud(screen, false, m, nil, scale),
+			screen
+		)
+		clean(
+			`hud: computer {size[1]} x {size[2]}, folded controls`,
+			hud(screen, false, rightModel(false, h - oy - 18, 1), { HudSpec.keysChip("K") }, scale),
+			screen
+		)
+	end
+
+	local PLAIN = {
+		{ id = "Honk", icon = "horn", label = "HONK", style = "y" },
+		{ id = "View", icon = "eye", label = "VIEW", style = "b" },
+		{ id = "Stuck", icon = "stuck", label = "STUCK?", style = "r" },
+		{ id = "Feature", icon = "music", label = "JINGLE OFF", style = "w" },
+		{ id = "Boost", icon = "bolt", label = "BOOST", style = "o" },
+	}
+	local JET = {
+		{ id = "Fly", icon = "up", label = "FLY", style = "b" },
+		{ id = "Boost", icon = "bolt", label = "BOOST", style = "o" },
+		{ id = "View", icon = "eye", label = "VIEW", style = "w" },
+		{ id = "RollL", icon = "left", label = "ROLL L", style = "w" },
+		{ id = "RollR", icon = "play", label = "ROLL R", style = "w" },
+		{ id = "Honk", icon = "horn", label = "HONK", style = "y" },
+	}
+	-- usable screens: iPhone 14 (844 x 390 with its notch), iPhone SE, a small Android, a big iPhone
+	for _, size in { { 750, 390 }, { 667, 375 }, { 705, 360 }, { 840, 430 } } do
+		local screen = phoneScreen(size[1], size[2], true)
+		local jx, jy = jumpCentre(size[1], size[2])
+		local _, oy = HudSpec.rightOrigin(true)
+		for i = 1, #Vehicles.List do
+			local nodes = hud(
+				screen,
+				true,
+				rightModel(true, HudSpec.touchTop(false, jy) - oy, i),
+				HudSpec.touchGroup(PLAIN, false, jx, jy)
+			)
+			clean(`hud: phone {size[1]} x {size[2]}, content {i}`, nodes, screen)
+		end
+		local t = rightModel(true, HudSpec.touchTop(false, jy) - oy, 2)
+		t.tutorial = { title = "NEW HERE?", button = "START TUTORIAL" }
+		clean(
+			`hud: phone {size[1]} x {size[2]}, tutorial key`,
+			hud(screen, true, t, HudSpec.touchGroup(PLAIN, false, jx, jy)),
+			screen
+		)
+		local m = rightModel(true, HudSpec.touchTop(true, jy) - oy, 1)
+		m.car = {
+			title = "ROADSTER TRIAL",
+			line = "2:14 LEFT",
+			meters = { { value = 40, label = "JET 40%" } },
+			hint = "HOLD FLY TO RISE",
+		}
+		clean(
+			`hud: phone {size[1]} x {size[2]}, jet car`,
+			hud(screen, true, m, HudSpec.touchGroup(JET, true, jx, jy)),
+			screen
+		)
+	end
 end

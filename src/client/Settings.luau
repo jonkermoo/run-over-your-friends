@@ -8,8 +8,10 @@
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
 
 local Cfg = require(ReplicatedStorage.Shared.Config.Settings)
+local HudSpec = require(ReplicatedStorage.Shared.Ui.HudSpec)
 local LayoutConfig = require(ReplicatedStorage.Shared.Config.Layout)
 local LayoutRules = require(ReplicatedStorage.Shared.Rules.Layout)
 local Net = require(ReplicatedStorage.Shared.Net)
@@ -29,36 +31,39 @@ local gui = Instance.new("ScreenGui")
 gui.Name = "Settings"
 gui.ResetOnSpawn = false
 gui.DisplayOrder = 6 -- over the HUD and its sheets
+gui.IgnoreGuiInset = true
 gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 Style.fit(gui)
 
----------------------------------------------------------------- the tile
+---------------------------------------------------------------- the key
 
--- a steel gear tile in the HUD menu's sixth slot (client/HudGroups leaves it empty); it lives in this gui so it
+-- the gear key in the HUD menu's sixth slot (client/HudGroups leaves it empty); it lives in this gui so it
 -- stays up while the UI is hidden
-local tile = Style.tile(gui, C.steel, "gear", "Settings")
-tile.Name = "SettingsButton"
+local tileRefs: Style.Refs = {}
+local tileItem = Style.build(
+	gui,
+	HudSpec.menuItem(
+		{ id = "Settings", icon = "gear", label = "Settings" },
+		UserInputService.TouchEnabled
+	),
+	tileRefs
+)
+tileRefs.Badge.Visible = false
+local tile = tileRefs.SettingsButton :: TextButton
 local function follow(slot: GuiObject)
 	local function place()
 		local k = Style.scale()
 		local at = slot.AbsolutePosition - gui.AbsolutePosition
-		tile.Position = UDim2.fromOffset(at.X / k, at.Y / k)
-		local name = tile:FindFirstChild("Name") :: GuiObject?
-		local hudName = slot.Parent and slot.Parent:FindFirstChild("GarageButton")
-		local shown = hudName and hudName:FindFirstChild("Name") :: GuiObject?
-		if name and shown then
-			name.Visible = shown.Visible
-		end
+		tileItem.Position = UDim2.fromOffset(math.round(at.X / k), math.round(at.Y / k))
 	end
 	slot:GetPropertyChangedSignal("AbsolutePosition"):Connect(place)
 	gui:GetPropertyChangedSignal("AbsolutePosition"):Connect(place)
+	Style.onLayout(place)
 	place()
 end
 task.spawn(function()
 	local hud = player:WaitForChild("PlayerGui"):WaitForChild("Hud")
-	follow(
-		hud:WaitForChild("LeftGroup"):WaitForChild("Menu"):WaitForChild("SettingsSlot") :: GuiObject
-	)
+	follow(hud:WaitForChild("Menu"):WaitForChild("SettingsSlot") :: GuiObject)
 end)
 
 ---------------------------------------------------------------- the panel

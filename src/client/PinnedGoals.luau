@@ -1,6 +1,6 @@
 --!strict
--- Pinned goals: up to three rows in the HUD's right column under the next car, each a bare row with its set's
--- icon and colour, the goal, its count and a bar (an X to unpin on mouse hover). Pins are picked in the
+-- Pinned goals: up to three rows in the HUD's right column under the next car (client/HudGroups), each with its
+-- set's icon, the goal, and a bar with its count (a click unpins it on a computer). Pins are picked in the
 -- goals sheet (Goals calls toggle); the server goal and one hourly goal are pinned for you until you change
 -- them. A finished hourly/daily pin shows DONE for a moment, then moves to its set's next goal; the server
 -- goal's card counts down to its end, then shows DONE (or a wait) and the time to the next server goal
@@ -9,19 +9,17 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local Loc = require(ReplicatedStorage.Shared.Loc)
-local Cfg = require(ReplicatedStorage.Shared.Config.HudLayout)
 local Onboarding = require(ReplicatedStorage.Shared.Config.Onboarding)
 local QuestConfig = require(ReplicatedStorage.Shared.Config.Quests)
 local ServerGoals = require(ReplicatedStorage.Shared.Config.ServerGoals)
 local Pins = require(ReplicatedStorage.Shared.Rules.Pins)
+local HudGroups = require(script.Parent.HudGroups)
 local Style = require(script.Parent.Style)
 
 local player = Players.LocalPlayer
-local playerGui = player:WaitForChild("PlayerGui") :: PlayerGui
 local C = Style.colors
 local CFG = QuestConfig.Pins
 
@@ -30,28 +28,9 @@ local PinnedGoals = {}
 type GoalView = { text: string, target: number, reward: number, progress: number, done: boolean }
 type SetView = { goals: { GoalView }, endsAt: number }
 
-PinnedGoals.colors = table.freeze({ Hourly = C.blue, Daily = C.red, Server = C.gold })
+PinnedGoals.colors = table.freeze({ Hourly = C.blue, Daily = C.red, Server = C.yellow })
 
-local ICONS = table.freeze({ Hourly = "flagWhite", Daily = "flag", Server = "crown" })
-
--- the rows sit in the HUD's right column (client/HudGroups), between the next car and the gift tile
-local stack = Instance.new("Frame")
-stack.Name = "PinnedStack"
-stack.BackgroundTransparency = 1
-stack.LayoutOrder = 2
-stack.Size = UDim2.fromOffset(Cfg.RightWidth, 0)
-stack.AutomaticSize = Enum.AutomaticSize.Y
-stack.Visible = false
-do
-	local list = Instance.new("UIListLayout")
-	list.SortOrder = Enum.SortOrder.LayoutOrder
-	list.Padding = UDim.new(0, Cfg.RightGap)
-	list.Parent = stack
-	task.spawn(function()
-		local hud = playerGui:WaitForChild("Hud")
-		stack.Parent = hud:WaitForChild("RightGroup")
-	end)
-end
+local ICONS = table.freeze({ Hourly = "clock", Daily = "flag", Server = "people" })
 
 local sets: { [string]: SetView } = {}
 local serverSet: SetView? = nil -- the shared server goal (its own remote); no goals = between goals
@@ -75,14 +54,12 @@ local function keysOf(list: { Pins.Pin }): string
 	return table.concat(keys, ",")
 end
 
--- a push-pin (the white pin icon, tinted). Tint it with PinnedGoals.tintPin.
+-- a push-pin icon, tinted. Tint it with PinnedGoals.tintPin.
 function PinnedGoals.pinIcon(parent: Instance, size: number, color: Color3): ImageLabel
-	local icon = Style.icon(parent, "pinWhite", size)
-	icon.ImageColor3 = color
+	local icon = Style.icon(parent, "pin", size, color)
 	icon.Name = "PinIcon"
 	icon.AnchorPoint = Vector2.new(0.5, 0.5)
 	icon.Position = UDim2.fromScale(0.5, 0.5)
-	icon.Size = UDim2.fromOffset(size, size)
 	icon.ZIndex = 4
 	return icon
 end
@@ -100,18 +77,7 @@ local function shortNumber(n: number): string
 	return tostring(math.floor(n))
 end
 
----------------------------------------------------------------- cards
-
-type Card = {
-	frame: GuiObject,
-	fill: Frame,
-	amount: TextLabel,
-	text: TextLabel,
-	pin: Pins.Pin,
-}
-local cards: { Card } = {}
-local builtShape = ""
-local shown: { [string]: boolean } = {} -- pin keys already on screen (only new ones slide in)
+---------------------------------------------------------------- rows
 
 -- what a server pin shows while there's no goal (between one goal and the next)
 local WAITING: GoalView = {
@@ -135,92 +101,48 @@ local function fmt(seconds: number): string
 	return string.format("%d:%02d", math.floor(seconds / 60), seconds % 60)
 end
 
-local function shape(width: number): string
-	local parts = { tostring(width) }
-	for _, p in pins do
-		local g = goalOf(p)
-		table.insert(parts, `{keyOf(p)}:{g and g.text or ""}:{g and g.done or false}`)
-	end
-	return table.concat(parts, "|")
-end
-
-local function fillCard(card: Card, g: GoalView)
-	local color = PinnedGoals.colors[card.pin.set] or C.gold
-	card.fill.Size = UDim2.fromScale(math.clamp(g.progress / math.max(g.target, 1), 0, 1), 1)
-	Style.setBarColor(card.fill, if g.done then C.done else color)
-	card.amount.Text = if g.done
-		then Loc.text("PinnedDone", { n = shortNumber(g.reward) })
-		else `{shortNumber(g.progress)}/{shortNumber(g.target)}`
-	card.amount.TextColor3 = if g.done then C.greenLight else Style.shade(color, 0.45)
-	card.text.TextColor3 = if g.done or g == WAITING then C.mist else C.text
-	-- the server goal's row carries its clock: time left, then (done or between goals) time to the next
-	local s = sets[card.pin.set]
-	if card.pin.set == "Server" and s then
+-- the bar's label: the count, DONE with the reward, or the server goal's clock
+local function labelOf(p: Pins.Pin, g: GoalView): string
+	local s = sets[p.set]
+	if p.set == "Server" and s then
 		local left = fmt(s.endsAt - (os.time() + clockOffset))
-		card.amount.Text = if g.done or g == WAITING
+		return if g.done or g == WAITING
 			then Loc.text("PinnedServerNext", { time = left })
 			else Loc.text("PinnedServer", { time = left })
 	end
+	return if g.done
+		then Loc.text("PinnedDone", { n = shortNumber(g.reward) })
+		else `{shortNumber(g.progress)}/{shortNumber(g.target)}`
 end
 
-local function build(width: number)
-	builtShape = shape(width)
-	for _, card in cards do
-		card.frame:Destroy()
-	end
-	table.clear(cards)
-	for i, p in pins do
-		local g = goalOf(p)
-		if not g then
-			continue
-		end
-		local color = PinnedGoals.colors[p.set] or C.gold
-		local row = Style.tracker(stack, ICONS[p.set] or "flag", color)
-		local frame = row.frame
-		frame.Name = "Pinned" .. i
-		frame.LayoutOrder = i
-		row.name.Text = Loc.goal(g, p.set == "Server")
-		-- unpin from the HUD with a mouse (a small X on hover); touch players unpin in the goals sheet
-		local close = Style.button(frame, "X", "steel", 16)
-		close.Name = "Unpin"
-		close.AnchorPoint = Vector2.new(1, 0.5)
-		close.Position = UDim2.fromOffset(Cfg.TrackIcon + 2, 6)
-		close.Size = UDim2.fromOffset(24, 24)
-		close.Visible = false
-		local pin = p
-		Style.onTap(close, function()
-			PinnedGoals.toggle(pin.set, pin.index)
-		end)
-		if not UserInputService.TouchEnabled then
-			frame.MouseEnter:Connect(function()
-				close.Visible = true
-			end)
-			frame.MouseLeave:Connect(function()
-				close.Visible = false
-			end)
-		end
-		local card: Card = {
-			frame = frame,
-			fill = row.fill,
-			amount = row.value,
-			text = row.name,
-			pin = p,
-		}
-		fillCard(card, g)
-		table.insert(cards, card)
-		-- a new row slides in from the right
-		local key = keyOf(p)
-		if not shown[key] then
-			local slide = Instance.new("UIScale")
-			slide.Scale = 0.6
-			slide.Parent = frame
-			TweenService:Create(slide, TweenInfo.new(0.25, Enum.EasingStyle.Back), { Scale = 1 })
-				:Play()
+-- hand the pinned goals to the right column; it redraws only when they change
+local shownKey = ""
+local shownPins: { Pins.Pin } = {}
+local function show(visible: boolean)
+	local list = {}
+	local key = { tostring(visible) }
+	shownPins = {}
+	if visible then
+		for _, p in pins do
+			local g = goalOf(p)
+			if g then
+				local row = {
+					icon = ICONS[p.set] or "flag",
+					text = Loc.goal(g, p.set == "Server"),
+					value = math.floor(math.clamp(g.progress / math.max(g.target, 1), 0, 1) * 100),
+					label = labelOf(p, g),
+					style = if g.done then "g" else "o",
+				}
+				table.insert(list, row)
+				table.insert(shownPins, p)
+				table.insert(key, `{row.text}:{row.value}:{row.label}:{row.style}`)
+			end
 		end
 	end
-	table.clear(shown)
-	for _, p in pins do
-		shown[keyOf(p)] = true
+	local joined = table.concat(key, "|")
+	if joined ~= shownKey then
+		shownKey = joined
+		HudGroups.right.set("goals", list)
 	end
 end
 
@@ -322,30 +244,37 @@ function PinnedGoals.setSheetOpen(on: boolean)
 end
 
 function PinnedGoals.start()
+	-- a click on a row unpins it (mouse players; touch players unpin in the goals sheet)
+	if not UserInputService.TouchEnabled then
+		for i = 1, CFG.Max do
+			HudGroups.right.onTap("Goal" .. i, function()
+				local p = shownPins[i]
+				if p then
+					PinnedGoals.toggle(p.set, p.index)
+				end
+			end)
+			HudGroups.right.onHover(i, function(over: boolean)
+				local icon = HudGroups.right.ref("GoalIcon" .. i)
+				local p = shownPins[i]
+				if icon and p then
+					Style.setIcon(icon, if over then "x" else ICONS[p.set] or "flag", "w")
+				end
+			end)
+		end
+	end
 	local last = 0
 	RunService.RenderStepped:Connect(function()
 		local step = (player:GetAttribute("Tutorial") or Onboarding.Steps.Done) :: number
-		stack.Visible = player:GetAttribute("DataReady") == true
+		local visible = player:GetAttribute("DataReady") == true
 			and step >= Onboarding.Steps.Done
 			and not sheetOpen
-		if not stack.Visible then
-			return
-		end
 		local now = os.clock()
 		if now - last >= 0.25 then
 			last = now
-			settle()
-		end
-		local width = Cfg.RightWidth
-		if shape(width) ~= builtShape then
-			build(width)
-		else
-			for _, card in cards do
-				local g = goalOf(card.pin)
-				if g then
-					fillCard(card, g)
-				end
+			if visible then
+				settle()
 			end
+			show(visible)
 		end
 	end)
 end

@@ -1,6 +1,7 @@
 --!strict
 -- The Roadster free trial on screen (Config/Trial, server/TrialService): the FREE TRIAL button beside GET PASS
--- on the garage's Roadster card, the countdown chip while the trial runs, and the end card ("Come back tomorrow
+-- on the garage's Roadster card and the end card (the countdown while the trial runs is on the car card in the
+-- HUD's right column, client/Hud) ("Come back tomorrow
 -- for another drive", the cash bar toward the car, the Roadster pass button). The server decides everything;
 -- the button only shows what the attributes say (Tutorial, Owned, PassRoadster, TrialAt, TrialLeft, VehicleId).
 
@@ -9,7 +10,6 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local Cfg = require(ReplicatedStorage.Shared.Config.Trial)
-local EventConfig = require(ReplicatedStorage.Shared.Config.Events)
 local Icons = require(ReplicatedStorage.Shared.Config.Icons)
 local Loc = require(ReplicatedStorage.Shared.Loc)
 local Net = require(ReplicatedStorage.Shared.Net)
@@ -138,40 +138,6 @@ function Trial.button(vehicleId: string, action: TextButton)
 	end)
 end
 
--- the countdown under the event sign while the trial car is out, a small sign like it (client/EventBanner):
--- yellow dashes above and below, the name on the left, the time on the right (pink near the end)
-local SIGN = EventConfig.Card
-local chip = Style.panel(gui)
-chip.Name = "TrialChip"
-chip.AnchorPoint = Vector2.new(0.5, 0)
-chip.Position = UDim2.new(0.5, 0, 0, SIGN.Gap + SIGN.Height + 10)
-chip.Size = UDim2.fromOffset(250, SIGN.Height)
-chip.Visible = false
-Style.dashes(chip, C.yellow).Position = UDim2.fromOffset(0, 3)
-local chipBottom = Style.dashes(chip, C.yellow)
-chipBottom.AnchorPoint = Vector2.new(0, 1)
-chipBottom.Position = UDim2.new(0, 0, 1, -3)
-local chipName = Style.label(chip, "ROADSTER TRIAL", SIGN.TitleText, F.display, C.text)
-chipName.AnchorPoint = Vector2.new(0, 0.5)
-chipName.Position = UDim2.fromOffset(14, SIGN.Height / 2)
-chipName.Size = UDim2.new(1, -90, 0, SIGN.TitleText + 4)
-chipName.TextXAlignment = Enum.TextXAlignment.Left
-local chipTime = Style.label(chip, "", SIGN.TimerText, F.display, C.yellow)
-chipTime.AnchorPoint = Vector2.new(1, 0.5)
-chipTime.Position = UDim2.new(1, -14, 0, SIGN.Height / 2)
-chipTime.Size = UDim2.fromOffset(70, SIGN.TimerText + 4)
-chipTime.TextXAlignment = Enum.TextXAlignment.Right
-
-local function refreshChip()
-	local left = player:GetAttribute("TrialLeft")
-	local show = typeof(left) == "number" and player:GetAttribute("VehicleId") == Cfg.Car
-	chip.Visible = show
-	if show then
-		chipTime.Text = clock(left :: number)
-		chipTime.TextColor3 = if (left :: number) <= Cfg.WarnSeconds then C.pink else C.yellow
-	end
-end
-
 -- the end card, a poster like the garage's "can't afford it" card (client/Hud Upsell): hazard band, yellow edge, pink
 -- shadow, the car and a lane-line bar of cash toward it, then the pass (gold) and KEEP DRIVING (dark)
 local CARD_W, CARD_H = 500, 360
@@ -266,9 +232,6 @@ end
 
 function Trial.start()
 	gui.Parent = player:WaitForChild("PlayerGui")
-	player:GetAttributeChangedSignal("TrialLeft"):Connect(refreshChip)
-	player:GetAttributeChangedSignal("VehicleId"):Connect(refreshChip)
-	refreshChip()
 	Net.waitFor("TrialOver").OnClientEvent:Connect(function()
 		-- through the queue of unasked-for cards (client/Popups): first in line, once the car has stopped
 		shownLogged = false

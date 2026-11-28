@@ -1,22 +1,22 @@
 --!strict
--- The next car to buy, the first row of the HUD's right column: "Sedan 41%" with a bar, BUY! once the cash covers
--- it (a tap opens the garage on that car), and a red "!" on the GARAGE tile while it can be bought. Same pick as the
--- garage's NEXT UP and the tutorial: the cheapest car not owned, never the Scooter or Cart (a step down) or a pass
--- car.
+-- The next car to buy, the top of the HUD's right column (client/HudGroups): its name and picture, a bar toward
+-- its price and how much is left, then a green BUY! once the cash covers it (a tap opens the garage on that car),
+-- and a red "!" on the GARAGE key while it can be bought. Same pick as the garage's NEXT UP and the tutorial: the
+-- cheapest car not owned, never the Scooter or Cart (a step down) or a pass car.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local TweenService = game:GetService("TweenService")
 
 local DailyConfig = require(ReplicatedStorage.Shared.Config.Daily)
 local DailyRules = require(ReplicatedStorage.Shared.Rules.Daily)
 local Economy = require(ReplicatedStorage.Shared.Config.Economy)
 local GarageRules = require(ReplicatedStorage.Shared.Rules.Garage)
+local Loc = require(ReplicatedStorage.Shared.Loc)
 local Vehicles = require(ReplicatedStorage.Shared.Config.Vehicles)
 local Hud = require(script.Parent.Hud)
+local HudGroups = require(script.Parent.HudGroups)
 local Style = require(script.Parent.Style)
 
-local C = Style.colors
 local player = Players.LocalPlayer
 
 local NOT_FOR_CASH = { Roadster = true } -- the pass is the way to it
@@ -45,56 +45,34 @@ local function ownedSet(): { [string]: boolean }
 end
 
 function NextCar.start()
-	local hud = player:WaitForChild("PlayerGui"):WaitForChild("Hud") :: ScreenGui
-
-	-- a row in the HUD's right column (client/HudGroups): the car's icon, its name and how far along you are,
-	-- and a green bar; BUY! once the cash covers it
-	local right = hud:WaitForChild("RightGroup")
-	local row = Style.tracker(right, "carGold", C.green)
-	local bar = row.frame
-	bar.Name = "NextCar"
-	bar.LayoutOrder = 1
-	bar.Visible = false
-	local name, progress, fill = row.name, row.value, row.fill
-	local buy = Style.pill(bar, "BUY!", C.green)
-	buy.AnchorPoint = Vector2.new(1, 0)
-	buy.Position = UDim2.fromScale(1, 0)
-	buy.Visible = false
-
-	-- a red "!" badge on the GARAGE tile while the next car can be bought
-	local garageButton = hud:FindFirstChild("GarageButton", true) :: GuiObject?
-	local dot = Style.badge(garageButton or bar, "!")
-	dot.Name = "AffordDot"
-	dot.Visible = false
-	local pulse = Instance.new("UIScale")
-	pulse.Parent = dot
-	TweenService:Create(
-		pulse,
-		TweenInfo.new(0.6, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
-		{ Scale = 1.15 }
-	):Play()
-
+	local right = HudGroups.right
 	local target: string? = nil
 	local function refresh()
 		target =
 			GarageRules.buyNext(Vehicles.List, ownedSet(), priceOf, NOT_FOR_CASH, FIRST_STEP_UP)
-		local cash = (player:GetAttribute("Money") or 0) :: number
-		local price = if target then priceOf(target) else 0
-		local ready = target ~= nil and cash >= price
-		bar.Visible = target ~= nil and not Style.sheetOpen()
-		dot.Visible = ready
-		if not target then
+		local v = if target then Vehicles.ById[target] else nil
+		if not target or not v then
+			right.set("next", nil)
+			HudGroups.badge("Garage", nil)
 			return
 		end
-		local v = Vehicles.ById[target]
-		name.Text = v and v.name or target
-		progress.Text = `{math.floor(math.clamp(cash / math.max(price, 1), 0, 1) * 100)}%`
-		progress.Visible = not ready
-		buy.Visible = ready
-		fill.Size = UDim2.fromScale(math.clamp(cash / math.max(price, 1), 0, 1), 1)
+		local cash = (player:GetAttribute("Money") or 0) :: number
+		local price = priceOf(target)
+		local ready = cash >= price
+		local pct = math.floor(math.clamp(cash / math.max(price, 1), 0, 1) * 100)
+		right.set("next", {
+			name = Loc.source(v.name),
+			color = Style.P.CarPics[target] or "#ffffff",
+			value = pct,
+			label = `{pct}%`,
+			toGo = Loc.text("NextToGo", { money = Style.money(math.max(price - cash, 0)) }),
+			ready = ready,
+		})
+		-- a red "!" on the GARAGE key while the next car can be bought
+		HudGroups.badge("Garage", if ready then "!" else nil)
 	end
 
-	Style.onTap(bar, function()
+	right.onTap("NextCar", function()
 		if target then
 			Hud.openCar(target)
 		end
@@ -102,13 +80,7 @@ function NextCar.start()
 	for _, key in { "Money", "Owned", "CarOfDay" } do
 		player:GetAttributeChangedSignal(key):Connect(refresh)
 	end
-	-- sheets come and go without an attribute change: check a few times a second
-	task.spawn(function()
-		while true do
-			refresh()
-			task.wait(0.3)
-		end
-	end)
+	refresh()
 end
 
 return NextCar

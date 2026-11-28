@@ -703,7 +703,7 @@ local function update()
 	local garageOpen = garage ~= nil and garage.Visible
 	local sheetOpen = sheet ~= nil and sheet.Visible
 	-- the tip sits just above the speedometer when it shows, like the Hud's key hint
-	local dash = hud and hud:FindFirstChild("Speedometer") :: GuiObject?
+	local dash = hud and hud:FindFirstChild("Speed") :: GuiObject?
 	local dashH = if dash and dash.Visible then dash.Size.Y.Offset else 0
 	tipBox.Position = UDim2.new(0.5, 0, 1, -(18 + dashH + 14))
 	local stepValue = (player:GetAttribute("Tutorial") or Steps.Done) :: number

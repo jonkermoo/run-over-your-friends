@@ -170,3 +170,9 @@ TourNextCar,NEXT CAR: {car},,,PRÓXIMO AUTO: {car},PRÓXIMO CARRO: {car}
 TourNextCarSave,You have {cash} of {price}. Keep hitting people to buy it!,,,Tienes {cash} de {price}. ¡Sigue atropellando gente para comprarlo!,Você tem {cash} de {price}. Continue atropelando gente para comprar!
 OfferLater,No problem! Tap TUTORIAL any time for +${n},,,¡Sin problema! Toca TUTORIAL cuando quieras por +${n},Sem problema! Toque em TUTORIAL quando quiser por +${n}
 TourNextCarBuy,"You have {cash}: you can buy it now!",,,"Tienes {cash}: ¡ya puedes comprarlo!","Você tem {cash}: já pode comprar!"
+JetMeter,JET {n}%,,,JET {n}%,JATO {n}%
+BoostMeter,BOOST {n}%,,,TURBO {n}%,TURBO {n}%
+TrialTimeLeft,{time} LEFT,,,QUEDAN {time},FALTAM {time}
+TrialTitle,{car} TRIAL,,,PRUEBA: {car},TESTE: {car}
+NextToGo,{money} TO GO,,,FALTAN {money},FALTAM {money}
+GiftIn,GIFT IN {time},,,REGALO EN {time},PRESENTE EM {time}
