@@ -1,0 +1,179 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Icon sheet</title>
+<!-- Renders the UI's 3D icons (flat drawings run through the "puff" filter) to one 1024 sheet, and the white
+     chevron pattern tile. Open it from a local web server in Chrome; "Render" draws both and posts them as base64
+     PNGs to SINK (tools: any small server that writes the body to a file). Cell order and size must match
+     src/shared/Config/Icons.luau (Cell, Cells). -->
+<style>body{background:#2a2e34;color:#fff;font:14px sans-serif}canvas{background:repeating-conic-gradient(#555 0 25%,#444 0 50%) 0 0/16px 16px;margin:8px}</style>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <!-- "puff": turns a flat icon into a 3D sticker: bevel light + shine, thin dark outline, a dark side underneath and a soft shadow -->
+    <filter id="puff" x="-25%" y="-25%" width="150%" height="160%" color-interpolation-filters="sRGB">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="2" result="b"/>
+      <feDiffuseLighting in="b" surfaceScale="3" diffuseConstant="1.15" lighting-color="#ffffff" result="diff"><feDistantLight azimuth="235" elevation="60"/></feDiffuseLighting>
+      <feComposite in="SourceGraphic" in2="diff" operator="arithmetic" k1="1.05" result="lit"/>
+      <feSpecularLighting in="b" surfaceScale="3" specularConstant=".8" specularExponent="22" lighting-color="#ffffff" result="spec"><feDistantLight azimuth="235" elevation="55"/></feSpecularLighting>
+      <feComposite in="spec" in2="SourceAlpha" operator="in" result="specIn"/>
+      <feComposite in="lit" in2="specIn" operator="arithmetic" k2="1" k3=".55" result="shiny"/>
+      <feComposite in="shiny" in2="SourceAlpha" operator="in" result="face"/>
+      <feMorphology in="SourceAlpha" operator="dilate" radius="2" result="dil"/>
+      <feFlood flood-color="#16161c"/><feComposite in2="dil" operator="in" result="ol"/>
+      <feOffset in="ol" dy="2.5" result="side"/>
+      <feGaussianBlur in="side" stdDeviation="1.6" result="sb"/><feOffset in="sb" dy="2" result="sbo"/>
+      <feComponentTransfer in="sbo" result="shadow"><feFuncA type="linear" slope=".35"/></feComponentTransfer>
+      <feMerge><feMergeNode in="shadow"/><feMergeNode in="side"/><feMergeNode in="ol"/><feMergeNode in="face"/></feMerge>
+    </filter>
+<symbol id="car" viewBox="0 0 48 48" overflow="visible"><g filter="url(#puff)">
+      <g stroke="#16161c" stroke-width="1.5" stroke-linejoin="round">
+        <path d="M4 32V25Q4 22 7 21L14 20L19 13Q20 12 22 12H31Q33 12 34 13L39 20Q44 21 44 25V32Q44 34 42 34H6Q4 34 4 32Z" fill="currentColor"/>
+        <path d="M21 14.5H26V20H17.5Z" fill="#8db6f7"/>
+        <path d="M28 14.5H32L36.5 20H28Z" fill="#8db6f7"/>
+        <circle cx="13" cy="34" r="5.5" fill="#262f45"/>
+        <circle cx="35" cy="34" r="5.5" fill="#262f45"/>
+      </g>
+      <circle cx="13" cy="34" r="2" fill="#c6ccd8"/><circle cx="35" cy="34" r="2" fill="#c6ccd8"/>
+      <rect x="39.5" y="23" width="3.5" height="3" rx="1" fill="#ffea9d"/>
+      <path d="M8 24.5H16" stroke="#ffffff" stroke-opacity=".55" stroke-width="1.5" stroke-linecap="round"/>
+    </g></symbol>
+<symbol id="bag" viewBox="0 0 48 48" overflow="visible"><g filter="url(#puff)">
+      <path d="M18 19V14Q18 8 24 8Q30 8 30 14V19" fill="none" stroke="#16161c" stroke-width="3" stroke-linecap="round"/>
+      <path d="M9 17H39L37 40Q37 42 35 42H13Q11 42 11 40Z" fill="currentColor" stroke="#16161c" stroke-width="1.5" stroke-linejoin="round"/>
+      <path d="M15 22V33" stroke="#ffffff" stroke-opacity=".55" stroke-width="1.5" stroke-linecap="round"/>
+      <circle cx="24" cy="29" r="5" fill="#ffffff" fill-opacity=".9" stroke="#16161c" stroke-width="1.5"/>
+    </g></symbol>
+<symbol id="flag" viewBox="0 0 48 48" overflow="visible"><g filter="url(#puff)">
+      <g stroke="#16161c" stroke-width="1.5" stroke-linejoin="round">
+        <rect x="10" y="6" width="4" height="34" rx="1" fill="#c6ccd8"/>
+        <path d="M14 8H39L33 15.5L39 23H14Z" fill="currentColor"/>
+        <rect x="6" y="39" width="12" height="4" rx="1" fill="#7f889c"/>
+      </g>
+      <path d="M18 12H26" stroke="#ffffff" stroke-opacity=".55" stroke-width="1.5" stroke-linecap="round"/>
+    </g></symbol>
+<symbol id="map" viewBox="0 0 48 48" overflow="visible"><g filter="url(#puff)">
+      <g stroke="#16161c" stroke-width="1.5" stroke-linejoin="round">
+        <path d="M5 12L17 8L31 12L43 8V36L31 40L17 36L5 40Z" fill="currentColor"/>
+        <path d="M17 8L31 12V40L17 36Z" fill="#ffffff" fill-opacity=".35"/>
+      </g>
+      <path d="M10 32Q15 22 22 26T36 17" fill="none" stroke="#16161c" stroke-width="1.5" stroke-dasharray="3 3" stroke-linecap="round"/>
+      <circle cx="36" cy="16" r="3.5" fill="#e0453c" stroke="#16161c" stroke-width="1.5"/>
+    </g></symbol>
+<symbol id="people" viewBox="0 0 48 48" overflow="visible"><g filter="url(#puff)">
+      <g stroke="#16161c" stroke-width="1.5" stroke-linejoin="round">
+        <circle cx="31" cy="15" r="6" fill="#bf9cf2"/>
+        <path d="M21 37Q21 26 31 26Q41 26 41 37Z" fill="#bf9cf2"/>
+        <circle cx="19" cy="18" r="7" fill="currentColor"/>
+        <path d="M7 41Q7 29 19 29Q31 29 31 41Z" fill="currentColor"/>
+        <circle cx="38" cy="36" r="7" fill="#3fbf55"/>
+      </g>
+      <path d="M38 32.5V39.5M34.5 36H41.5" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round"/>
+    </g></symbol>
+<symbol id="gear" viewBox="0 0 48 48" overflow="visible"><g filter="url(#puff)">
+      <path d="M38.2 21.1 L42.8 21.5 L42.8 26.5 L38.2 26.9 L37.4 29.5 L36.1 32.0 L39.1 35.6 L35.6 39.1 L32.0 36.1 L29.5 37.4 L26.9 38.2 L26.5 42.8 L21.5 42.8 L21.1 38.2 L18.5 37.4 L16.0 36.1 L12.4 39.1 L8.9 35.6 L11.9 32.0 L10.6 29.5 L9.8 26.9 L5.2 26.5 L5.2 21.5 L9.8 21.1 L10.6 18.5 L11.9 16.0 L8.9 12.4 L12.4 8.9 L16.0 11.9 L18.5 10.6 L21.1 9.8 L21.5 5.2 L26.5 5.2 L26.9 9.8 L29.5 10.6 L32.0 11.9 L35.6 8.9 L39.1 12.4 L36.1 16.0 L37.4 18.5Z" fill="#c6ccd8" stroke="#16161c" stroke-width="1.5" stroke-linejoin="round"/>
+      <circle cx="24" cy="24" r="6" fill="#262f45" stroke="#16161c" stroke-width="1.5"/>
+    </g></symbol>
+<symbol id="coin" viewBox="0 0 48 48" overflow="visible"><g filter="url(#puff)">
+      <circle cx="24" cy="24" r="17" fill="#ffd84d" stroke="#16161c" stroke-width="1.5"/>
+      <circle cx="24" cy="24" r="12" fill="none" stroke="#a68c32" stroke-width="1.5"/>
+      <text x="24" y="31" text-anchor="middle" font-family="Titillium Web,sans-serif" font-weight="900" font-size="20" fill="#a68c32">$</text>
+      <path d="M13 18Q15 13 20 11" fill="none" stroke="#ffffff" stroke-opacity=".7" stroke-width="1.5" stroke-linecap="round"/>
+    </g></symbol>
+<symbol id="bill" viewBox="0 0 48 48" overflow="visible"><g filter="url(#puff)">
+      <rect x="8" y="10" width="34" height="20" rx="3" fill="#297c37" stroke="#16161c" stroke-width="1.5" transform="translate(-2 4)"/>
+      <rect x="6" y="18" width="36" height="20" rx="3" fill="#3fbf55" stroke="#16161c" stroke-width="1.5"/>
+      <circle cx="24" cy="28" r="6" fill="#95dca2" stroke="#16161c" stroke-width="1.5"/>
+      <text x="24" y="32.5" text-anchor="middle" font-family="Titillium Web,sans-serif" font-weight="900" font-size="12" fill="#297c37">$</text>
+    </g></symbol>
+<symbol id="gift" viewBox="0 0 48 48" overflow="visible"><g filter="url(#puff)">
+      <g stroke="#16161c" stroke-width="1.5" stroke-linejoin="round">
+        <path d="M24 15Q16 4 11 9Q9 14 24 15Z" fill="#ffd84d"/>
+        <path d="M24 15Q32 4 37 9Q39 14 24 15Z" fill="#ffd84d"/>
+        <rect x="9" y="22" width="30" height="20" rx="2" fill="currentColor"/>
+        <rect x="7" y="15" width="34" height="8" rx="2" fill="currentColor"/>
+        <rect x="21" y="15" width="6" height="27" fill="#ffd84d"/>
+      </g>
+    </g></symbol>
+<symbol id="cone" viewBox="0 0 48 48" overflow="visible"><g filter="url(#puff)">
+      <path d="M24 6L34 38H14Z" fill="#ff6a13" stroke="#16161c" stroke-width="1.5" stroke-linejoin="round"/>
+      <path d="M20.9 16H27.1L28.4 20H19.6Z M17.8 26H30.2L31.5 30H16.5Z" fill="#ffffff"/>
+      <rect x="8" y="37" width="32" height="5" rx="1.5" fill="#ff6a13" stroke="#16161c" stroke-width="1.5"/>
+    </g></symbol>
+<symbol id="warn" viewBox="0 0 48 48" overflow="visible"><g filter="url(#puff)">
+      <path d="M24 6L43 39Q44 41 42 41H6Q4 41 5 39Z" fill="#f0b429" stroke="#16161c" stroke-width="1.5" stroke-linejoin="round"/>
+      <rect x="22" y="17" width="4" height="13" rx="2" fill="#16161c"/>
+      <circle cx="24" cy="35" r="2.4" fill="#16161c"/>
+    </g></symbol>
+<symbol id="check" viewBox="0 0 48 48" overflow="visible"><g filter="url(#puff)">
+      <circle cx="24" cy="24" r="17" fill="#3fbf55" stroke="#16161c" stroke-width="1.5"/>
+      <path d="M16 24.5L21.5 30L32.5 18.5" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    </g></symbol>
+<symbol id="x" viewBox="0 0 24 24">
+      <path d="M6 6L18 18M18 6L6 18" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/>
+    </symbol>
+<symbol id="chest" viewBox="0 0 48 48" overflow="visible"><g filter="url(#puff)">
+      <g stroke="#16161c" stroke-width="1.5" stroke-linejoin="round">
+        <rect x="6" y="22" width="36" height="18" rx="2" fill="#9c751b"/>
+        <path d="M6 22V17Q6 10 13 10H35Q42 10 42 17V22Z" fill="#f0b429"/>
+        <rect x="12" y="10" width="5" height="30" fill="#ffd84d"/><rect x="31" y="10" width="5" height="30" fill="#ffd84d"/>
+        <rect x="20.5" y="18" width="7" height="9" rx="1.5" fill="#ffd84d"/>
+      </g>
+    </g></symbol>
+  <symbol id="lock" viewBox="0 0 48 48" overflow="visible"><g filter="url(#puff)"><path d="M16 22V15Q16 7 24 7Q32 7 32 15V22" fill="none" stroke="#7f889c" stroke-width="5"/><path d="M16 22V15Q16 7 24 7Q32 7 32 15V22" fill="none" stroke="#c6ccd8" stroke-width="2.5"/><rect x="10" y="21" width="28" height="21" rx="4" fill="#f0b429" stroke="#16161c" stroke-width="1.5"/><circle cx="24" cy="29.5" r="3" fill="#16161c"/><rect x="22.8" y="30" width="2.4" height="6" rx="1" fill="#16161c"/></g></symbol>
+<symbol id="pin" viewBox="0 0 48 48" overflow="visible"><g filter="url(#puff)"><path d="M24 44C24 44 10 29 10 19A14 14 0 0 1 38 19C38 29 24 44 24 44Z" fill="currentColor" stroke="#16161c" stroke-width="1.5"/><circle cx="24" cy="19" r="5.5" fill="#ffffff" stroke="#16161c" stroke-width="1.5"/></g></symbol>
+<symbol id="crown" viewBox="0 0 48 48" overflow="visible"><g filter="url(#puff)"><path d="M8 36L6 14L16 22L24 9L32 22L42 14L40 36Z" fill="#ffd84d" stroke="#16161c" stroke-width="1.5" stroke-linejoin="round"/><rect x="8" y="35" width="32" height="6" rx="2" fill="#f0b429" stroke="#16161c" stroke-width="1.5"/><circle cx="24" cy="27" r="3" fill="#e0453c" stroke="#16161c" stroke-width="1.5"/></g></symbol>
+<symbol id="note" viewBox="0 0 48 48" overflow="visible"><g filter="url(#puff)"><path d="M20 12L41 7V13L20 18Z" fill="currentColor" stroke="#16161c" stroke-width="1.5"/><rect x="19" y="12" width="3.5" height="25" fill="currentColor" stroke="#16161c" stroke-width="1.5"/><rect x="38" y="7" width="3.5" height="25" fill="currentColor" stroke="#16161c" stroke-width="1.5"/><ellipse cx="15" cy="37" rx="7" ry="5.5" fill="currentColor" stroke="#16161c" stroke-width="1.5"/><ellipse cx="34" cy="32" rx="7" ry="5.5" fill="currentColor" stroke="#16161c" stroke-width="1.5"/></g></symbol>
+<symbol id="eye" viewBox="0 0 48 48" overflow="visible"><g filter="url(#puff)"><path d="M4 24Q24 5 44 24Q24 43 4 24Z" fill="#ffffff" stroke="#16161c" stroke-width="1.5"/><circle cx="24" cy="24" r="9" fill="currentColor" stroke="#16161c" stroke-width="1.5"/><circle cx="24" cy="24" r="4" fill="#16161c"/><circle cx="21" cy="21" r="2" fill="#ffffff"/></g></symbol>
+</defs>
+</svg>
+
+<p><button id="go">Render</button> <span id="st"></span></p>
+<canvas id="sheet" width="1024" height="1024"></canvas><canvas id="chev" width="64" height="56"></canvas>
+<script>
+const SINK = new URLSearchParams(location.search).get("sink") || "http://127.0.0.1:8733/save";
+const CELL = 192, PAD = 6, COLS = 5; // a 48-unit icon drawn in a 60-unit box (room for the outline and shadow)
+// [cell name, symbol, colour for currentColor]
+const ICONS = [
+  ["car", "car", "#e0453c"], ["carBlue", "car", "#2f7bf0"], ["carGold", "car", "#ffd84d"], ["carMist", "car", "#c6ccd8"], ["bag", "bag", "#ffd84d"],
+  ["bill", "bill", "#ffffff"], ["check", "check", "#ffffff"], ["chest", "chest", "#ffffff"], ["coin", "coin", "#ffffff"], ["cone", "cone", "#ffffff"],
+  ["crown", "crown", "#ffffff"], ["eye", "eye", "#2f7bf0"], ["flag", "flag", "#e0453c"], ["flagWhite", "flag", "#ffffff"], ["gear", "gear", "#ffffff"],
+  ["gift", "gift", "#e0453c"], ["giftWhite", "gift", "#ffffff"], ["lock", "lock", "#ffffff"], ["map", "map", "#ffffff"], ["note", "note", "#8a4be8"],
+  ["people", "people", "#ffffff"], ["pin", "pin", "#ffd84d"], ["pinWhite", "pin", "#ffffff"], ["warn", "warn", "#ffffff"], ["x", "x", "#ffffff"],
+];
+const defs = document.querySelector("svg[width='0']").innerHTML;
+function svgFor(id, colour, size) {
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${size}" height="${size}" viewBox="${-PAD} ${-PAD} ${48 + 2 * PAD} ${48 + 2 * PAD}" style="color:${colour}">${defs}<use href="#${id}" width="48" height="48"/></svg>`;
+}
+function load(svg) {
+  return new Promise((ok, bad) => {
+    const img = new Image();
+    img.onload = () => ok(img);
+    img.onerror = bad;
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  });
+}
+async function post(name, canvas) {
+  await fetch(`${SINK}?name=${name}`, { method: "POST", mode: "no-cors", headers: { "Content-Type": "text/plain" }, body: canvas.toDataURL("image/png") });
+}
+async function render() {
+  const sheet = document.getElementById("sheet"), g = sheet.getContext("2d");
+  g.clearRect(0, 0, 1024, 1024);
+  const cells = [];
+  for (let i = 0; i < ICONS.length; i++) {
+    const [name, id, colour] = ICONS[i];
+    const img = await load(svgFor(id, colour, CELL));
+    const cx = i % COLS, cy = Math.floor(i / COLS);
+    g.drawImage(img, cx * CELL, cy * CELL, CELL, CELL);
+    cells.push(`${name} = { ${cx}, ${cy} }`);
+  }
+  const chev = document.getElementById("chev"), c = chev.getContext("2d");
+  c.clearRect(0, 0, 64, 56);
+  c.fillStyle = "#fff";
+  c.scale(2, 2);
+  c.fill(new Path2D("M2 22L16 12L30 22V15L16 5L2 15Z"));
+  await post("icon_sheet.png", sheet);
+  await post("chevron.png", chev);
+  document.getElementById("st").textContent = cells.join(", ");
+  return cells;
+}
+document.getElementById("go").onclick = render;
+</script>
