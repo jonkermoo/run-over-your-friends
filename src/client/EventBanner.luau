@@ -56,7 +56,8 @@ local function showTitle(event: Config.Event)
 	local node = HudSpec.eventTitle(
 		Style.upper(Loc.source(event.title)) .. "!",
 		Style.upper(Loc.source(event.text)),
-		TOUCH
+		TOUCH,
+		(Style.screen())
 	)
 	local holder = Style.mount(gui, node)
 	local scale = Instance.new("UIScale")

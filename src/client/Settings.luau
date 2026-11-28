@@ -8,7 +8,6 @@
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local Cfg = require(ReplicatedStorage.Shared.Config.Settings)
@@ -37,11 +36,13 @@ Style.fit(gui)
 
 ---------------------------------------------------------------- the key
 
--- the gear key in the HUD menu's sixth slot (client/HudGroups leaves it empty); it lives in this gui so it
--- stays up while the UI is hidden
+-- the gear key in the HUD menu's sixth slot (client/HudGroups leaves it empty). It has a gui of its own, kept
+-- while the UI is hidden (Config/HideUi Keep) and drawn under every sheet and pop-up, so their dim covers it
+-- like the other menu keys
+local keyGui = Style.gui("SettingsKey", -1)
 local tileRefs: Style.Refs = {}
 local tileItem = Style.build(
-	gui,
+	keyGui,
 	HudSpec.menuItem(
 		{ id = "Settings", icon = "gear", label = "Settings" },
 		UserInputService.TouchEnabled
@@ -53,11 +54,11 @@ local tile = tileRefs.SettingsButton :: TextButton
 local function follow(slot: GuiObject)
 	local function place()
 		local k = Style.scale()
-		local at = slot.AbsolutePosition - gui.AbsolutePosition
+		local at = slot.AbsolutePosition - keyGui.AbsolutePosition
 		tileItem.Position = UDim2.fromOffset(math.round(at.X / k), math.round(at.Y / k))
 	end
 	slot:GetPropertyChangedSignal("AbsolutePosition"):Connect(place)
-	gui:GetPropertyChangedSignal("AbsolutePosition"):Connect(place)
+	keyGui:GetPropertyChangedSignal("AbsolutePosition"):Connect(place)
 	Style.onLayout(place)
 	place()
 end
@@ -75,7 +76,7 @@ local ROWS = {
 		id = "Ui",
 		icon = "eye",
 		name = "Show UI",
-		line = "Hides every screen but this. U toggles it too",
+		line = "Hides all but this (key U)",
 	},
 }
 local function localized(): SheetSpec.Settings
@@ -160,10 +161,6 @@ function Settings.start()
 		end,
 		close = Settings.close,
 	})
-	-- the key is hidden behind another sheet (this gui draws over the HUD's)
-	RunService.RenderStepped:Connect(function()
-		tileItem.Visible = sheet.Visible or not Style.covered()
-	end)
 	Music.changed(show)
 	HideUi.changed(show)
 	player:GetAttributeChangedSignal("RideMode"):Connect(show)

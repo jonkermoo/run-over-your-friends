@@ -497,10 +497,18 @@ return function(check: (string, boolean) -> ())
 					end
 				end
 			end
-			local found = Check.run(
-				{ HudSpec.eventTitle(title .. "!", string.upper(e.text), touch) },
-				{ w = w, h = h, zones = {} }
-			)
+			local titleNode = HudSpec.eventTitle(title .. "!", string.upper(e.text), touch, w)
+			local found = Check.run({ titleNode }, { w = w, h = h, zones = {} })
+			-- between the HUD's columns: right of the menu's names (a computer) and left of the right column
+			local left = w / 2 + titleNode.x
+			local rightEdge = left + titleNode.w
+			local rx = HudSpec.rightOrigin(touch, scale)
+			if rightEdge > w + rx then
+				table.insert(found, "title reaches the right column")
+			end
+			if not touch and left < HudSpec.menuOrigin(touch, scale) + 288 then
+				table.insert(found, "title reaches the menu column")
+			end
 			if #found > 0 then
 				ok = false
 				print(`  title {case[1]} x {case[2]} {title}: ` .. table.concat(found, "; "))
@@ -512,6 +520,14 @@ return function(check: (string, boolean) -> ())
 	---------------------------------------------------------------- sheets
 
 	-- a sheet or pop-up is checked on its own: everything inside its panel, nothing overlapping
+	-- a car's small picture is its factory colour
+	local sameColours = true
+	for id, rgb in PaintConfig.Factory do
+		local hex = string.format("#%02x%02x%02x", rgb[1], rgb[2], rgb[3])
+		sameColours = sameColours and Palette.CarPics[id] == hex
+	end
+	check("kit: car pictures are the factory colours", sameColours)
+
 	local function sheet(name: string, node: Kit.Node)
 		local found = Check.run({ node }, { w = node.w, h = node.h + 6, zones = {} })
 		if #found > 0 then
@@ -871,8 +887,9 @@ return function(check: (string, boolean) -> ())
 				key = "¡GENIAL!",
 			}),
 			["tour box"] = PopSpec.tour({
+				step = "TUTORIAL 5/6",
 				title = "PRÓXIMO CARRO: ICE-CREAM TRUCK",
-				text = "TIENES $199,999 DE $200,000. ¡SIGUE ATROPELLANDO GENTE PARA COMPRARLO! Y UN POCO MÁS DE TEXTO.",
+				text = "TIENES $199,999 DE $200,000. ¡SIGUE ATROPELLANDO GENTE PARA COMPRARLO! Y UN POCO MÁS DE TEXTO PARA LLENAR.",
 				next = "SIGUIENTE",
 			}),
 			tip = PopSpec.tip({

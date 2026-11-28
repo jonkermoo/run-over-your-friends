@@ -104,15 +104,21 @@ function HudSpec.menuItem(item: MenuItem, touch: boolean): Node
 	local w = HudSpec.MenuKey
 	if not touch then
 		w = 288
-		local hint = item.key ~= nil
-		table.insert(
-			kids,
-			Kit.text(72, 21, if hint then 150 else 216, 18, item.label, { name = "Label" })
-		)
+		-- the key that opens it sits right after the name
+		local labelW = if item.key then Kit.len(item.label) * 18 else 216
+		table.insert(kids, Kit.text(72, 21, labelW, 18, item.label, { name = "Label" }))
 		if item.key then
 			table.insert(
 				kids,
-				Kit.key(234, 15, 30, 30, "w", item.key, { s = 12, still = true, name = "Hint" })
+				Kit.key(
+					72 + labelW + 12,
+					15,
+					30,
+					30,
+					"w",
+					item.key,
+					{ s = 12, still = true, name = "Hint" }
+				)
 			)
 		end
 	end
@@ -624,6 +630,7 @@ function HudSpec.toastRoom(screenW: number): number
 end
 
 HudSpec.ToastMax = { desk = 2, touch = 1 } -- how many show at once
+HudSpec.ToastCheck = 0.25 -- seconds between looks at whether held toasts can show
 
 -- One toast: an icon, the words (two lines when they are long) and an optional yellow amount on the right.
 -- 420 wide on a computer; 399 on a touch screen, or as much as `room` px allows (HudSpec.toastRoom).
@@ -782,22 +789,42 @@ end
 -- The title when an event starts: its name in big orange letters and what to do under it, mid-screen (measured
 -- from the screen's middle). The size drops for long names; a touch screen's title stays between the thumbstick
 -- side and the right column.
-function HudSpec.eventTitle(title: string, text: string, touch: boolean): Node
-	local w = if touch then 492 else 660 -- a computer's title stays between the menu and the right column
+function HudSpec.eventTitle(title: string, text: string, touch: boolean, screenW: number): Node
+	-- between the menu's names (a computer) and the right column, about the screen's middle; never wider than
+	-- the board's box
+	local rx = HudSpec.rightOrigin(touch, 1)
+	local half = screenW / 2 + rx - 6
+	if not touch then
+		half = math.min(half, screenW / 2 - (HudSpec.menuOrigin(touch, 1) + 288))
+	end
+	local w = math.min(if touch then 492 else 660, math.floor(half / 3) * 6)
 	local n = Kit.len(title)
 	local size = 12
-	for _, s in if touch then { 36, 24, 18 } else { 60, 48, 36, 24 } do
+	for _, s in if touch then { 36, 24, 18 } else { 60, 48, 36, 24, 18 } do
 		if n * s <= w then
 			size = s
 			break
 		end
 	end
-	local sub = if touch then 12 else 18
-	local lines = math.clamp(#Kit.wrap(text, Kit.cols(w, sub)), 1, 3)
+	local sub = if touch or w < 540 then 12 else 18 -- a narrow computer window gets the small line too
+	local cols = Kit.cols(w, sub)
+	local lines = math.clamp(#Kit.wrap(text, cols), 1, 4)
+	-- the lines come out even: the narrowest box that still takes this many lines (no lone last word)
+	while cols > 1 and #Kit.wrap(text, cols - 1) <= lines do
+		cols -= 1
+	end
+	local subW = math.min(w, Kit.snap(cols * sub + 2))
 	local h = size + 18 + Kit.textHeight(sub, lines)
 	local g = Kit.group(-w / 2, if touch then -66 else -150, w, h, {
 		Kit.text(0, 0, w, size, title, { c = "o", al = "c", raw = true }),
-		Kit.text(0, size + 18, w, sub, text, { al = "c", lines = lines, raw = true }),
+		Kit.text(
+			Kit.snap((w - subW) / 2),
+			size + 18,
+			subW,
+			sub,
+			text,
+			{ al = "c", lines = lines, raw = true }
+		),
 	}, { name = "EventTitle" })
 	return Kit.anchor(g, 0.5, 0.5)
 end

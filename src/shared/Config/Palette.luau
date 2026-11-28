@@ -59,21 +59,22 @@ return table.freeze({
 		b = table.freeze({ 0x2fb2f2, 0x1a6fa8 }),
 	}),
 	BarFills = table.freeze({ y = 0xffe066, o = 0xffae1f, g = 0x55cc3a }),
-	-- the colour of each vehicle's small pixel picture (HUD, garage tiles), by vehicle id
+	-- the colour of each vehicle's small pixel picture (HUD, garage tiles), by vehicle id: its factory colour
+	-- (Config/Paints Factory; tests/uilayout holds the two together)
 	CarPics = table.freeze({
-		Hatchback = "#ff5a5a",
-		Scooter = "#3ec1ff",
-		Sedan = "#f4f4f8",
-		Cart = "#c9cdd8",
-		Taxi = "#ffcc1a",
-		Muscle = "#9b6bff",
-		IceCream = "#ff9ccc",
-		FireTruck = "#f0475a",
-		Semi = "#9aa3b5",
-		Bulldozer = "#ffd21c",
-		Monster = "#55cc3a",
-		Supercar = "#ff8a1f",
-		Roadster = "#f0475a",
+		Hatchback = "#577d47",
+		Scooter = "#c24530",
+		Sedan = "#3870b0",
+		Cart = "#b8b8b5",
+		Taxi = "#e8a338",
+		Muscle = "#c24530",
+		IceCream = "#ccccc7",
+		FireTruck = "#ad3d29",
+		Semi = "#ccccc7",
+		Bulldozer = "#eba336",
+		Monster = "#577d47",
+		Supercar = "#e8a338",
+		Roadster = "#cc0f12",
 	}),
 
 	-- the pixel grid (layout px)

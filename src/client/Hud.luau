@@ -77,7 +77,7 @@ local function dropToast(obj: GuiObject)
 	placeToasts()
 end
 
-local function pushToast(icon: string, text: string, amount: string?, hold: number)
+local function showToast(icon: string, text: string, amount: string?, hold: number)
 	local w = Style.screen()
 	local node = HudSpec.toast(icon, Style.upper(text), amount, TOUCH, HudSpec.toastRoom(w))
 	local obj = Style.build(gui, node)
@@ -104,6 +104,32 @@ local function pushToast(icon: string, text: string, amount: string?, hold: numb
 		end
 	end)
 end
+
+-- a toast never lands on an open sheet or pop-up: it waits (the newest few) and shows when the screen is clear
+local held: { { icon: string, text: string, amount: string?, hold: number } } = {}
+local function pushToast(icon: string, text: string, amount: string?, hold: number)
+	if not Style.covered(true) then
+		showToast(icon, text, amount, hold)
+		return
+	end
+	table.insert(held, { icon = icon, text = text, amount = amount, hold = hold })
+	local most = if TOUCH then HudSpec.ToastMax.touch else HudSpec.ToastMax.desk
+	while #held > most do
+		table.remove(held, 1)
+	end
+end
+task.spawn(function()
+	while true do
+		task.wait(HudSpec.ToastCheck)
+		if #held > 0 and not Style.covered(true) then
+			local list = held
+			held = {}
+			for _, t in list do
+				showToast(t.icon, t.text, t.amount, t.hold)
+			end
+		end
+	end
+end)
 
 -- the money a hit just paid: yellow, mid-screen under the combo shout
 local gain = Style.mount(gui, HudSpec.gain(TOUCH))
@@ -449,7 +475,8 @@ end
 -- touch screen): blue keys with a pixel icon each; the open one is white and flat
 local tabs: { TextButton } = {}
 local function tab(id: string, icon: string, label: string, order: number, key: string?): TextButton
-	local b = groups.item({ id = id, icon = icon, label = label, key = key }, order)
+	-- the name goes in translated, so a key hint can sit right after it
+	local b = groups.item({ id = id, icon = icon, label = Loc.source(label), key = key }, order)
 	table.insert(tabs, b)
 	return b
 end
@@ -744,7 +771,12 @@ RunService.RenderStepped:Connect(function()
 			else nil
 	)
 	-- on a phone a card in the middle reaches the right column (the podium, the first goal's claim box)
-	right.show(not Style.sheetOpen() and not (TOUCH and Style.covered(true)))
+	local covered = Style.covered(true)
+	right.show(not Style.sheetOpen() and not (TOUCH and covered))
+	-- a toast already up when a sheet or pop-up opens steps aside for it
+	for _, t in toasts do
+		t.obj.Visible = not covered
+	end
 	dash.Visible = s.driving
 	local guide = playerGui:FindFirstChild("GuideKit")
 	local tipShown = guide ~= nil

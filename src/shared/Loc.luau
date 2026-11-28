@@ -246,11 +246,25 @@ end
 
 -- a goal's line (Config/Quests, Config/ServerGoals) in the player's language: its kind's line (Quest_<kind>,
 -- ServerGoal_<kind>) with the target, else the line whose English matches its text with a number in the {n}
+-- a whole number with commas between the thousands (1250 -> "1,250")
+local function grouped(n: number): string
+	local text = tostring(n)
+	if n ~= math.floor(n) then
+		return text
+	end
+	local out = text
+	repeat
+		local count
+		out, count = string.gsub(out, "^(-?%d+)(%d%d%d)", "%1,%2")
+	until count == 0
+	return out
+end
+
 function Loc.goal(g: { kind: string?, target: number?, text: string? }, server: boolean?): string
 	local e = load()
 	if e and typeof(g.kind) == "string" and typeof(g.target) == "number" then
 		local key = (if server then "ServerGoal_" else "Quest_") .. g.kind
-		local out = e.byKey(key, { n = tostring(g.target) })
+		local out = e.byKey(key, { n = grouped(g.target) })
 		if out then
 			return out
 		end

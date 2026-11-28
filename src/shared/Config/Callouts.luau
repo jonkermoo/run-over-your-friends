@@ -28,6 +28,10 @@ return table.freeze({
 	CheerTop = 250,
 	CheerTopTouch = 126, -- on touch screens: under the menu row, over the tip strip
 	Confetti = 70, -- squares falling with a cheer
+	RowArrowScale = 0.55, -- the guide's arrow at a tile in a grid: smaller, its middle this far out from the tile's edge
+	RowArrowOut = -3, -- (its tip lies on the tile, its tail stays short of the next tile's words)
+	CheerPoll = 0.25, -- seconds between looks while it waits
+	CheerWait = 20, -- a cheer waits this long for an open sheet or pop-up to close, then is dropped
 	TipHold = 7, -- seconds a tip stays above the speed
 
 	-- the middle of the screen is shared (client/Style.stage): big callouts wait their turn, one after another

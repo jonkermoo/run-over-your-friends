@@ -7,7 +7,7 @@ return table.freeze({
 	Key = "U", -- a KeyCode name that also toggles it (free: see Config/DriveHud, Cockpit and client/Drive)
 	-- ScreenGuis and BillboardGuis (by name) that stay up while the UI is off: the SETTINGS tile and panel,
 	-- the phone driving buttons, and Roblox's own touch stick and jump button
-	Keep = table.freeze({ "Settings", "HudTouch", "TouchGui" }),
+	Keep = table.freeze({ "Settings", "SettingsKey", "HudTouch", "TouchGui" }),
 	-- Roblox's own screens hidden with ours (Enum.CoreGuiType names)
 	Core = table.freeze({ "Chat", "PlayerList", "Backpack", "EmotesMenu" }),
 })

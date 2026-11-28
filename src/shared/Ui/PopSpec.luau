@@ -412,8 +412,8 @@ function PopSpec.podium(m: Podium): Node
 end
 
 ---------------------------------------------------------------------------------------------------------------
--- a new car's moment (no panel): NEW RIDE!, whose it is, the car turning on a blue disc (the client draws it in
--- the Car slot), what tomorrow pays on the first day, and a key
+-- a new car's moment (no panel): NEW RIDE!, whose it is, the car turning (the client draws it in the Car
+-- slot), what tomorrow pays on the first day, and a key
 
 export type NewRide = { title: string, sub: string, note: string?, key: string }
 
@@ -430,8 +430,7 @@ function PopSpec.newRide(m: NewRide): Node
 			m.sub,
 			{ al = "c", lines = 2, vc = true, raw = true, name = "Sub" }
 		),
-		Kit.box(222, 282, 360, 48, "#2d86ee", { step = 2, shine = true }),
-		Kit.slot(192, 108, 420, 216, "Car", { lap = true }),
+		Kit.slot(192, 108, 420, 216, "Car"),
 	}
 	if m.note then
 		table.insert(
@@ -457,25 +456,28 @@ function PopSpec.claim(m: Claim): Node
 	}, { x = false, name = "FirstGoalClaim" })
 end
 
--- the garage tour's box, over the bottom left of the garage sheet: a title on up to two lines, four lines, the next car's
--- money bar on the last page, and NEXT / DONE
-export type Tour = { title: string, text: string, next: string }
+-- the garage tour's box, over a bottom corner of the garage sheet (the one away from what it talks about): the
+-- step as a chip, a title on up to two lines, six lines, the next car's money bar on the last page, and
+-- NEXT / DONE (the guide's arrow sits left of the key, where the bar is when it shows)
+export type Tour = { step: string, title: string, text: string, next: string }
 
-PopSpec.TourW, PopSpec.TourH = 402, 174
+PopSpec.TourW, PopSpec.TourH = 300, 240
+PopSpec.TourGap = 18 -- from the sheet's edges
 
 function PopSpec.tour(m: Tour): Node
-	return Kit.panel(0, 0, 402, 174, {
+	return Kit.panel(0, 0, 300, 240, {
+		Kit.chip(18, 15, m.step, "y", { w = 162, name = "Step" }),
 		Kit.text(
 			18,
-			15,
-			366,
+			48,
+			264,
 			12,
 			m.title,
 			{ c = "y", lines = 2, vc = true, raw = true, name = "Title" }
 		),
-		Kit.text(18, 51, 366, 12, m.text, { lines = 4, raw = true, name = "Text" }),
-		Kit.bar(18, 132, 216, 18, 0, "g", nil, { name = "Bar" }),
-		Kit.key(252, 117, 132, 42, "g", m.next, { s = 12, name = "TourNext" }),
+		Kit.text(18, 84, 264, 12, m.text, { lines = 6, raw = true, name = "Text" }),
+		Kit.bar(18, 192, 120, 18, 0, "g", nil, { name = "Bar" }),
+		Kit.key(150, 180, 132, 42, "g", m.next, { s = 12, name = "TourNext" }),
 	}, { name = "TourBox" })
 end
 

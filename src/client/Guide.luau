@@ -117,8 +117,7 @@ end
 -- server's own claim (Config/Onboarding ClaimAutoAfter), so leaving it alone claims it too. That is also the
 -- gamepad's way: selecting the button would take A away from driving mid-run
 local claimWord = Loc.text("ClaimReward", { n = Onboarding.Rewards[Steps.Goal] })
--- the guide's kit pieces (the claim box, the tip): layout px from the whole screen, over the settings key
--- (client/Settings draws at 6)
+-- the guide's kit pieces (the claim box, the tip): layout px from the whole screen
 local claimGui = Style.gui("GuideKit", 7)
 local claimModal = Style.modal(
 	claimGui,
@@ -144,7 +143,7 @@ local claimState = { shownAt = 0, sent = false }
 local tourRefs: Style.Refs = {}
 local tourBox = Style.build(
 	gui,
-	PopSpec.tour({ title = "", text = "", next = Style.upper(Loc.source("NEXT")) }),
+	PopSpec.tour({ step = "", title = "", text = "", next = Style.upper(Loc.source("NEXT")) }),
 	tourRefs
 )
 tourBox.AnchorPoint = Vector2.new(0, 1)
@@ -263,6 +262,8 @@ press.Visible = false
 press.ZIndex = Z_ARROW
 press.Parent = gui
 blockArrow(press, UDim2.fromScale(0.5, 0.5), 78, Z_ARROW).ImageColor3 = GOLD
+local pressScale = Instance.new("UIScale")
+pressScale.Parent = press
 
 ---------------------------------------------------------------- tips and celebrations
 
@@ -331,6 +332,19 @@ Guide.confetti = confetti -- client/NewRide's moment
 
 -- a cheer (Shared.Ui.PopSpec.cheer): big orange words popping in under the event sign, a line on an ink strip
 local function showCelebrate(title: string | Loc.Msg, subtitle: string | Loc.Msg, plain: boolean?)
+	-- never over an open sheet or pop-up: a step's banner is dropped, a cheer waits for the screen to clear
+	if Style.covered(true) then
+		if plain then
+			return
+		end
+		local waited = 0
+		while Style.covered(true) and waited < Callouts.CheerWait do
+			waited += task.wait(Callouts.CheerPoll)
+		end
+		if Style.covered(true) then
+			return
+		end
+	end
 	cheer:Play()
 	local words = Style.upper(Loc.resolve(title))
 	local touch = Style.touch()
@@ -552,7 +566,7 @@ end
 
 -- the arrow at a button; under it when the button is in the top half of the screen, over it otherwise
 -- fromSide: point in from the right (a button in a list row, whose text sits above and left of it)
-local function showPress(target: GuiObject?, fromSide: boolean?)
+local function showPress(target: GuiObject?, fromSide: (boolean | string)?)
 	if not (target and target.Visible and target.AbsoluteSize.X > 0) then
 		press.Visible = false
 		return
@@ -562,6 +576,22 @@ local function showPress(target: GuiObject?, fromSide: boolean?)
 	local under = at.Y + s.Y / 2 < gui.AbsoluteSize.Y / k / 2
 	local bob = math.sin(os.clock() * 7) * 9
 	press.Visible = true
+	pressScale.Scale = 1
+	if fromSide == "row" then
+		-- a tile in a grid: a small arrow in the gap at its right edge, so the next tile's words stay readable
+		pressScale.Scale = Callouts.RowArrowScale
+		press.Rotation = 90
+		press.Position = UDim2.fromOffset(
+			at.X + s.X + Callouts.RowArrowOut + bob * Callouts.RowArrowScale,
+			at.Y + s.Y / 2
+		)
+		return
+	end
+	if fromSide == "left" then
+		press.Rotation = -90 -- pointing right, at the button's left edge
+		press.Position = UDim2.fromOffset(at.X - 46 - bob, at.Y + s.Y / 2)
+		return
+	end
 	if fromSide and at.X + s.X + 92 < gui.AbsoluteSize.X / k then
 		press.Rotation = 90 -- the down arrow turned to point left, at the button's right edge
 		press.Position = UDim2.fromOffset(at.X + s.X + 46 + bob, at.Y + s.Y / 2)
@@ -682,7 +712,8 @@ local function update()
 				else "TUTORIAL"
 		)
 		local title = Onboarding.StepTitles[stepValue]
-		if n and title then
+		-- (the garage tour's box carries its own step chip)
+		if n and title and stepValue ~= Steps.Garage then
 			task.delay(
 				Style.stage(Callouts.CheerHold),
 				showCelebrate,
@@ -717,7 +748,7 @@ local function update()
 	hintText.Visible = false
 	local target: Target? = nil
 	local pressTarget: GuiObject? = nil
-	local pressFromSide = false
+	local pressFromSide: boolean | string = false
 	local glowGarage = false
 	local glowCard: string? = nil
 	skip.Visible = Rules.canSkip(stepValue, Onboarding)
@@ -820,11 +851,18 @@ local function update()
 				scrolled = true
 				bringIntoView(row)
 			end
-			pressFromSide = row ~= nil
+			pressFromSide = if row ~= nil then "row" else false
 			return row
 		end
+		-- the box goes in the sheet's bottom corner away from what the page talks about
+		local boxRight = false
 		local function boxSay(title: string | Loc.Msg, line: string | Loc.Msg, button: string)
 			tourBox.Visible = true
+			local n, total = Rules.stepNumber(stepValue, Onboarding)
+			Style.setChip(
+				tourRefs.Step :: GuiObject,
+				Loc.text("GuideStepTag", { n = tostring(n or 0), total = tostring(total) })
+			)
 			Style.setText(tourRefs.Title, Loc.resolve(title))
 			Style.setText(tourRefs.Text, Loc.resolve(line))
 			Style.setKeyText(tourNext, Loc.resolve(button))
@@ -842,8 +880,10 @@ local function update()
 					"Upgrades and paint make every hit pay more. Next: the car you are saving for.",
 					"NEXT"
 				)
+				-- your car is on the sheet's left: the box sits over the list
+				boxRight = true
 				pressTarget = tourNext
-				pressFromSide = true
+				pressFromSide = "left"
 			else
 				pressTarget = toRow(tour.car)
 			end
@@ -865,16 +905,18 @@ local function update()
 			else
 				boxSay("YOUR GARAGE", "Every car you buy waits for you here.", "DONE")
 				pressTarget = tourNext
-				pressFromSide = true
+				pressFromSide = "left"
 			end
 		end
-		-- the box sits over the bottom left of the sheet, the car page's picture
 		local sheetCard = Garage.card()
 		if tourBox.Visible and sheetCard then
 			local k = Style.scale()
 			local o = gui.AbsolutePosition
 			local at, size = (sheetCard.AbsolutePosition - o) / k, sheetCard.AbsoluteSize / k
-			tourBox.Position = UDim2.fromOffset(at.X + 18, at.Y + size.Y - 18)
+			local x = if boxRight
+				then at.X + size.X - PopSpec.TourGap - PopSpec.TourW
+				else at.X + PopSpec.TourGap
+			tourBox.Position = UDim2.fromOffset(x, at.Y + size.Y - PopSpec.TourGap)
 		end
 		-- in the garage the job card would sit on the sheet's BACK button; the tour box carries the step
 		if garageOpen then
@@ -1006,7 +1048,7 @@ local function update()
 						bringIntoView(at)
 					end
 					pressTarget = at
-					pressFromSide = row ~= nil -- from the right: from above it would cover the tile over it
+					pressFromSide = if row ~= nil then "row" else false
 				end
 			end
 		else

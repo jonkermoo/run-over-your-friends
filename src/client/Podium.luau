@@ -15,7 +15,7 @@ local Style = require(script.Parent.Style)
 
 local Podium = {}
 
-local gui = Style.gui("Podium", 7) -- over the settings key (client/Settings draws at 6)
+local gui = Style.gui("Podium", 7)
 
 type Entry = { id: number, name: string, score: number, prize: number }
 type Result = {

@@ -1,6 +1,6 @@
 --!strict
 -- A new car's moment (any way it arrives: the garage, the Starter Pack): NEW RIDE! over a dimmed screen, the car
--- turning once on a blue disc, confetti (client/Guide) and the till. Waits its turn for the middle of the screen
+-- turning in the middle, confetti (client/Guide) and the till. Waits its turn for the middle of the screen
 -- (Style.stage); the NICE! key ends it early. Timings: Config/Callouts.
 
 local Players = game:GetService("Players")
@@ -26,7 +26,7 @@ local MARKERS =
 
 local gui = Style.gui("NewRide", 6) -- over the HUD and the garage sheet
 
--- the moment (Shared.Ui.PopSpec.newRide) on a dimmed screen: the words, the car turning on its disc, the key
+-- the moment (Shared.Ui.PopSpec.newRide) on a dimmed screen: the words, the car turning, the key
 local function turntable(stats: Vehicles.Vehicle)
 	local models = ReplicatedStorage:FindFirstChild("VehicleModels")
 	local template = models and models:FindFirstChild(stats.id) :: Model?
