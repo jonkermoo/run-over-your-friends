@@ -388,22 +388,55 @@ Guide.celebrate = celebrate -- client/NewRide's cheer after the turntable
 
 ---------------------------------------------------------------- state
 
+-- The person the HIT arrow points at: the nearest one standing within Onboarding.HitRange that the car can see
+-- (a ray to them hits nothing of the map, so never someone inside a building or behind a wall). Looked for a
+-- few times a second, not every frame.
+local hitTarget = { at = 0, part = nil :: BasePart? }
 local function nearestPedestrian(from: Vector3): BasePart?
+	local now = os.clock()
+	local kept = hitTarget.part
+	if now - hitTarget.at < Onboarding.HitLookEvery and (kept == nil or kept.Parent ~= nil) then
+		return kept
+	end
+	hitTarget.at = now
+	hitTarget.part = nil
 	local npcs = workspace:FindFirstChild("Npcs")
 	if not npcs then
 		return nil
 	end
-	local best, bestD = nil, 500
+	local near: { { root: BasePart, d: number } } = {}
 	for _, npc in npcs:GetChildren() do
 		local root = npc:FindFirstChild("HumanoidRootPart") :: BasePart?
 		if root and not npc:GetAttribute("Down") then
 			local d = (root.Position - from).Magnitude
-			if d < bestD then
-				best, bestD = root, d
+			if d < Onboarding.HitRange then
+				table.insert(near, { root = root, d = d })
 			end
 		end
 	end
-	return best
+	table.sort(near, function(a, b)
+		return a.d < b.d
+	end)
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	local skipped: { Instance } = { npcs }
+	local vehicles = workspace:FindFirstChild("Vehicles")
+	if vehicles then
+		table.insert(skipped, vehicles)
+	end
+	if player.Character then
+		table.insert(skipped, player.Character)
+	end
+	params.FilterDescendantsInstances = skipped
+	local eye = from + Vector3.new(0, Onboarding.HitEyeHeight, 0)
+	for i = 1, math.min(#near, Onboarding.HitLookMost) do
+		local root = near[i].root
+		if workspace:Raycast(eye, root.Position - eye, params) == nil then
+			hitTarget.part = root
+			return root
+		end
+	end
+	return nil
 end
 
 -- the building nearest the player: its centre and roof line, measured once
@@ -791,13 +824,20 @@ local function update()
 		say(goalText, Loc.msg("GuideHits", { goal = Onboarding.HitsGoal, n = count }))
 		barFill.Size = UDim2.fromScale(math.clamp(count / Onboarding.HitsGoal, 0, 1), 1)
 		local ped = root and nearestPedestrian(root.Position)
+		local nobody = false
 		if ped then
 			target = { at = ped.Position + Vector3.new(0, 5, 0), text = "HIT!", color = C.red }
+		else
+			nobody = driving
 		end
 		if not driving then
 			glowGarage = true
 			say(hintText, "Spawn your car from the GARAGE")
 			hintText.Visible = stuck
+		elseif nobody then
+			-- nobody in sight: the arrow never points through a wall, so say where people are
+			say(hintText, "Drive along the road: people walk on the pavements")
+			hintText.Visible = true
 		elseif stuck or count == 0 then
 			-- you start in the car: how to drive shows from the start until the first hit
 			say(
@@ -931,10 +971,19 @@ local function update()
 		say(goalText, Loc.msg("GuideFirstGoal", { goal = Onboarding.GoalHits, n = n }))
 		barFill.Size = UDim2.fromScale(n / Onboarding.GoalHits, 1)
 		local ped = n < Onboarding.GoalHits and root and nearestPedestrian(root.Position)
+		local nobody = false
 		if ped then
 			target = { at = ped.Position + Vector3.new(0, 5, 0), text = "HIT!", color = C.red }
+		else
+			nobody = driving
 		end
-		if not needCar() and stuck then
+		local onFoot = needCar() -- (its hint says to get the car back)
+		if onFoot then
+			hintText.Visible = true
+		elseif nobody and n < Onboarding.GoalHits then
+			say(hintText, "Drive along the road: people walk on the pavements")
+			hintText.Visible = true
+		elseif stuck then
 			say(hintText, "Run over people to finish your first goal")
 			hintText.Visible = true
 		end

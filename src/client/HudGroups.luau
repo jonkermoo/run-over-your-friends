@@ -6,6 +6,7 @@
 --   owned by another module that hands its part of the model to HudGroups.right. The column is rebuilt only when
 --   its shape changes; numbers and words are updated in place.
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
@@ -14,6 +15,8 @@ local HudSpec = require(ReplicatedStorage.Shared.Ui.HudSpec)
 local Kit = require(ReplicatedStorage.Shared.Ui.Kit)
 local LayoutConfig = require(ReplicatedStorage.Shared.Config.Layout)
 local LayoutRules = require(ReplicatedStorage.Shared.Rules.Layout)
+local Onboarding = require(ReplicatedStorage.Shared.Config.Onboarding)
+local OnboardingRules = require(ReplicatedStorage.Shared.Rules.Onboarding)
 local Style = require(script.Parent.Style)
 
 local HudGroups = {}
@@ -248,10 +251,48 @@ local Right = {}
 HudGroups.right = Right
 
 -- set one part of the column's model: "tutorial", "job", "car", "next", "goals", "gift" or "note"
-function Right.set(part: string, value: any)
+-- A part held back for a calm first screen (Rules/Onboarding.shows) is kept in `wanted` and shown when its
+-- time comes.
+local wanted: { [string]: any } = {}
+local gated: { [string]: boolean? } = { goals = true, next = true, gift = true }
+local joined = os.clock()
+local partShown: { [string]: boolean } = {}
+local function showsNow(part: string): boolean
+	local player = Players.LocalPlayer
+	return OnboardingRules.shows(
+		part,
+		(player:GetAttribute("Money") or 0) :: number,
+		os.clock() - joined,
+		(player:GetAttribute("Tutorial") or 0) :: number,
+		Onboarding.FirstScreen,
+		Onboarding
+	)
+end
+local function applyPart(part: string)
+	local value = wanted[part]
+	if gated[part] and not showsNow(part) then
+		value = nil
+	end
 	(model :: any)[part] = if part == "goals" then value or {} else value
 	dirty = true
 end
+function Right.set(part: string, value: any)
+	wanted[part] = value
+	applyPart(part)
+end
+-- once a held-back part's time has come it stays (money spent in the garage doesn't hide the panel again)
+task.spawn(function()
+	while true do
+		task.wait(Onboarding.FirstScreenCheck)
+		for _, part in { "goals", "next", "gift" } do
+			if not partShown[part] and showsNow(part) then
+				partShown[part] = true
+				gated[part] = nil
+				applyPart(part)
+			end
+		end
+	end
+end)
 
 -- what a tap on a piece does: "TutorialButton", "GiftKey", "NextCar" or "Goal<i>"
 function Right.onTap(name: string, action: () -> ())

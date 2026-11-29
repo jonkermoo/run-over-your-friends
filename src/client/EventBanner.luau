@@ -145,6 +145,13 @@ local function update()
 		hideSign()
 		return
 	end
+	-- a calm first screen: the sign waits for the tutorial's event step (Rules/Onboarding.shows)
+	local stepNow = (player:GetAttribute("Tutorial") or 0) :: number
+	if not OnboardingRules.shows("events", 0, 0, stepNow, Onboarding.FirstScreen, Onboarding) then
+		hideSign()
+		lastPhase, lastKey = phase, key :: string
+		return
+	end
 	local left = endsAt - workspace:GetServerTimeNow()
 	-- a player in the tutorial isn't interrupted by the big title (the sign still shows it); from the
 	-- tutorial's event step, its last, the title plays

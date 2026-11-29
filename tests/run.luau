@@ -2894,6 +2894,19 @@ do
 			S.Garage == 10 and Config.Retired[S.Garage] == nil
 		)
 		check("tutorial: no ramp step", (S :: any).Ramp == nil)
+		local F = Config.FirstScreen
+		check(
+			"tutorial: a new player's first screen is calm, and fills in as they get going",
+			not Rules.shows("goals", 0, 0, S.Hits, F, Config)
+				and Rules.shows("goals", F.GoalsMoney, 0, S.Hits, F, Config)
+				and not Rules.shows("next", F.NextCarMoney - 1, 999, S.Done, F, Config)
+				and Rules.shows("next", F.NextCarMoney, 0, S.Hits, F, Config)
+				and not Rules.shows("gift", 9999, F.GiftSeconds - 1, S.Done, F, Config)
+				and Rules.shows("gift", 0, F.GiftSeconds, S.Hits, F, Config)
+				and not Rules.shows("events", 9999, 9999, S.Buy, F, Config)
+				and Rules.shows("events", 0, 0, S.Event, F, Config)
+				and Rules.shows("events", 0, 0, S.Done, F, Config)
+		)
 		local landing, passed = Rules.landing(S.Smash, none, Config)
 		check("tutorial: nothing done early, no step passed", landing == S.Smash and #passed == 0)
 		landing, passed =

@@ -8,6 +8,7 @@ return table.freeze({
 	-- ...and for this many when you had already finished the tutorial before joining
 	OpenDrivesReturning = 1,
 	ToggleKey = "K", -- opens and folds the card (a KeyCode name)
+	GarageKey = "B", -- opens and closes the garage on a keyboard (shown beside GARAGE in the menu)
 
 	-- the speed's row of segments: all lit at the car's top speed (topSpeed x SpeedFull, in the speed's own unit)
 	SpeedSegments = 16,

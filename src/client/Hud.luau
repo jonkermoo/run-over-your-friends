@@ -480,7 +480,8 @@ local function tab(id: string, icon: string, label: string, order: number, key: 
 	table.insert(tabs, b)
 	return b
 end
-local garageButton = tab("Garage", "car", "Garage", 1)
+local garageButton =
+	tab("Garage", "car", "Garage", 1, if TOUCH then nil else DriveHudConfig.GarageKey)
 local storeButton = tab("Store", "bag", "Store", 2)
 local goalsButton = tab("Goals", "flag", "Goals", 3)
 groups.show("Goals", false)
@@ -527,6 +528,16 @@ garageButton.Activated:Connect(function()
 		Garage.close()
 	else
 		Garage.open()
+	end
+end)
+-- a keyboard key opens and closes it too (Config/DriveHud GarageKey, shown beside GARAGE)
+UserInputService.InputBegan:Connect(function(input, used)
+	if not used and input.KeyCode == (Enum.KeyCode :: any)[DriveHudConfig.GarageKey] then
+		if Garage.isOpen() then
+			Garage.close()
+		elseif not Style.covered(true) then
+			Garage.open()
+		end
 	end
 end)
 -- open the garage with one car picked (the next-car panel in the HUD's right column)

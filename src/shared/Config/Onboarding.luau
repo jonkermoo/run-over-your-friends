@@ -90,6 +90,21 @@ return table.freeze({
 	-- 2026-11-25 (the Upgrades, Paint and Decals pages are gone)
 	TourPages = table.freeze({ "Open", "Car", "NextCar", "Done" }),
 	SpawnCrowd = 12, -- NPCs that always hang around the spawn plaza
+	-- a calm first screen: the HUD's right column fills in as a new player gets going (Rules/Onboarding.shows).
+	-- Pinned goals come with the first money (the first hit pays), the next-car panel at NextCarMoney, the gift
+	-- key GiftSeconds after joining; the event sign waits for the tutorial's event step (its last)
+	FirstScreenCheck = 0.5, -- seconds between looks at whether a held-back piece may show
+	FirstScreen = table.freeze({
+		GoalsMoney = 1,
+		NextCarMoney = 100,
+		GiftSeconds = 120,
+	}),
+	-- the HIT arrow's target (client/Guide): the nearest person within HitRange studs that a ray from HitEyeHeight
+	-- over the car reaches (the nearest HitLookMost are tried), looked for every HitLookEvery seconds
+	HitRange = 150,
+	HitEyeHeight = 3,
+	HitLookMost = 8,
+	HitLookEvery = 0.3,
 	HintAfter = 20, -- seconds stuck on a step before the hint pulses
 	SkipAfter = 10, -- seconds on a step before its SKIP button shows
 	-- the event step waits for the next event (its card counts down the event's own clock). Only if none has

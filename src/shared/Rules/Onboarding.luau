@@ -121,6 +121,29 @@ function Rules.migrateOffer(saved: unknown, step: number, config: Config): numbe
 	return if step == config.Steps.Done then config.Offer.Old else config.Offer.Accepted
 end
 
+-- Whether a piece of the HUD shows yet (Config/Onboarding FirstScreen): "goals", "next", "gift" or "events".
+-- money: the cash on hand; seconds: since joining; step: the tutorial step.
+export type FirstScreen = { GoalsMoney: number, NextCarMoney: number, GiftSeconds: number }
+function Rules.shows(
+	part: string,
+	money: number,
+	seconds: number,
+	step: number,
+	first: FirstScreen,
+	config: Config
+): boolean
+	if part == "goals" then
+		return money >= first.GoalsMoney
+	elseif part == "next" then
+		return money >= first.NextCarMoney
+	elseif part == "gift" then
+		return seconds >= first.GiftSeconds
+	elseif part == "events" then
+		return Rules.reached(step, config.Steps.Event, config)
+	end
+	return true
+end
+
 -- the event step ends by itself once nothing is live or about to start and it has waited long enough
 function Rules.eventExpired(phase: string?, waited: number, config: Config): boolean
 	return phase == "quiet" and waited >= config.EventWait
