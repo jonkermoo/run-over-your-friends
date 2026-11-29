@@ -285,7 +285,9 @@ end
 
 local function onOffer(player: Player, action: unknown)
 	local profile = Data.get(player)
-	if not (profile and RateLimit.allow(player, "tutorialOffer", 0.5)) then
+	-- "Shown" has its own limit: an answer pressed right after the card appears must not be dropped with it
+	local limit = if action == "Shown" then "tutorialOfferShown" else "tutorialOffer"
+	if not (profile and RateLimit.allow(player, limit, 0.5)) then
 		return
 	end
 	local s = sessionOf(player)

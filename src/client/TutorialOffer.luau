@@ -81,8 +81,21 @@ local function answer(action: string)
 		return
 	end
 	answered = true
+	local where = shownWhere
 	hide()
-	Net.waitFor("TutorialOffer"):FireServer(action)
+	-- the server clears the "TutorialOffer" attribute when it takes the answer; if it is still there (a dropped
+	-- message), say it again, and if that fails too the card comes back
+	task.spawn(function()
+		for _ = 1, PopupsConfig.AnswerTries do
+			Net.waitFor("TutorialOffer"):FireServer(action)
+			task.wait(PopupsConfig.AnswerWait)
+			if player:GetAttribute("TutorialOffer") ~= where then
+				return
+			end
+		end
+		answered = false
+		show(where :: string, true)
+	end)
 end
 
 -- X: away without an answer; it comes back after a while if still unanswered (Config/Popups ReturnSeconds)
