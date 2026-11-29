@@ -684,8 +684,11 @@ end
 
 local function update()
 	local hud = playerGui:FindFirstChild("Hud")
-	local garageButton = hud and hud:FindFirstChild("GarageButton", true) :: GuiObject?
-	local goalsButton = hud and hud:FindFirstChild("GoalsButton", true) :: GuiObject?
+	-- (on a touch screen the menu row may be folded: then its fold key stands in for both)
+	local garageButton =
+		HudGroups.reach(hud and hud:FindFirstChild("GarageButton", true) :: GuiObject?)
+	local goalsButton =
+		HudGroups.reach(hud and hud:FindFirstChild("GoalsButton", true) :: GuiObject?)
 	local garage = hud and hud:FindFirstChild("Garage") :: GuiObject?
 	local store = hud and hud:FindFirstChild("Store") :: GuiObject?
 	local goalsGui = playerGui:FindFirstChild("Goals")

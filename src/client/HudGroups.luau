@@ -20,6 +20,10 @@ local HudGroups = {}
 
 -- show a red badge on a menu key's corner (nil hides it); set once the HUD is built
 HudGroups.badge = function(_id: string, _text: string?) end
+-- the key the guide should point at for a menu key (set once the HUD is built)
+HudGroups.reach = function(key: GuiObject?): GuiObject?
+	return key
+end
 
 -- touch screens get the one-row menu (Roblox's thumbstick and action buttons need the rest)
 function HudGroups.touch(): boolean
@@ -335,6 +339,54 @@ function HudGroups.build(gui: ScreenGui): Groups
 		relayout()
 	end
 
+	-- On a touch screen the row is folded into one key (it sits where a thumb rests while driving, and its keys
+	-- are small): a tap opens the row, and picking a key folds it again. `want` is whether each item should
+	-- show while the row is open.
+	local want: { [GuiObject]: boolean } = {}
+	local folded = touch
+	local foldKey: TextButton? = nil
+	local foldBadge: GuiObject? = nil
+	local function applyFold()
+		for obj, on in want do
+			obj.Visible = on and not folded
+		end
+		if foldKey then
+			Style.setKeyIcon(foldKey, if folded then "plus" else "minus")
+		end
+		if foldBadge then
+			local any = false
+			for _, b in badges do
+				any = any or b.Visible
+			end
+			foldBadge.Visible = folded and any
+		end
+	end
+	local function setFolded(on: boolean)
+		if touch and folded ~= on then
+			folded = on
+			applyFold()
+		end
+	end
+	if touch then
+		local r: Style.Refs = {}
+		local obj = Style.build(
+			menu,
+			HudSpec.menuItem({ id = "Fold", icon = "plus", label = "" }, touch),
+			r
+		)
+		foldKey = r.FoldButton :: TextButton
+		foldBadge = r.Badge
+		r.Badge.Visible = false
+		add(obj, 0)
+		Style.onTap(r.FoldButton :: TextButton, function()
+			setFolded(not folded)
+		end)
+	end
+	-- the key the guide should point at for a menu key: the fold key while the row is folded
+	HudGroups.reach = function(key: GuiObject?): GuiObject?
+		return if folded and foldKey and key and key:IsDescendantOf(menu) then foldKey else key
+	end
+
 	local function item(spec: HudSpec.MenuItem, order: number): TextButton
 		local r: Style.Refs = {}
 		local obj = Style.build(menu, HudSpec.menuItem(spec, touch), r)
@@ -342,7 +394,13 @@ function HudGroups.build(gui: ScreenGui): Groups
 		badges[spec.id] = r.Badge
 		byId[spec.id] = obj
 		r.Badge.Visible = false
+		want[obj] = true
+		obj.Visible = not folded
 		add(obj, order)
+		-- a key picked: the row folds away again
+		key.Activated:Connect(function()
+			setFolded(true)
+		end)
 		return key
 	end
 
@@ -350,7 +408,8 @@ function HudGroups.build(gui: ScreenGui): Groups
 	local function show(id: string, on: boolean)
 		local obj = byId[id]
 		if obj then
-			obj.Visible = on
+			want[obj] = on
+			obj.Visible = on and not folded
 		end
 	end
 
@@ -363,6 +422,8 @@ function HudGroups.build(gui: ScreenGui): Groups
 		s.Size = UDim2.fromOffset(if touch then HudSpec.MenuKey else 288, HudSpec.MenuKey)
 		s.Parent = menu
 		byId[string.gsub(name, "Slot$", "")] = s
+		want[s] = true
+		s.Visible = not folded
 		add(s, order)
 		return s
 	end
@@ -375,6 +436,7 @@ function HudGroups.build(gui: ScreenGui): Groups
 			if text then
 				Style.setChip(b, text)
 			end
+			applyFold()
 		end
 	end
 	HudGroups.badge = badge

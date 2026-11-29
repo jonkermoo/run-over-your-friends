@@ -57,6 +57,14 @@ local function follow(slot: GuiObject)
 		local at = slot.AbsolutePosition - keyGui.AbsolutePosition
 		tileItem.Position = UDim2.fromOffset(math.round(at.X / k), math.round(at.Y / k))
 	end
+	-- the phone's menu row folds away: the key goes with its slot
+	-- (while the UI is hidden it always shows: it is the way back)
+	local function shown()
+		tileItem.Visible = slot.Visible or HideUi.hidden()
+	end
+	slot:GetPropertyChangedSignal("Visible"):Connect(shown)
+	HideUi.changed(shown)
+	shown()
 	slot:GetPropertyChangedSignal("AbsolutePosition"):Connect(place)
 	keyGui:GetPropertyChangedSignal("AbsolutePosition"):Connect(place)
 	Style.onLayout(place)
