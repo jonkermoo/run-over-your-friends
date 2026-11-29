@@ -138,6 +138,10 @@ Style.onTap(modal.refs.Close :: GuiButton, function()
 	Popups.snooze("TrialOver")
 end)
 local function endCard()
+	-- (it may be coming back minutes later: not if the car was bought meanwhile)
+	if owns() then
+		return
+	end
 	local cash = (player:GetAttribute("Money") or 0) :: number
 	Style.setBar(
 		modal.refs.Bar,
@@ -163,7 +167,7 @@ function Trial.start()
 			card.Visible = false
 		end, function()
 			return card.Visible
-		end)
+		end, nil, true)
 	end)
 end
 

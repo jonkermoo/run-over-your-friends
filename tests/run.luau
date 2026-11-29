@@ -2998,15 +2998,12 @@ do
 			Config.GoalHits > 0 and Config.GoalHits <= 5 and Config.ClaimAutoAfter > 0
 		)
 		local skippable = true
-		for _, s in { S.Smash, S.Garage, S.Goal, S.Buy, S.Event } do
+		for _, s in { S.Hits, S.Smash, S.Garage, S.Goal, S.Buy, S.Event } do
 			skippable = skippable and Rules.canSkip(s, Config)
 		end
 		check(
-			"tutorial: every new step can be skipped, the first two and Done can't",
-			skippable
-				and not Rules.canSkip(S.Spawn, Config)
-				and not Rules.canSkip(S.Hits, Config)
-				and not Rules.canSkip(S.Done, Config)
+			"tutorial: every step you play can be skipped; the spawn (done for you) and Done can't",
+			skippable and not Rules.canSkip(S.Spawn, Config) and not Rules.canSkip(S.Done, Config)
 		)
 		check(
 			"tutorial: the event step ends itself only while quiet and after the wait",
@@ -3576,6 +3573,13 @@ local function checkPopups()
 			end
 		end
 	end
+	check(
+		"popups: a shop card driven away from comes back once, other cards never",
+		Rules.comesBack(true, 1)
+			and not Rules.comesBack(true, 2)
+			and not Rules.comesBack(false, 1)
+			and Cfg.ShopReturnSeconds >= 300
+	)
 	check("popups: never two cards at once", not twoAtOnce)
 	check("popups: no card opens during a tutorial step", not duringTutorial)
 	check("popups: a card driven away from never comes back", not cameBack)

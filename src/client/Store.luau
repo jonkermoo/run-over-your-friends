@@ -410,11 +410,12 @@ local function maybeOfferStarter()
 	end
 	starterOffered = true
 	Popups.want("Starter", 2, function()
-		if StarterCard.eligible() then
+		-- (it may be coming back minutes later: not once the deal has run out)
+		if StarterCard.eligible() and StarterCard.dealState() ~= "over" then
 			Store.closeUpsell()
 			StarterCard.show()
 		end
-	end, StarterCard.hide, StarterCard.isOpen)
+	end, StarterCard.hide, StarterCard.isOpen, nil, true)
 end
 
 function Store.build(hudGui: ScreenGui)

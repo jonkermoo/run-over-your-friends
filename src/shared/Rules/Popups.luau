@@ -27,6 +27,12 @@ function Popups.mayOpen(now: number, stillSince: number?, closedAt: number?, cfg
 	return closedAt == nil or now - closedAt >= cfg.GapSeconds
 end
 
+-- A card the player drove away from: a shop card (Starter Pack, Trial Over) comes back once, later; any other
+-- card, and a shop card driven away from a second time, is gone for the session.
+function Popups.comesBack(shop: boolean, timesDropped: number): boolean
+	return shop and timesDropped <= 1
+end
+
 -- What the queue does with its front card this tick.
 export type State = {
 	now: number,

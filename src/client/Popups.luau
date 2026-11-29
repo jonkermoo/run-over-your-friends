@@ -26,6 +26,8 @@ type Entry = {
 	isOpen: () -> boolean,
 	open: boolean,
 	dropped: (() -> ())?,
+	shop: boolean,
+	drops: number,
 }
 
 local TICK = 0.2
@@ -43,7 +45,9 @@ function Popups.want(
 	show: () -> (),
 	hide: () -> (),
 	isOpen: () -> boolean,
-	dropped: (() -> ())? -- run when the player drives off from it: it is gone, and this is its last word
+	dropped: (() -> ())?, -- run when the player drives off from it: it is gone, and this is its last word
+	shop: boolean?, -- a shop card: driven away from, it comes back once after Config/Popups ShopReturnSeconds
+	drops: number?
 )
 	if snoozed[id] then
 		return
@@ -61,6 +65,8 @@ function Popups.want(
 		isOpen = isOpen,
 		open = false,
 		dropped = dropped,
+		shop = shop == true,
+		drops = drops or 0,
 	})
 	-- a card already on screen stays at the front
 	table.sort(queue, function(a, b)
@@ -99,7 +105,7 @@ function Popups.snooze(id: string)
 			task.delay(Cfg.ReturnSeconds, function()
 				if snoozed[id] then
 					snoozed[id] = nil
-					Popups.want(e.id, e.order, e.show, e.hide, e.isOpen, e.dropped)
+					Popups.want(e.id, e.order, e.show, e.hide, e.isOpen, e.dropped, e.shop, e.drops)
 				end
 			end)
 			return
@@ -184,7 +190,21 @@ local function tick()
 		head.open = false
 		head.hide()
 		closedAt = now
-		if head.dropped then
+		head.drops += 1
+		if Rules.comesBack(head.shop, head.drops) then
+			task.delay(Cfg.ShopReturnSeconds, function()
+				Popups.want(
+					head.id,
+					head.order,
+					head.show,
+					head.hide,
+					head.isOpen,
+					head.dropped,
+					true,
+					head.drops
+				)
+			end)
+		elseif head.dropped then
 			head.dropped()
 		end
 	elseif what == "hide" then

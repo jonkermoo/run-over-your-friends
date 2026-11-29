@@ -60,7 +60,12 @@ end
 
 function Rules.canSkip(step: number, config: Config): boolean
 	local S = config.Steps
-	return step == S.Smash or step == S.Goal or step == S.Buy or step == S.Event or step == S.Garage
+	return step == S.Hits
+		or step == S.Smash
+		or step == S.Goal
+		or step == S.Buy
+		or step == S.Event
+		or step == S.Garage
 end
 
 -- has the tutorial got as far as `mark` (or finished)? Steps run in Order, not by number
