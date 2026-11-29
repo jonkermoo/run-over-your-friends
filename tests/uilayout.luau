@@ -103,10 +103,15 @@ local function hud(
 	scale: number?
 ): { Kit.Node }
 	local items = table.clone(MENU)
+	if touch then
+		-- the phone's row opens from a fold key, which takes the first slot
+		table.insert(items, 1, { id = "Fold", icon = "minus", label = "" })
+	end
 	local nodes = {
 		HudSpec.cash(HudSpec.cashText(123456789, if touch then 6 else 10), touch, scale),
 		HudSpec.menu(items, touch, scale),
 		HudSpec.rightGroup(right, scale),
+		HudSpec.rightFold(touch, scale),
 		HudSpec.speed(touch),
 	}
 	local top = HudSpec.toastTop(touch, scale)

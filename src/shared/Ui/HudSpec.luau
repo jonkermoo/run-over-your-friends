@@ -197,6 +197,20 @@ function HudSpec.rightOrigin(touch: boolean, scale: number?): (number, number)
 	return -300, math.max(279, Kit.snap(279 / (scale or 1)))
 end
 
+-- the key that folds the right column's own panels away (next car, goals, gift) and brings them back: a small
+-- key by the column's top. The tutorial's cards and the car's card never fold.
+function HudSpec.rightFold(touch: boolean, scale: number?): Node
+	local x, y = HudSpec.rightOrigin(touch, scale)
+	-- a computer: just left of the column's top. A touch screen has no room beside it (the open menu row and
+	-- the toasts reach it on narrow phones), so the key sits over the column's right end, in the empty right of
+	-- Roblox's top bar
+	local kx, ky = x - 42, y + 42 -- (a row down: clear of the toasts on a narrow window)
+	if touch then
+		kx, ky = x + HudSpec.RightWidth - 36, y - 42
+	end
+	return Kit.anchor(Kit.keyIcon(kx, ky, 36, "b", "minus", { sc = 2, name = "RightFold" }), 1, 0)
+end
+
 HudSpec.PadPicture = 27 -- a gamepad button picture
 HudSpec.PadPictureGap = 3
 

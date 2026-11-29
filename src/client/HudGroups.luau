@@ -268,9 +268,12 @@ local function showsNow(part: string): boolean
 		Onboarding
 	)
 end
+-- the player folded the column's own panels away (the key beside it, HudSpec.rightFold)
+local foldable = { goals = true, next = true, gift = true, note = true }
+local rightFolded = false
 local function applyPart(part: string)
 	local value = wanted[part]
-	if gated[part] and not showsNow(part) then
+	if (gated[part] and not showsNow(part)) or (rightFolded and foldable[part]) then
 		value = nil
 	end
 	(model :: any)[part] = if part == "goals" then value or {} else value
@@ -482,8 +485,35 @@ function HudGroups.build(gui: ScreenGui): Groups
 	end
 	HudGroups.badge = badge
 
+	-- the key that folds the column's own panels away and back; it shows only while there is something to fold
+	local foldNode = HudSpec.rightFold(touch, Style.scale())
+	local foldRefs: Style.Refs = {}
+	local rightFoldKey = Style.mount(gui, foldNode, foldRefs)
+	Style.onLayout(function()
+		local n = HudSpec.rightFold(touch, Style.scale())
+		Style.pin(rightFoldKey, 1, 0, n.x, n.y)
+	end)
+	Style.onTap(rightFoldKey :: GuiButton, function()
+		rightFolded = not rightFolded
+		Style.setKeyIcon(rightFoldKey, if rightFolded then "plus" else "minus")
+		for part in foldable do
+			applyPart(part)
+		end
+	end)
+	local function somethingToFold(): boolean
+		for part in foldable do
+			local value = wanted[part]
+			local has = if part == "goals" then value ~= nil and #value > 0 else value ~= nil
+			if has and not (gated[part] and not showsNow(part)) then
+				return true
+			end
+		end
+		return false
+	end
+
 	-- the right column: rebuilt when its shape changes, updated in place otherwise
 	RunService.RenderStepped:Connect(function()
+		rightFoldKey.Visible = rightShown and somethingToFold()
 		local _, h = Style.screen()
 		local _, top = HudSpec.rightOrigin(touch, Style.scale())
 		local room
