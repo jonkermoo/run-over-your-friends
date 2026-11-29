@@ -81,8 +81,25 @@ local barFill: Frame = unseen("Frame", "Fill")
 local hintText: TextLabel = unseen("TextLabel", "Hint")
 hintText.Visible = false
 
+-- the step just done, held on the card for Onboarding.DoneHold seconds before the next one shows
+local doneMoment = { untilAt = 0, title = "", text = "" }
+
 local shownJob = ""
 local function syncJob()
+	if os.clock() < doneMoment.untilAt then
+		local held = "DONE|" .. doneMoment.title .. "|" .. doneMoment.text
+		if held ~= shownJob then
+			shownJob = held
+			HudGroups.right.set("job", {
+				title = doneMoment.title,
+				text = doneMoment.text,
+				value = 100,
+				label = Style.upper(Loc.source("DONE!")),
+				done = true,
+			})
+		end
+		return
+	end
 	local key = ""
 	local hint = if hintText.Visible then hintText.Text else ""
 	local value = math.floor(math.clamp(barFill.Size.X.Scale, 0, 1) * 100 + 0.5)
@@ -570,9 +587,11 @@ local function showTarget(target: Target?, root: BasePart?)
 	edge.Visible = not e.onScreen
 	if edge.Visible then
 		-- off the controls card and the speedometer, sliding along the edge it's on
+		-- (the HUD's boxes are measured from the screen's top; this gui starts under Roblox's top bar)
 		local keep = Style.keepClear()
+		local o = gui.AbsolutePosition
 		for _, r in keep do
-			r.x, r.y, r.w, r.h = r.x / k, r.y / k, r.w / k, r.h / k
+			r.x, r.y, r.w, r.h = (r.x - o.X) / k, (r.y - o.Y) / k, r.w / k, r.h / k
 		end
 		local box = Onboarding.EdgeBox
 		local ex, ey = Clear.slide(e.x, e.y, box, box, keep, size.X, size.Y, Onboarding.ClearGap)
@@ -732,6 +751,21 @@ local function update()
 		return
 	end
 	if stepValue ~= lastStep then
+		-- the step just done stays on the card a moment, with a check mark, before the next one
+		local doneN, doneTotal = Rules.stepNumber(lastStep, Onboarding)
+		local hold = 0
+		if lastStep ~= 0 and doneN and stepValue ~= lastStep then
+			hold = if stepValue == Steps.Done then Onboarding.CompleteHold else Onboarding.DoneHold
+			doneMoment.untilAt = os.clock() + hold
+			doneMoment.title =
+				Loc.text("GuideStepTag", { n = tostring(doneN), total = tostring(doneTotal) })
+			doneMoment.text = if stepValue == Steps.Done
+				then Style.upper(Loc.source("TUTORIAL COMPLETE!"))
+				else Loc.text("GuideStepDone", { n = tostring(doneN) })
+			if stepValue == Steps.Done then
+				confetti()
+			end
+		end
 		lastStep = stepValue
 		-- you're in the tutorial: the card's tag counts the steps, and each step opens with a banner
 		local n, total = Rules.stepNumber(stepValue, Onboarding)
@@ -745,7 +779,7 @@ local function update()
 		-- (the garage tour's box carries its own step chip)
 		if n and title and stepValue ~= Steps.Garage then
 			task.delay(
-				Style.stage(Callouts.CheerHold),
+				hold + Style.stage(Callouts.CheerHold),
 				showCelebrate,
 				Loc.msg("GuideStepBanner", { n = tostring(n), total = tostring(total) }),
 				title,

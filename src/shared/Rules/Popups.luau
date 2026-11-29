@@ -11,8 +11,21 @@ export type Config = {
 	FirstSeconds: number,
 }
 
-function Popups.isStill(driving: boolean, mph: number, throttle: number, cfg: Config): boolean
-	return not driving or (mph <= cfg.StoppedMph and throttle == 0)
+-- Still: stopped with nothing held. In a car: at most StoppedMph, no throttle and no steering (a player turning
+-- round slowly is not stopped). On foot: barely moving (walkMph is the character's own speed), so a card never
+-- lands on someone running or just teleported mid-move.
+function Popups.isStill(
+	driving: boolean,
+	mph: number,
+	throttle: number,
+	cfg: Config,
+	steering: boolean?,
+	walkMph: number?
+): boolean
+	if not driving then
+		return (walkMph or 0) <= cfg.StoppedMph
+	end
+	return mph <= cfg.StoppedMph and throttle == 0 and not steering
 end
 
 function Popups.isMoving(driving: boolean, mph: number, cfg: Config): boolean

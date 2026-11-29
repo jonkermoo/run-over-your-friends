@@ -105,6 +105,8 @@ return table.freeze({
 	HitEyeHeight = 3,
 	HitLookMost = 8,
 	HitLookEvery = 0.3,
+	DoneHold = 2, -- seconds a step's done moment (check mark, STEP n DONE!) holds the card before the next step
+	CompleteHold = 4, -- ...and the TUTORIAL COMPLETE moment at the end
 	HintAfter = 20, -- seconds stuck on a step before the hint pulses
 	SkipAfter = 10, -- seconds on a step before its SKIP button shows
 	-- the event step waits for the next event (its card counts down the event's own clock). Only if none has

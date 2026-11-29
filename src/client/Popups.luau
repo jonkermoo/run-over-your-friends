@@ -158,7 +158,11 @@ local joinedAt = os.clock()
 local function tick()
 	local now = os.clock()
 	local s = Drive.state
-	if Rules.isStill(s.driving, s.speedMph, s.throttle, Cfg) then
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local walkMph = if root then root.AssemblyLinearVelocity.Magnitude * Cfg.StudsToMph else 0
+	local steering = math.abs(Drive.view.steer) > Cfg.SteerDead
+	if Rules.isStill(s.driving, s.speedMph, s.throttle, Cfg, steering, walkMph) then
 		stillSince = stillSince or now
 	else
 		stillSince = nil

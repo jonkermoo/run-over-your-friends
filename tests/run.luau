@@ -3521,7 +3521,12 @@ end
 local function checkPopups()
 	local Rules = require("../src/shared/Rules/Popups")
 	local Cfg = require("../src/shared/Config/Popups")
-	check("popups: on foot counts as still", Rules.isStill(false, 50, 1, Cfg))
+	check("popups: standing on foot counts as still", Rules.isStill(false, 50, 1, Cfg, false, 0))
+	check("popups: walking or running is not still", not Rules.isStill(false, 0, 0, Cfg, false, 10))
+	check(
+		"popups: steering while stopped (turning round) is not still",
+		not Rules.isStill(true, 0, 0, Cfg, true, 0)
+	)
 	check("popups: stopped with no throttle is still", Rules.isStill(true, 0, 0, Cfg))
 	check("popups: throttle held is not still (pushing a wall)", not Rules.isStill(true, 0, 1, Cfg))
 	check("popups: driving is not still", not Rules.isStill(true, 40, 0, Cfg))

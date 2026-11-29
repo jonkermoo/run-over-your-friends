@@ -69,7 +69,7 @@ local function shapeOf(m: Model): string
 	table.insert(
 		parts,
 		if m.job
-			then `J{lineCount(m.job.text, 14)}{lineCount(m.job.reward, 21)}{m.job.skip == true}`
+			then `J{lineCount(m.job.text, 14)}{lineCount(m.job.reward, 21)}{m.job.skip == true}{m.job.done == true}`
 			else "-"
 	)
 	local car = m.car

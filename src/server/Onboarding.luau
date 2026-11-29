@@ -168,7 +168,7 @@ local function payBonus(player: Player): boolean
 	)
 	Analytics.tutorialOffer(player, "RewardPaid", sessionOf(player).where, Onboarding.FinishBonus)
 	Net.remote("Celebrate")
-		:FireClient(player, "BONUS!", Loc.msg("FinishBonusSub", { n = BONUS_TEXT }))
+		:FireClient(player, "TUTORIAL BONUS!", Loc.msg("FinishBonusSub", { n = BONUS_TEXT }))
 	refreshOffer(player)
 	return true
 end
@@ -208,19 +208,20 @@ local function moveOn(player: Player, from: number)
 	if landing == Steps.Event and OnboardingService.onEventStep then
 		OnboardingService.onEventStep()
 	end
-	local paid = profile ~= nil
-		and Rules.bonusDue(profile.offer, landing, profile.bonusPaid, Onboarding)
-		and payBonus(player)
+	if profile and Rules.bonusDue(profile.offer, landing, profile.bonusPaid, Onboarding) then
+		payBonus(player)
+	end
 	if landing == Steps.Done then
 		Analytics.step(player, Analytics.Steps.TutorialDone)
 	end
-	-- the bonus has its own big moment; one is enough
-	if landing == Steps.Done and not paid then
-		Net.remote("Celebrate"):FireClient(
-			player,
-			"TUTORIAL COMPLETE!",
-			"The whole city is yours now. Check GOALS for more cash!"
-		)
+	-- the end: its own big moment (the client also holds it on the job card, client/Guide)
+	if landing == Steps.Done then
+		Net.remote("Celebrate")
+			:FireClient(
+				player,
+				"TUTORIAL COMPLETE!",
+				"The city is yours. Check GOALS for more cash!"
+			)
 	end
 end
 

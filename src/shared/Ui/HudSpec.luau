@@ -168,6 +168,7 @@ export type Right = {
 		label: string,
 		reward: string?,
 		skip: boolean?,
+		done: boolean?, -- the step was just done: a check mark and a green bar
 	}?,
 	-- the car you drive, when it has a meter (jet, thruster), keys of its own or is on a trial
 	car: {
@@ -251,9 +252,20 @@ local function jobPanel(job: any): Node
 		Kit.text(15, 18, 180, 12, job.title, { c = "p", name = "JobTitle", raw = true }),
 		Kit.text(15, 36, INNER, 18, lines[1], { name = "JobHead", raw = true }),
 		Kit.text(15, 60, INNER, 12, rest, { lines = 2, name = "JobText", raw = true }),
-		Kit.bar(15, 96, INNER, 27, job.value, "o", job.label, { name = "JobBar" }),
+		Kit.bar(
+			15,
+			96,
+			INNER,
+			27,
+			job.value,
+			if job.done then "g" else "o",
+			job.label,
+			{ name = "JobBar" }
+		),
 	}
-	if job.skip then
+	if job.done then
+		table.insert(kids, Kit.icon("check", 231, 9, 3, "g", { name = "JobCheck" }))
+	elseif job.skip then
 		table.insert(kids, Kit.key(207, 9, 60, 24, "gy", "SKIP", { s = 12, name = "SkipStep" }))
 	end
 	local y = 123

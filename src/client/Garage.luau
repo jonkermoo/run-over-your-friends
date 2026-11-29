@@ -20,6 +20,7 @@ local CockpitConfig = require(ReplicatedStorage.Shared.Config.Cockpit)
 local DailyConfig = require(ReplicatedStorage.Shared.Config.Daily)
 local DailyRules = require(ReplicatedStorage.Shared.Rules.Daily)
 local Economy = require(ReplicatedStorage.Shared.Config.Economy)
+local Onboarding = require(ReplicatedStorage.Shared.Config.Onboarding)
 local GarageRules = require(ReplicatedStorage.Shared.Rules.Garage)
 local Loc = require(ReplicatedStorage.Shared.Loc)
 local Look = require(ReplicatedStorage.Shared.Config.Look)
@@ -276,9 +277,29 @@ local function spawn(id: string)
 	Garage.close()
 end
 
+-- a dear car (more than Economy.BuyConfirmShare of your cash) asks once more: the first press turns the key
+-- into SURE?, a second press within BuyConfirmSeconds buys. Not in the tutorial, whose buy step is the point.
+local confirm = { id = "", untilAt = 0 }
+local function needsConfirm(price: number, cash: number): boolean
+	local step = (player:GetAttribute("Tutorial") or 0) :: number
+	return step >= Onboarding.Steps.Done and price > cash * Economy.BuyConfirmShare
+end
+
 -- BUY (or the pass, or the offer for a car out of reach) on the picked car
 local function buy(stats: Vehicles.Vehicle)
 	local cash, price = cashNow(), Garage.priceOf(stats)
+	if
+		not owns(stats.id)
+		and cash >= price
+		and needsConfirm(price, cash)
+		and not (confirm.id == stats.id and os.clock() < confirm.untilAt)
+	then
+		confirm.id, confirm.untilAt = stats.id, os.clock() + Economy.BuyConfirmSeconds
+		Garage.refresh()
+		task.delay(Economy.BuyConfirmSeconds, Garage.refresh)
+		return
+	end
+	confirm.id = ""
 	if owns(stats.id) then
 		spawn(stats.id)
 	elseif stats.id == "Roadster" and cash < price then
@@ -397,6 +418,9 @@ function refreshList()
 			then Loc.source("Free")
 			else Loc.text("BuyPrice", { price = money(price) })
 		buyStyle = if cash >= price then "g" else "gy"
+		if confirm.id == chosenId and os.clock() < confirm.untilAt then
+			buyText, buyStyle = Loc.text("BuySure", { price = money(price) }), "o"
+		end
 	end
 	if mine then
 		local inIt = driving == chosenId

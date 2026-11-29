@@ -11,7 +11,6 @@ Key,Source,Context,Example,es,pt
 ,YOU JOINED AN EVENT!,,,¡TE UNISTE A UN EVENTO!,VOCÊ ENTROU NUM EVENTO!
 ,FIRST RAMPAGE!,,,¡PRIMER FRENESÍ!,PRIMEIRA FÚRIA!
 ,YOU'RE ALL SET!,,,¡LISTO!,TUDO PRONTO!
-,The whole city is yours now. Check GOALS for more cash!,,,Toda la ciudad es tuya. ¡Mira METAS para ganar más dinero!,A cidade inteira é sua. Veja METAS para ganhar mais grana!
 ,NEW RIDE!,,,¡NUEVO AUTO!,CARRO NOVO!
 ,GIANT TOPPLED!,,,¡GIGANTE DERRIBADO!,GIGANTE DERRUBADO!
 ,ICE CREAM!,,,¡HELADO!,SORVETE!
@@ -403,7 +402,7 @@ Key,Source,Context,Example,es,pt
 ,NEW HERE?,,,¿ERES NUEVO?,É NOVO AQUI?
 ,LEARN TO WRECK THE CITY,,,APRENDE A DESTROZAR LA CIUDAD,APRENDA A DETONAR A CIDADE
 ,"Hit people, smash buildings, tune your car",,,"Atropella gente, rompe edificios, mejora tu auto","Atropele gente, quebre prédios, turbine seu carro"
-,FINISH IT AND GET,,,TERMÍNALO Y GANA,TERMINE E GANHE
+,PLAY IT AND GET,,,JUÉGALO Y GANA,JOGUE E GANHE
 ,START TUTORIAL,,,EMPEZAR TUTORIAL,COMEÇAR TUTORIAL
 ,NO THANKS,,,"NO, GRACIAS","NÃO, VALEU"
 ,TUNE YOUR CAR,,,MEJORA TU AUTO,TURBINE SEU CARRO
@@ -491,7 +490,6 @@ Key,Source,Context,Example,es,pt
 ,HIT PEOPLE,,,ATROPELLA GENTE,ATROPELE GENTE
 ,SMASH STUFF,,,ROMPE COSAS,QUEBRE COISAS
 ,TUNE CARS,,,MEJORA AUTOS,TURBINE CARROS
-,BONUS!,,,¡BONO!,BÔNUS!
 ,TELEPORT,,,TELETRANSPORTE,TELETRANSPORTE
 ,CITY,,,CIUDAD,CIDADE
 ,MOTOCROSS,,,MOTOCROSS,MOTOCROSS
@@ -502,3 +500,6 @@ Key,Source,Context,Example,es,pt
 ,WAIT TO RESPAWN,,,ESPERA A REAPARECER,ESPERE RENASCER
 ,"NO ROOM THERE, TRY AGAIN",,,"NO HAY LUGAR, INTÉNTALO DE NUEVO","SEM ESPAÇO LÁ, TENTE DE NOVO"
 ,Drive along the road: people walk on the pavements,,,Maneja por la calle: la gente camina por las aceras,Dirija pela rua: as pessoas andam nas calçadas
+,TUTORIAL BONUS!,,,¡BONO DEL TUTORIAL!,BÔNUS DO TUTORIAL!
+,DONE!,,,¡HECHO!,FEITO!
+,The city is yours. Check GOALS for more cash!,,,La ciudad es tuya. ¡Mira METAS para ganar más!,A cidade é sua. Veja METAS para ganhar mais!

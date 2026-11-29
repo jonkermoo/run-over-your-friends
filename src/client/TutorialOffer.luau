@@ -36,7 +36,7 @@ local modal = Style.modal(
 			{ icon = "boom", label = Style.upper(Loc.source("SMASH STUFF")) },
 			{ icon = "up", label = Style.upper(Loc.source("TUNE CARS")) },
 		},
-		line = Style.upper(Loc.source("FINISH IT AND GET")),
+		line = Style.upper(Loc.source("PLAY IT AND GET")),
 		bonus = "+" .. Style.money(Onboarding.FinishBonus),
 		start = startWord,
 		startSize = Style.keySize(startWord, 384, { 24, 18, 12 }),
