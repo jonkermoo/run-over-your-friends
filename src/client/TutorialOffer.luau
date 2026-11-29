@@ -11,6 +11,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Net = require(ReplicatedStorage.Shared.Net)
 local Loc = require(ReplicatedStorage.Shared.Loc)
 local Onboarding = require(ReplicatedStorage.Shared.Config.Onboarding)
+local Rules = require(ReplicatedStorage.Shared.Rules.Onboarding)
 local Pad = require(script.Parent.Pad)
 local PopSpec = require(ReplicatedStorage.Shared.Ui.PopSpec)
 local Popups = require(script.Parent.Popups)
@@ -91,7 +92,10 @@ local function answer(action: string)
 		for _ = 1, PopupsConfig.AnswerTries do
 			Net.waitFor("TutorialOffer"):FireServer(action)
 			task.wait(PopupsConfig.AnswerWait)
-			if player:GetAttribute("TutorialOffer") ~= where then
+			local now = player:GetAttribute("TutorialOffer")
+			if
+				not Rules.answerPending(true, if typeof(now) == "string" then now else nil, where)
+			then
 				pending = false
 				return
 			end

@@ -71,7 +71,7 @@ local function check(player: Player)
 		task.wait(0.2)
 	end
 	-- a fresh-profile Studio test (Config/Studio) joins with no passes, whatever the tester's account owns
-	local fresh = StudioRules.fresh(RunService:IsStudio(), StudioConfig)
+	local fresh = not StudioRules.grantsOwned(RunService:IsStudio(), StudioConfig)
 	for name, id in Economy.Passes do
 		local owns = false
 		if id ~= 0 and not fresh then
@@ -115,8 +115,9 @@ function Passes.start()
 		if id ~= 0 then
 			Analytics.prompted(player, "Pass:" .. name)
 			MarketplaceService:PromptGamePassPurchase(player, id)
-		elseif RunService:IsStudio() then
-			-- test toggle until the pass exists
+		elseif StudioRules.passToggle(RunService:IsStudio(), StudioConfig) then
+			-- test toggle until the pass exists (not on a fresh-profile test: a tap on GET PASS must not hand a
+			-- "new player" the car and its money)
 			if Passes.has(player, name) then
 				player:SetAttribute("Pass" .. name, false)
 			else

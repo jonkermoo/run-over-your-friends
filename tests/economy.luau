@@ -8,6 +8,7 @@ local Daily = require("../src/shared/Config/Daily")
 local Economy = require("../src/shared/Config/Economy")
 local Garage = require("../src/shared/Rules/Garage")
 local Onboarding = require("../src/shared/Config/Onboarding")
+local OnboardingRules = require("../src/shared/Rules/Onboarding")
 local Products = require("../src/shared/Config/Products")
 local Quests = require("../src/shared/Config/Quests")
 local ServerGoals = require("../src/shared/Config/ServerGoals")
@@ -116,14 +117,26 @@ return function(check: (string, boolean) -> ())
 		)
 	end
 
+	-- what a player who skips nothing holds as the buy step starts: the rewards of the steps before it (the
+	-- event's is paid after), the first hits' reward and the finish bonus
 	local tutorialCash = Onboarding.FinishBonus + Onboarding.HitsReward
-	for _, reward in Onboarding.Rewards do
-		tutorialCash += reward
+	for _, step in Onboarding.Order do
+		if step == Onboarding.Steps.Buy then
+			break
+		end
+		tutorialCash += Onboarding.Rewards[step] or 0
 	end
 	local rookiePrice = priceOf(Economy.RookieUntil)
 	check(
 		"economy: the tutorial's rewards and finish bonus buy the rookie car",
 		tutorialCash >= rookiePrice
+	)
+	check(
+		"economy: the buy step tops a player up to the rookie car, and never takes money away",
+		OnboardingRules.buyTopUp(0, rookiePrice) == rookiePrice
+			and OnboardingRules.buyTopUp(rookiePrice - 125.5, rookiePrice) == 126
+			and OnboardingRules.buyTopUp(rookiePrice, rookiePrice) == 0
+			and OnboardingRules.buyTopUp(rookiePrice * 3, rookiePrice) == 0
 	)
 
 	-- one player's run along a path (one car a tier), a minute at a time. hitsOnly: only hit pay, buying the

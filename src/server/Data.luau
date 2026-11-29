@@ -58,7 +58,7 @@ local Data = {}
 
 -- no store at all on a fresh-profile Studio test (Config/Studio): every join starts empty and nothing is saved
 local store: DataStore? = nil
-if not StudioRules.fresh(RunService:IsStudio(), StudioConfig) then
+if StudioRules.usesStore(RunService:IsStudio(), StudioConfig) then
 	pcall(function()
 		store = DataStoreService:GetDataStore("Profiles_v1")
 	end)

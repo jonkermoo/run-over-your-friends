@@ -15,6 +15,7 @@ local Net = require(ReplicatedStorage.Shared.Net)
 local Onboarding = require(ReplicatedStorage.Shared.Config.Onboarding)
 local Pad = require(script.Parent.Pad)
 local PopSpec = require(ReplicatedStorage.Shared.Ui.PopSpec)
+local PopupRules = require(ReplicatedStorage.Shared.Rules.Popups)
 local Popups = require(script.Parent.Popups)
 local Style = require(script.Parent.Style)
 
@@ -110,21 +111,27 @@ local function isOpen(): boolean
 end
 -- Every way out collects: COLLECT, the X, Enter, B on a gamepad, and driving off (client/Popups drops the card
 -- then). It is free money, and the card shows once: it must never come back at the next stop.
-local function collectNow()
-	if not state.ready then
+local function collectNow(exit: string)
+	if not state.ready or not PopupRules.streakCollects(exit) then
 		return
 	end
 	card.Visible = false
 	state.ready = false
 	Net.waitFor("ClaimDaily"):FireServer()
 end
-Style.onTap(refs.Close :: GuiButton, collectNow)
-Style.onTap(collect, collectNow)
+Style.onTap(refs.Close :: GuiButton, function()
+	collectNow("close")
+end)
+Style.onTap(collect, function()
+	collectNow("collect")
+end)
 
 local function update()
 	local step = (player:GetAttribute("Tutorial") or 0) :: number
-	if state.ready and step >= Onboarding.Steps.Done then
-		Popups.want("Streak", 1, showCard, hideCard, isOpen, collectNow)
+	if PopupRules.streakWanted(state.ready, step >= Onboarding.Steps.Done) then
+		Popups.want("Streak", 1, showCard, hideCard, isOpen, function()
+			collectNow("drop")
+		end)
 	else
 		Popups.drop("Streak")
 	end
@@ -134,14 +141,16 @@ Pad.menu(card, {
 	first = function()
 		return collect
 	end,
-	close = collectNow,
+	close = function()
+		collectNow("pad")
+	end,
 })
 -- Enter collects too (Esc belongs to Roblox's own menu and can't be taken)
 card:GetPropertyChangedSignal("Visible"):Connect(function()
 	if card.Visible then
 		ContextActionService:BindAction("RoyfStreakCollect", function(_, inputState)
 			if inputState == Enum.UserInputState.Begin then
-				collectNow()
+				collectNow("enter")
 			end
 			return Enum.ContextActionResult.Sink
 		end, false, Enum.KeyCode.Return, Enum.KeyCode.KeypadEnter)

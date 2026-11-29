@@ -545,6 +545,32 @@ do
 			and StudioRules.fresh(true, { FreshProfile = true })
 			and not StudioRules.fresh(true, { FreshProfile = false })
 	)
+	local on, off = { FreshProfile = true }, { FreshProfile = false }
+	check(
+		"studio: a fresh-profile test loads and saves nothing; a live server always does",
+		not StudioRules.usesStore(true, on)
+			and StudioRules.usesStore(true, off)
+			and StudioRules.usesStore(false, on)
+	)
+	check(
+		"studio: a fresh-profile test grants no owned pass and has no free pass toggle; a live server grants",
+		not StudioRules.grantsOwned(true, on)
+			and StudioRules.grantsOwned(true, off)
+			and StudioRules.grantsOwned(false, on)
+			and not StudioRules.passToggle(true, on)
+			and StudioRules.passToggle(true, off)
+			and not StudioRules.passToggle(false, on)
+			and not StudioRules.passToggle(false, off)
+	)
+	-- the garage's keyboard key: one letter, not one the game already uses
+	local DriveHud = require("../src/shared/Config/DriveHud")
+	local taken = { "W", "A", "S", "D", "G", "Q", "E", "H", "T", "V", "M", "U", DriveHud.ToggleKey }
+	check(
+		"hud: the garage key is one free letter",
+		#DriveHud.GarageKey == 1
+			and string.match(DriveHud.GarageKey, "^%u$") ~= nil
+			and table.find(taken, DriveHud.GarageKey) == nil
+	)
 end
 require("./teleport")(check)
 
@@ -2894,6 +2920,32 @@ do
 			S.Garage == 10 and Config.Retired[S.Garage] == nil
 		)
 		check("tutorial: no ramp step", (S :: any).Ramp == nil)
+		check(
+			"tutorial offer: an answer is pending until the server clears the offer",
+			Rules.answerPending(true, "First", "First")
+				and not Rules.answerPending(true, nil, "First")
+				and not Rules.answerPending(false, "First", "First")
+				and not Rules.answerPending(true, "Again", "First")
+		)
+		-- the HIT arrow: nearest in range that the car can see
+		local seen = { [2] = true, [3] = true, [5] = true }
+		local function sees(i: number): boolean
+			return seen[i] == true
+		end
+		local crowd = { 20, 90, 60, 400, 10 }
+		check(
+			"tutorial: the HIT arrow picks the nearest person in range that the car can see",
+			Rules.hitTarget(crowd, Config.HitRange, Config.HitLookMost, sees) == 5
+				and Rules.hitTarget({ 20, 90, 60, 400 }, Config.HitRange, Config.HitLookMost, sees) == 3
+				and Rules.hitTarget({ 20, 400 }, Config.HitRange, Config.HitLookMost, sees) == nil
+				and Rules.hitTarget({ Config.HitRange + 1 }, Config.HitRange, 8, function()
+					return true
+				end) == nil
+				and Rules.hitTarget({ 5, 6, 7 }, Config.HitRange, 2, function(i)
+					return i == 3
+				end) == nil
+				and Config.HitRange <= 150
+		)
 		local F = Config.FirstScreen
 		check(
 			"tutorial: a new player's first screen is calm, and fills in as they get going",
@@ -3579,6 +3631,18 @@ local function checkPopups()
 			and not Rules.comesBack(true, 2)
 			and not Rules.comesBack(false, 1)
 			and Cfg.ShopReturnSeconds >= 300
+	)
+	check(
+		"popups: the daily streak is asked for once, after the tutorial, and every way out collects it",
+		Rules.streakWanted(true, true)
+			and not Rules.streakWanted(false, true)
+			and not Rules.streakWanted(true, false)
+			and Rules.streakCollects("collect")
+			and Rules.streakCollects("close")
+			and Rules.streakCollects("enter")
+			and Rules.streakCollects("pad")
+			and Rules.streakCollects("drop")
+			and not Rules.streakCollects("hide")
 	)
 	check("popups: never two cards at once", not twoAtOnce)
 	check("popups: no card opens during a tutorial step", not duringTutorial)

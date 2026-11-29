@@ -7,7 +7,7 @@ StudsHomeRun,{n} STUDS! HOME RUN!,,,¡{n} STUDS! ¡JONRÓN!,{n} STUDS! GOLAÇO!
 AirTime,AIR {t}s,,,AIRE {t}s,NO AR {t}s
 CheerPay,{cheer}  +${amount},,,{cheer}  +${amount},{cheer}  +${amount}
 FirstRampageSub,+${n} bonus. Now smash a building!,,,+${n} de bono. ¡Ahora rompe un edificio!,+${n} de bônus. Agora quebre um prédio!
-NewRideTouch,{car} is yours. Tap SPAWN to drive it!,,,¡{car} es tuyo! Toca USAR para manejarlo.,{car} é seu! Toque em USAR para dirigir.
+NewRideTouch,{car} is yours. Press DRIVE to take it out!,,,¡{car} es tuyo! Pulsa MANEJAR para sacarlo.,{car} é seu! Aperte DIRIGIR para sair com ele.
 NewRideKeys,{car} is yours. Open the GARAGE to drive it!,,,¡{car} es tuyo! Abre el GARAJE para manejarlo.,{car} é seu! Abra a GARAGEM para dirigir.
 GiantToppledSub,{name} brought it down.,,,{name} lo derribó.,{name} derrubou ele.
 HitCombo,+${pay}  x{mult} COMBO,,,+${pay}  COMBO x{mult},+${pay}  COMBO x{mult}

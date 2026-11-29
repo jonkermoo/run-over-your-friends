@@ -85,6 +85,7 @@ function Popups.drop(id: string)
 			table.remove(queue, i)
 			if e.open then
 				e.hide()
+				closedAt = os.clock() -- it was on screen: the next card waits its gap, like after any other
 			end
 			return
 		end

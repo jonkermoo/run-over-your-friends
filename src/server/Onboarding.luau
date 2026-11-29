@@ -14,6 +14,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Economy = require(ReplicatedStorage.Shared.Config.Economy)
 local Loc = require(ReplicatedStorage.Shared.Loc)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Onboarding = require(ReplicatedStorage.Shared.Config.Onboarding)
@@ -51,6 +52,11 @@ local FUNNEL = {
 }
 
 local OnboardingService = {}
+
+-- set by init: brings the next event forward (server/EventService.hurry) when a player reaches the event step
+OnboardingService.onEventStep = nil :: (() -> any)?
+
+local ROOKIE_PRICE = Vehicles.ById[Economy.RookieUntil].price
 
 type Session = {
 	count: number,
@@ -183,6 +189,25 @@ local function moveOn(player: Player, from: number)
 	player:SetAttribute("TutorialCount", if landing == Steps.Smash then s.pieces else 0)
 	setStep(player, landing)
 	local profile = Data.get(player)
+	-- the buy step always starts with the first real car's price in hand (a step skipped or cash spent on the
+	-- way must not leave it out of reach)
+	if landing == Steps.Buy and profile then
+		local topUp = Rules.buyTopUp(profile.money, ROOKIE_PRICE)
+		if topUp > 0 then
+			profile.money += topUp -- not Data.addMoney: it doesn't count toward "Earn" goals
+			Data.changed(player)
+			Analytics.source(
+				player,
+				topUp,
+				Enum.AnalyticsEconomyTransactionType.Onboarding,
+				"TutorialTopUp"
+			)
+		end
+	end
+	-- the event step never waits long: the next event's countdown starts now (server/EventService.hurry)
+	if landing == Steps.Event and OnboardingService.onEventStep then
+		OnboardingService.onEventStep()
+	end
 	local paid = profile ~= nil
 		and Rules.bonusDue(profile.offer, landing, profile.bonusPaid, Onboarding)
 		and payBonus(player)
@@ -453,6 +478,14 @@ function OnboardingService.start()
 			task.wait(1)
 			local phase = workspace:GetAttribute("EventPhase")
 			for _, player in Players:GetPlayers() do
+				-- someone still waits on the event step (they missed the last one): the next comes at once
+				if
+					step(player) == Steps.Event
+					and phase == "quiet"
+					and OnboardingService.onEventStep
+				then
+					OnboardingService.onEventStep()
+				end
 				if
 					step(player) == Steps.Event
 					and Rules.eventExpired(

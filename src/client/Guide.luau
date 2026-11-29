@@ -404,19 +404,15 @@ local function nearestPedestrian(from: Vector3): BasePart?
 	if not npcs then
 		return nil
 	end
-	local near: { { root: BasePart, d: number } } = {}
+	local roots: { BasePart } = {}
+	local distances: { number } = {}
 	for _, npc in npcs:GetChildren() do
 		local root = npc:FindFirstChild("HumanoidRootPart") :: BasePart?
 		if root and not npc:GetAttribute("Down") then
-			local d = (root.Position - from).Magnitude
-			if d < Onboarding.HitRange then
-				table.insert(near, { root = root, d = d })
-			end
+			table.insert(roots, root)
+			table.insert(distances, (root.Position - from).Magnitude)
 		end
 	end
-	table.sort(near, function(a, b)
-		return a.d < b.d
-	end)
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	local skipped: { Instance } = { npcs }
@@ -429,14 +425,11 @@ local function nearestPedestrian(from: Vector3): BasePart?
 	end
 	params.FilterDescendantsInstances = skipped
 	local eye = from + Vector3.new(0, Onboarding.HitEyeHeight, 0)
-	for i = 1, math.min(#near, Onboarding.HitLookMost) do
-		local root = near[i].root
-		if workspace:Raycast(eye, root.Position - eye, params) == nil then
-			hitTarget.part = root
-			return root
-		end
-	end
-	return nil
+	local pick = Rules.hitTarget(distances, Onboarding.HitRange, Onboarding.HitLookMost, function(i)
+		return workspace:Raycast(eye, roots[i].Position - eye, params) == nil
+	end)
+	hitTarget.part = if pick then roots[pick] else nil
+	return hitTarget.part
 end
 
 -- the building nearest the player: its centre and roof line, measured once
@@ -1106,7 +1099,8 @@ local function update()
 						bringIntoView(at)
 					end
 					pressTarget = at
-					pressFromSide = if row ~= nil then "row" else false
+					-- a small arrow at the key's or tile's side: from above it would cover the car's stats
+					pressFromSide = "row"
 				end
 			end
 		else

@@ -143,6 +143,7 @@ LeaderboardService.start()
 ProductService.start()
 EventService.setGiantSpots(downtown)
 EventService.start()
+OnboardingService.onEventStep = EventService.hurry -- the tutorial's event step never waits long for one
 PaintService.start()
 MasteryService.start()
 UpgradeService.start()

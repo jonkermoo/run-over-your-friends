@@ -59,7 +59,9 @@ return table.freeze({
 		}),
 	}) :: { Tier },
 	TitleSeconds = 3.6, -- the big title is up this long (fade included); queued cards like the daily streak wait for it
-	FirstAfter = 180, -- a new server's first event: 3 minutes in, after a first player's tutorial (its tier follows)
+	-- a new server's first event starts this long after the server boots (not after a player joins; its tier
+	-- follows). A player who reaches the tutorial's event step brings the next one forward (EventService.hurry)
+	FirstAfter = 180,
 	WarnSeconds = 20, -- the banner counts down before it starts (part of the gap)
 	-- an event won early (the crate claimed, the truck cracked, the boss beaten) ends this many seconds later
 	EndLinger = 6,

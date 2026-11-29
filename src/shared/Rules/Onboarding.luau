@@ -149,6 +149,43 @@ function Rules.shows(
 	return true
 end
 
+-- The tutorial offer's answer is on its way until the server takes it: it clears the "TutorialOffer" attribute
+-- then. While it is pending no other card may open (client/TutorialOffer, client/Popups).
+function Rules.answerPending(sent: boolean, offerNow: string?, answeredWhere: string?): boolean
+	return sent and offerNow ~= nil and offerNow == answeredWhere
+end
+
+-- The HIT arrow's target: of the people at these distances, the nearest within `range` that the car can see
+-- (sees(i)); only the nearest `most` are looked at. Returns its index, or nil when nobody qualifies.
+function Rules.hitTarget(
+	distances: { number },
+	range: number,
+	most: number,
+	sees: (number) -> boolean
+): number?
+	local near: { number } = {}
+	for i, d in distances do
+		if d < range then
+			table.insert(near, i)
+		end
+	end
+	table.sort(near, function(a, b)
+		return distances[a] < distances[b]
+	end)
+	for k = 1, math.min(#near, most) do
+		if sees(near[k]) then
+			return near[k]
+		end
+	end
+	return nil
+end
+
+-- What the buy step tops the player's cash up by as it starts: enough for the first real car, whatever was
+-- skipped or spent on the way (never takes money away)
+function Rules.buyTopUp(money: number, price: number): number
+	return math.max(0, math.ceil(price - money))
+end
+
 -- the event step ends by itself once nothing is live or about to start and it has waited long enough
 function Rules.eventExpired(phase: string?, waited: number, config: Config): boolean
 	return phase == "quiet" and waited >= config.EventWait

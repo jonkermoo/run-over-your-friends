@@ -33,6 +33,17 @@ function Popups.comesBack(shop: boolean, timesDropped: number): boolean
 	return shop and timesDropped <= 1
 end
 
+-- The daily streak card (client/Streak): it is asked for while today's reward waits and the tutorial is over,
+-- and every way out of it collects ("collect" the key, "close" the X, "enter", "pad" B, "drop" driving off), so
+-- once it has been up it is never asked for again that day.
+function Popups.streakWanted(ready: boolean, tutorialDone: boolean): boolean
+	return ready and tutorialDone
+end
+local STREAK_EXITS = { collect = true, close = true, enter = true, pad = true, drop = true }
+function Popups.streakCollects(exit: string): boolean
+	return STREAK_EXITS[exit] == true
+end
+
 -- What the queue does with its front card this tick.
 export type State = {
 	now: number,
