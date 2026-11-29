@@ -10,6 +10,8 @@ local RunService = game:GetService("RunService")
 local Economy = require(ReplicatedStorage.Shared.Config.Economy)
 local Net = require(ReplicatedStorage.Shared.Net)
 local PassMoney = require(ReplicatedStorage.Shared.Rules.PassMoney)
+local StudioConfig = require(ReplicatedStorage.Shared.Config.Studio)
+local StudioRules = require(ReplicatedStorage.Shared.Rules.Studio)
 local Analytics = require(script.Parent.Analytics)
 local Data = require(script.Parent.Data)
 local RateLimit = require(script.Parent.RateLimit)
@@ -68,9 +70,11 @@ local function check(player: Player)
 	while player.Parent and not player:GetAttribute("DataReady") do
 		task.wait(0.2)
 	end
+	-- a fresh-profile Studio test (Config/Studio) joins with no passes, whatever the tester's account owns
+	local fresh = StudioRules.fresh(RunService:IsStudio(), StudioConfig)
 	for name, id in Economy.Passes do
 		local owns = false
-		if id ~= 0 then
+		if id ~= 0 and not fresh then
 			local ok, result = pcall(function()
 				return MarketplaceService:UserOwnsGamePassAsync(player.UserId, id)
 			end)

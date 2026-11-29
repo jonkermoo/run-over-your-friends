@@ -1,9 +1,10 @@
 --!strict
 -- The daily streak card: once a UTC day, after the tutorial and once the player has stopped (src/client/Popups),
 -- a pop-up (Shared.Ui.PopSpec.streak) shows the week (collected days grey with a check, today orange in white
--- brackets, the week's prize a tall tile with a chest) and a COLLECT key. The server pays. On a gamepad it
--- starts on COLLECT and B puts it away for later.
+-- brackets, the week's prize a tall tile with a chest) and a COLLECT key. The server pays. It shows once: COLLECT,
+-- the X, Enter, B on a gamepad and driving off all collect.
 
+local ContextActionService = game:GetService("ContextActionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -107,15 +108,23 @@ end
 local function isOpen(): boolean
 	return card.Visible
 end
-Style.onTap(refs.Close :: GuiButton, function()
-	hideCard()
-	Popups.snooze("Streak")
-end)
+-- Every way out collects: COLLECT, the X, Enter, B on a gamepad, and driving off (client/Popups drops the card
+-- then). It is free money, and the card shows once: it must never come back at the next stop.
+local function collectNow()
+	if not state.ready then
+		return
+	end
+	card.Visible = false
+	state.ready = false
+	Net.waitFor("ClaimDaily"):FireServer()
+end
+Style.onTap(refs.Close :: GuiButton, collectNow)
+Style.onTap(collect, collectNow)
 
 local function update()
 	local step = (player:GetAttribute("Tutorial") or 0) :: number
 	if state.ready and step >= Onboarding.Steps.Done then
-		Popups.want("Streak", 1, showCard, hideCard, isOpen)
+		Popups.want("Streak", 1, showCard, hideCard, isOpen, collectNow)
 	else
 		Popups.drop("Streak")
 	end
@@ -125,15 +134,20 @@ Pad.menu(card, {
 	first = function()
 		return collect
 	end,
-	close = function()
-		hideCard()
-	end,
+	close = collectNow,
 })
-
-Style.onTap(collect, function()
-	card.Visible = false
-	state.ready = false
-	Net.waitFor("ClaimDaily"):FireServer()
+-- Enter collects too (Esc belongs to Roblox's own menu and can't be taken)
+card:GetPropertyChangedSignal("Visible"):Connect(function()
+	if card.Visible then
+		ContextActionService:BindAction("RoyfStreakCollect", function(_, inputState)
+			if inputState == Enum.UserInputState.Begin then
+				collectNow()
+			end
+			return Enum.ContextActionResult.Sink
+		end, false, Enum.KeyCode.Return, Enum.KeyCode.KeypadEnter)
+	else
+		ContextActionService:UnbindAction("RoyfStreakCollect")
+	end
 end)
 
 function Streak.start()

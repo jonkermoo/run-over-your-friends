@@ -4,14 +4,19 @@
 -- still up when the car gets going goes away and comes back at the next stop (Config/Popups). Cards the
 -- player opens themselves, and the tutorial's, don't come through here.
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Cfg = require(ReplicatedStorage.Shared.Config.Popups)
+local Onboarding = require(ReplicatedStorage.Shared.Config.Onboarding)
 local Rules = require(ReplicatedStorage.Shared.Rules.Popups)
 local Drive = require(script.Parent.Drive)
 local Style = require(script.Parent.Style)
 
 local Popups = {}
+
+local player = Players.LocalPlayer
+local Steps = Onboarding.Steps
 
 type Entry = {
 	id: string,
@@ -20,6 +25,7 @@ type Entry = {
 	hide: () -> (),
 	isOpen: () -> boolean,
 	open: boolean,
+	dropped: (() -> ())?,
 }
 
 local TICK = 0.2
@@ -36,7 +42,8 @@ function Popups.want(
 	order: number,
 	show: () -> (),
 	hide: () -> (),
-	isOpen: () -> boolean
+	isOpen: () -> boolean,
+	dropped: (() -> ())? -- run when the player drives off from it: it is gone, and this is its last word
 )
 	if snoozed[id] then
 		return
@@ -46,10 +53,15 @@ function Popups.want(
 			return
 		end
 	end
-	table.insert(
-		queue,
-		{ id = id, order = order, show = show, hide = hide, isOpen = isOpen, open = false }
-	)
+	table.insert(queue, {
+		id = id,
+		order = order,
+		show = show,
+		hide = hide,
+		isOpen = isOpen,
+		open = false,
+		dropped = dropped,
+	})
 	-- a card already on screen stays at the front
 	table.sort(queue, function(a, b)
 		if a.open ~= b.open then
@@ -87,7 +99,7 @@ function Popups.snooze(id: string)
 			task.delay(Cfg.ReturnSeconds, function()
 				if snoozed[id] then
 					snoozed[id] = nil
-					Popups.want(e.id, e.order, e.show, e.hide, e.isOpen)
+					Popups.want(e.id, e.order, e.show, e.hide, e.isOpen, e.dropped)
 				end
 			end)
 			return
@@ -114,6 +126,28 @@ function Popups.busy(): boolean
 	return isBusy()
 end
 
+-- the tutorial has the screen: its offer is up or unanswered, or one of its steps is running
+local tutorialChecks: { () -> boolean } = {}
+function Popups.addTutorial(check: () -> boolean)
+	table.insert(tutorialChecks, check)
+end
+local function inTutorial(): boolean
+	local step = player:GetAttribute("Tutorial")
+	if not player:GetAttribute("DataReady") or (typeof(step) == "number" and step < Steps.Done) then
+		return true
+	end
+	if player:GetAttribute("TutorialOffer") ~= nil then
+		return true
+	end
+	for _, check in tutorialChecks do
+		if check() then
+			return true
+		end
+	end
+	return false
+end
+
+local joinedAt = os.clock()
 local function tick()
 	local now = os.clock()
 	local s = Drive.state
@@ -126,18 +160,36 @@ local function tick()
 	if not head then
 		return
 	end
-	if head.open then
-		if not head.isOpen() then
-			table.remove(queue, 1)
-			closedAt = now
-		elseif Rules.isMoving(s.driving, s.speedMph, Cfg) or Style.sheetOpen() then
-			-- driving off, or the player opened the garage, store or goals: it comes back at the next stop
-			head.open = false
-			head.hide()
-		end
-	elseif Rules.mayOpen(now, stillSince, closedAt, Cfg) and not isBusy() then
+	local what = Rules.next({
+		now = now,
+		joinedAt = joinedAt,
+		stillSince = stillSince,
+		closedAt = closedAt,
+		moving = Rules.isMoving(s.driving, s.speedMph, Cfg),
+		busy = isBusy(),
+		tutorial = inTutorial(),
+		sheet = Style.sheetOpen(),
+		open = head.open,
+		stillOpen = head.open and head.isOpen(),
+	}, Cfg)
+	if what == "open" then
 		head.open = true
 		head.show()
+	elseif what == "closed" then
+		table.remove(queue, 1)
+		closedAt = now
+	elseif what == "drop" then
+		-- driving off: it never comes back at the next stop
+		table.remove(queue, 1)
+		head.open = false
+		head.hide()
+		closedAt = now
+		if head.dropped then
+			head.dropped()
+		end
+	elseif what == "hide" then
+		head.open = false
+		head.hide()
 	end
 end
 

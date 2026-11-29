@@ -8,6 +8,7 @@ export type Config = {
 	StoppedSeconds: number,
 	MovingMph: number,
 	GapSeconds: number,
+	FirstSeconds: number,
 }
 
 function Popups.isStill(driving: boolean, mph: number, throttle: number, cfg: Config): boolean
@@ -24,6 +25,39 @@ function Popups.mayOpen(now: number, stillSince: number?, closedAt: number?, cfg
 		return false
 	end
 	return closedAt == nil or now - closedAt >= cfg.GapSeconds
+end
+
+-- What the queue does with its front card this tick.
+export type State = {
+	now: number,
+	joinedAt: number,
+	stillSince: number?,
+	closedAt: number?,
+	moving: boolean, -- driving at MovingMph or more
+	busy: boolean, -- a menu, another card or a big title is up: nothing opens over it
+	tutorial: boolean, -- the tutorial offer is up or unanswered, or a tutorial step is running
+	sheet: boolean, -- the player opened a menu sheet
+	open: boolean, -- the front card is the one on screen
+	stillOpen: boolean, -- ...and it hasn't been answered or closed
+}
+
+-- "open": show it. "closed": it was answered, take it off. "drop": the player drove off, it is gone for good.
+-- "hide": a menu or the tutorial took the screen, it waits. nil: nothing.
+function Popups.next(s: State, cfg: Config): string?
+	if s.open then
+		if not s.stillOpen then
+			return "closed"
+		elseif s.moving then
+			return "drop"
+		elseif s.sheet or s.tutorial then
+			return "hide"
+		end
+		return nil
+	end
+	if s.busy or s.tutorial or s.moving or s.now - s.joinedAt < cfg.FirstSeconds then
+		return nil
+	end
+	return if Popups.mayOpen(s.now, s.stillSince, s.closedAt, cfg) then "open" else nil
 end
 
 return Popups

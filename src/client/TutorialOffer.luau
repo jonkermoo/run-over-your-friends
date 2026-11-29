@@ -51,6 +51,7 @@ no.Name = "NoThanks"
 
 local shownWhere: string? = nil -- the offer on screen now ("First" / "Again"), nil when hidden
 local answered = false
+local pending = false -- an answer is on its way: no other card opens until the server has taken it
 
 function TutorialOffer.isOpen(): boolean
 	return gui.Enabled
@@ -81,6 +82,7 @@ local function answer(action: string)
 		return
 	end
 	answered = true
+	pending = true
 	local where = shownWhere
 	hide()
 	-- the server clears the "TutorialOffer" attribute when it takes the answer; if it is still there (a dropped
@@ -90,9 +92,11 @@ local function answer(action: string)
 			Net.waitFor("TutorialOffer"):FireServer(action)
 			task.wait(PopupsConfig.AnswerWait)
 			if player:GetAttribute("TutorialOffer") ~= where then
+				pending = false
 				return
 			end
 		end
+		pending = false
 		answered = false
 		show(where :: string, true)
 	end)
@@ -161,6 +165,9 @@ function TutorialOffer.start()
 		close = function() end,
 	})
 	Popups.addBusy(TutorialOffer.isOpen)
+	Popups.addTutorial(function()
+		return pending or TutorialOffer.isOpen()
+	end)
 	player:GetAttributeChangedSignal("TutorialOffer"):Connect(refresh)
 	refresh()
 	task.spawn(bindTab)

@@ -6,6 +6,7 @@ local DataStoreService = game:GetService("DataStoreService")
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local Economy = require(ReplicatedStorage.Shared.Config.Economy)
 local Impact = require(ReplicatedStorage.Shared.Rules.Impact)
@@ -14,6 +15,8 @@ local OnboardingRules = require(ReplicatedStorage.Shared.Rules.Onboarding)
 local PaintRules = require(ReplicatedStorage.Shared.Rules.Paints)
 local RiderRules = require(ReplicatedStorage.Shared.Rules.Riders)
 local RidersConfig = require(ReplicatedStorage.Shared.Config.Riders)
+local StudioConfig = require(ReplicatedStorage.Shared.Config.Studio)
+local StudioRules = require(ReplicatedStorage.Shared.Rules.Studio)
 local UpgradeRules = require(ReplicatedStorage.Shared.Rules.Upgrades)
 local Vehicles = require(ReplicatedStorage.Shared.Config.Vehicles)
 
@@ -53,10 +56,13 @@ local ROOKIE_PRICE = Vehicles.ById[Economy.RookieUntil].price
 
 local Data = {}
 
+-- no store at all on a fresh-profile Studio test (Config/Studio): every join starts empty and nothing is saved
 local store: DataStore? = nil
-pcall(function()
-	store = DataStoreService:GetDataStore("Profiles_v1")
-end)
+if not StudioRules.fresh(RunService:IsStudio(), StudioConfig) then
+	pcall(function()
+		store = DataStoreService:GetDataStore("Profiles_v1")
+	end)
+end
 
 local profiles: { [Player]: Profile } = {}
 local loadFailed: { [Player]: boolean } = {}

@@ -535,6 +535,17 @@ require("./economy")(check)
 require("./spread")(check)
 require("./horizon")(check)
 require("./citymap")(check)
+do
+	local StudioCfg = require("../src/shared/Config/Studio")
+	local StudioRules = require("../src/shared/Rules/Studio")
+	check(
+		"studio: the fresh-profile switch never acts outside Studio",
+		not StudioRules.fresh(false, { FreshProfile = true })
+			and not StudioRules.fresh(false, StudioCfg)
+			and StudioRules.fresh(true, { FreshProfile = true })
+			and not StudioRules.fresh(true, { FreshProfile = false })
+	)
+end
 require("./teleport")(check)
 
 -- events: the next one and its wait (Rules/Events.pick)
@@ -3465,6 +3476,96 @@ local function checkPopups()
 		not Rules.mayOpen(100, 0, 100 - Cfg.GapSeconds / 2, Cfg)
 	)
 	check("popups: after the gap", Rules.mayOpen(100, 0, 100 - Cfg.GapSeconds, Cfg))
+	-- the queue's decision for its front card
+	local function state(over: { [string]: any }): any
+		local s = {
+			now = 1000,
+			joinedAt = 0,
+			stillSince = 900,
+			closedAt = nil,
+			moving = false,
+			busy = false,
+			tutorial = false,
+			sheet = false,
+			open = false,
+			stillOpen = false,
+		}
+		for k, v in over do
+			(s :: any)[k] = v
+		end
+		return s
+	end
+	check("popups: a waiting card opens when all is clear", Rules.next(state({}), Cfg) == "open")
+	check(
+		"popups: nothing in the first seconds after joining",
+		Rules.next(state({ now = Cfg.FirstSeconds - 1, stillSince = 0 }), Cfg) == nil
+			and Rules.next(state({ now = Cfg.FirstSeconds, stillSince = 0 }), Cfg) == "open"
+	)
+	check(
+		"popups: nothing opens during the tutorial, over a menu or while moving",
+		Rules.next(state({ tutorial = true }), Cfg) == nil
+			and Rules.next(state({ busy = true }), Cfg) == nil
+			and Rules.next(state({ moving = true }), Cfg) == nil
+	)
+	check(
+		"popups: driving off drops the card for good; a menu or the tutorial only hides it",
+		Rules.next(state({ open = true, stillOpen = true, moving = true }), Cfg) == "drop"
+			and Rules.next(state({ open = true, stillOpen = true, sheet = true }), Cfg) == "hide"
+			and Rules.next(state({ open = true, stillOpen = true, tutorial = true }), Cfg) == "hide"
+			and Rules.next(state({ open = true, stillOpen = true }), Cfg) == nil
+			and Rules.next(state({ open = true, stillOpen = false }), Cfg) == "closed"
+	)
+	-- a whole session with three cards waiting: never two up at once, none while the tutorial runs, and a card
+	-- driven away from never comes back
+	-- a small repeatable generator (Lune has no Random)
+	local seed = 7
+	local function roll(): number
+		seed = (seed * 1103515245 + 12345) % 2147483648
+		return seed / 2147483648
+	end
+	local queue = { "a", "b", "c" }
+	local up: string? = nil
+	local closedAt: number? = nil
+	local stillSince: number? = 0
+	local twoAtOnce, duringTutorial, cameBack = false, false, false
+	local gone: { [string]: boolean } = {}
+	for t = 0, 3000 do
+		local tutorial = t < 400 or (t > 1500 and t < 1600)
+		local moving = roll() < 0.3
+		stillSince = if moving then nil else (stillSince or t)
+		local head = queue[1]
+		if head then
+			local answered = up == head and roll() < 0.02
+			local what = Rules.next({
+				now = t,
+				joinedAt = 0,
+				stillSince = stillSince,
+				closedAt = closedAt,
+				moving = moving,
+				busy = false,
+				tutorial = tutorial,
+				sheet = false,
+				open = up == head,
+				stillOpen = up == head and not answered,
+			}, Cfg)
+			if what == "open" then
+				twoAtOnce = twoAtOnce or up ~= nil
+				duringTutorial = duringTutorial or tutorial
+				cameBack = cameBack or gone[head] == true
+				up = head
+			elseif what == "closed" or what == "drop" then
+				gone[head] = true
+				table.remove(queue, 1)
+				up = nil
+				closedAt = t
+			elseif what == "hide" then
+				up = nil
+			end
+		end
+	end
+	check("popups: never two cards at once", not twoAtOnce)
+	check("popups: no card opens during a tutorial step", not duringTutorial)
+	check("popups: a card driven away from never comes back", not cameBack)
 end
 checkPopups()
 
