@@ -14,6 +14,7 @@ local UserInputService = game:GetService("UserInputService")
 local Callouts = require(ReplicatedStorage.Shared.Config.Callouts)
 local CockpitConfig = require(ReplicatedStorage.Shared.Config.Cockpit)
 local DriveHudConfig = require(ReplicatedStorage.Shared.Config.DriveHud)
+local Icons = require(ReplicatedStorage.Shared.Config.Icons)
 local DriveHudRules = require(ReplicatedStorage.Shared.Rules.DriveHud)
 local Earnings = require(ReplicatedStorage.Shared.Config.Earnings)
 local HudSpec = require(ReplicatedStorage.Shared.Ui.HudSpec)
@@ -451,6 +452,16 @@ local hintBox = Style.mount(
 hintBox.Visible = false
 pictures(hintRefs.HintPicture, { "DPadLeft" })
 
+-- near the island's edge, heading out: which way the town is (Drive.state.edgeBearing, Config/EdgeGuide)
+local edgeRefs: Style.Refs = {}
+local edgeBox =
+	Style.mount(gui, HudSpec.edgeHint(Style.upper(Loc.source("The crowds are this way"))), edgeRefs)
+edgeBox.Visible = false
+local edgeArrow = Style.image(edgeRefs.EdgeArrow :: Instance, Icons.Arrow, Style.colors.gold)
+edgeArrow.AnchorPoint = Vector2.new(0.5, 0.5)
+edgeArrow.Position = UDim2.fromScale(0.5, 0.5)
+edgeArrow.Size = UDim2.fromScale(1, 1)
+
 ---------------------------------------------------------------- the car card (right column)
 
 -- The car you drive gets a card in the right column when it has something of its own to show: the Roadster
@@ -885,6 +896,7 @@ RunService.RenderStepped:Connect(function()
 	local stats = if s.driving then Vehicles.ById[s.vehicleId] else nil
 	if not s.driving or not stats then
 		hintBox.Visible = false
+		edgeBox.Visible = false
 		showCar(s, nil, {}, console)
 		right.setJet(false)
 		return
@@ -945,6 +957,12 @@ RunService.RenderStepped:Connect(function()
 	end
 	showCar(s, stats, keyRows, console)
 	hintBox.Visible = (keyboard or console) and not tipShown and s.stuck and wait == 0
+	local bearing = s.edgeBearing
+	edgeBox.Visible = bearing ~= nil and not hintBox.Visible
+	if bearing then
+		-- the arrow image points down: 180 degrees is straight ahead
+		edgeArrow.Rotation = 180 + math.deg(bearing)
+	end
 	hintRefs.HintKey.Visible = not console
 	hintRefs.HintPicture.Visible = console
 	if not touch.Visible then

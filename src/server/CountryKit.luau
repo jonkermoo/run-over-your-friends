@@ -20,6 +20,7 @@ local Pace = require(script.Parent.Pace)
 local Places = require(script.Parent.Places)
 local Terra = require(script.Parent.Terra)
 local Ranges = require(ReplicatedStorage.Shared.Rules.Ranges)
+local RoadLayout = require(ReplicatedStorage.Shared.Rules.RoadLayout)
 
 local CountryKit = {}
 CountryKit.lamp = nil :: Vector3? -- the lighthouse lamp's middle, once the beaches are built
@@ -1691,6 +1692,7 @@ local function desertEdge(ctx: Ctx)
 	local D = Cfg.DesertEdge
 	local ds = ctx.desert
 	local random = ctx.random
+	local loop = RoadLayout.fromConfig().loop
 	for k = 1, D.Mounds do
 		local t = random:NextNumber(-0.5, 0.5)
 		local side = k % 4
@@ -1704,15 +1706,18 @@ local function desertEdge(ctx: Ctx)
 		else
 			x, z = ds.x + ds.w / 2, ds.z + t * ds.d
 		end
-		-- leave the road in clear
-		local onRoad = false
+		-- leave the roads clear: a mound's whole foot keeps RoadClear off the loop and the connectors (sand over
+		-- the road is a lip that stops a car dead)
+		local radius, height = between(random, D.Radius), between(random, D.Height)
+		local onRoad = RoadLayout.distance(loop, x, z)
+			< Outskirts.Ring.Width / 2 + radius + D.RoadClear
 		for _, c in ctx.connectors do
-			if inside(c, x, z, 20) then
+			if inside(c, x, z, radius + D.RoadClear) then
 				onRoad = true
 			end
 		end
 		if not onRoad then
-			mound(x, z, between(random, D.Radius), between(random, D.Height), Enum.Material.Sand)
+			mound(x, z, radius, height, Enum.Material.Sand)
 		end
 	end
 	local green = Color3.fromRGB(70, 130, 70)

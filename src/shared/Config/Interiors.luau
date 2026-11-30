@@ -51,6 +51,19 @@ return table.freeze({
 	SitAnim = 2506281703, -- Roblox's standard R15 sit
 	LampRange = 13,
 	LampBrightness = 1.4,
+	-- a car driven through a room throws the furniture it meets (client/Interiors; this screen only)
+	Smash = table.freeze({
+		Every = 0.05, -- seconds between looks
+		MinSpeed = 8, -- studs a second the car must be doing
+		Near = 160, -- rooms whose middle is this close to the car are looked at
+		Reach = 1.5, -- the car's box grows this much each way
+		Carry = 0.8, -- a piece flies off with this share of the car's speed...
+		Up = 22, -- ...plus this much upward...
+		Scatter = 10, -- ...and this much to the sides at random
+		Seconds = 6, -- then it lies there this long...
+		Fade = 1, -- ...and fades out over this long
+		MaxLive = 120, -- at most this many thrown at once (oldest go first)
+	}),
 
 	-- offices, shops, the burger place and the warehouse (layouts in Rules/Interiors, from each one's size)
 	Town = table.freeze({
@@ -67,15 +80,15 @@ return table.freeze({
 		FullFloors = 1,
 		FullRadius = 60,
 		DeskEvery = 16, -- desks along each window, at most this far apart
-		LightRange = 18, -- ceiling panels: a surface light shining down
-		LightBrightness = 1.3,
+		LightRange = 26, -- ceiling panels: a surface light shining down (bright: a car in the lobby sees the room)
+		LightBrightness = 2.6,
 		LightAngle = 120,
 		CeilingGrid = 8, -- ceiling-tile bars this far apart
 		CheckSize = 6, -- the burger place's floor checks
 		-- while the camera is inside a town building, the shade indoors warms and lifts to this (eased in
 		-- over EaseTime seconds), so a room feels lit rather than dim
-		IndoorAmbient = { 78, 74, 68 },
-		IndoorExposure = 0.1,
+		IndoorAmbient = { 120, 114, 104 },
+		IndoorExposure = 0.3,
 		EaseTime = 0.6,
 	}),
 

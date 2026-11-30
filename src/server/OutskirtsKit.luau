@@ -20,6 +20,7 @@ local Roadside = require(ReplicatedStorage.Shared.Config.Roadside)
 local Greenery = require(script.Parent.Greenery)
 local WildsKit = require(script.Parent.WildsKit)
 local GroundKit = require(script.Parent.GroundKit)
+local HotspotKit = require(script.Parent.HotspotKit)
 local RoadsideKit = require(script.Parent.RoadsideKit)
 local FoliageKit = require(script.Parent.FoliageKit)
 local ZoneKit = require(script.Parent.ZoneKit)
@@ -1325,7 +1326,16 @@ function OutskirtsKit.build(ctx: Ctx): Result
 			local h = f * random:NextNumber(D.DuneSlope[1], D.DuneSlope[2]) / 100
 			local x = ds.x + random:NextNumber(-ds.w / 2 + f, ds.w / 2 - f)
 			local z = ds.z + random:NextNumber(-ds.d / 2 + f, ds.d / 2 - f)
-			mound(x, z, f, h, Enum.Material.Sand)
+			-- never over the road in (sand on the road is a lip that stops a car dead)
+			local offRoad = true
+			for _, c in connectors do
+				if Rules.distance(c, x, z) < f + Country.DesertEdge.RoadClear then
+					offRoad = false
+				end
+			end
+			if offRoad then
+				mound(x, z, f, h, Enum.Material.Sand)
+			end
 		end
 		local mesas: { Vector3 } = {} -- x, z and the sand skirt's radius (cacti keep out)
 		for k = 0, D.Mesas - 1 do
@@ -1655,7 +1665,9 @@ function OutskirtsKit.build(ctx: Ctx): Result
 			end
 			local f = random:NextNumber(22, 42)
 			local x, z = random:NextNumber(-hw, hw), random:NextNumber(-hd, hd)
-			if free(x, z, f) and math.abs(x) > SI.GateWidth then
+			-- a pile keeps WallClear off the hoarding: a car that climbs it never ends up in a dirt pit against
+			-- the wall
+			if free(x, z, f + SI.WallClear) and math.abs(x) > SI.GateWidth then
 				piles += 1
 				table.insert(taken, { x, z, f })
 				mound(s.x + x, s.z + z, f, f * random:NextNumber(0.3, 0.45), Enum.Material.Ground)
@@ -1730,6 +1742,10 @@ function OutskirtsKit.build(ctx: Ctx): Result
 		return random:NextNumber()
 	end
 
+	-- fun spots on the open grass (ramps, crates, crowds; HotspotKit), before the groves so they get the room
+	for _, place in HotspotKit.build(country, exclude) do
+		table.insert(places, place)
+	end
 	-- the flat grass: groves of trees, ponds with a sandy bank
 	local W = Cfg.Wilds
 	for _, g in

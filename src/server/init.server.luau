@@ -82,6 +82,7 @@ local LookService = require(script.LookService)
 local TrialService = require(script.TrialService)
 local CityMapService = require(script.CityMapService)
 local TeleportService = require(script.TeleportService)
+local UnstuckService = require(script.UnstuckService)
 local TrialConfig = require(ReplicatedStorage.Shared.Config.Trial)
 local StreetLife = require(script.StreetLife)
 
@@ -157,6 +158,7 @@ DayNightService.start()
 TrialService.start()
 CityMapService.start()
 TeleportService.start()
+UnstuckService.start()
 
 -- analytics hooks
 Data.onEarn(Analytics.earned)

@@ -3659,48 +3659,107 @@ checkPopups()
 local function checkUnstuck()
 	local Rules = require("../src/shared/Rules/Unstuck")
 	local Cfg = require("../src/shared/Config/Unstuck")
-	local crumbs: { any } = {}
-	check("unstuck: first trail point is due", Rules.due(crumbs, 0, 0, Cfg))
-	for i = 0, Cfg.MaxCrumbs + 4 do
-		Rules.push(crumbs, { x = i * Cfg.Spacing, y = 0, z = 0, lx = 1, lz = 0 }, Cfg)
-	end
-	check("unstuck: trail is capped", #crumbs == Cfg.MaxCrumbs)
-	local lastX = (Cfg.MaxCrumbs + 4) * Cfg.Spacing
-	check("unstuck: not due right away", not Rules.due(crumbs, lastX + 1, 0, Cfg))
-	check("unstuck: due after Spacing", Rules.due(crumbs, lastX + Cfg.Spacing, 0, Cfg))
-	local spots = Rules.spots(crumbs, lastX, 0, Cfg)
-	check("unstuck: nearest usable point first", lastX - spots[1].x >= Cfg.MinBack)
-	check("unstuck: and not further than needed", lastX - spots[1].x < Cfg.MinBack + Cfg.Spacing)
-	check("unstuck: newest first", spots[1].x > spots[2].x)
-	check("unstuck: empty trail, no spots", #Rules.spots({}, 0, 0, Cfg) == 0)
-	check("unstuck: upright goes back", Rules.action(1, false, false, 0, 0, 10, Cfg) == "back")
-	check("unstuck: on its side flips", Rules.action(0, false, false, 0, 0, 10, Cfg) == "flip")
-	check("unstuck: cooldown", Rules.action(1, false, false, 0, 11, 10, Cfg) == nil)
-	check("unstuck: not at speed", Rules.action(1, false, false, Cfg.MaxMph + 1, 0, 10, Cfg) == nil)
-	check("unstuck: not while flying", Rules.action(1, true, false, 0, 0, 10, Cfg) == nil)
-	check("unstuck: not while flung", Rules.action(1, false, true, 0, 0, 10, Cfg) == nil)
-	local roads = { { { 0, 0 }, { 100, 0 } }, { { 200, -50 }, { 200, 50 } } }
-	local rx, rz, dx, dz, d = Rules.nearestRoad(roads, 30, 12)
+	local LandRules = require("../src/shared/Rules/Land")
+	local pts = Rules.samples({ { { 0, 0 }, { 100, 0 }, { 100, 50 } } }, 10)
 	check(
-		"unstuck: nearest road point",
-		rx == 30 and rz == 0 and math.abs(dx :: number) == 1 and dz == 0 and d == 12
+		"unstuck: samples every Step along a line",
+		#pts == 16 and pts[11].x == 100 and pts[11].z == 0
 	)
-	rx, rz, _, dz, d = Rules.nearestRoad(roads, 190, 80)
+	check("unstuck: samples carry the line's direction", pts[2].dx == 1 and pts[16].dz == 1)
+	local order = Rules.order(pts, 100, 48)
+	check("unstuck: nearest point first", pts[order[1]].z == 50 and pts[order[2]].z == 40)
+	local skipped = Rules.order(pts, 100, 48, 100, 50, 25)
+	check("unstuck: points near the last landing are skipped", pts[skipped[1]].z == 20)
+	local last = { x = 0, z = 0, at = 100 }
+	check("unstuck: asked again at the same spot is a repeat", Rules.repeated(last, 5, 5, 110, Cfg))
 	check(
-		"unstuck: nearest road clamps to its end",
-		rx == 200 and rz == 50 and dz ~= 0 and (d :: number) > 30
+		"unstuck: not after the window",
+		not Rules.repeated(last, 5, 5, 100 + Cfg.RepeatWindow + 1, Cfg)
 	)
-	check("unstuck: no roads, no point", Rules.nearestRoad({}, 0, 0) == nil)
-	local RoadLayout = require("../src/shared/Rules/RoadLayout")
-	local L = RoadLayout.fromConfig()
-	local lines = {}
-	for _, r in L.roads do
-		table.insert(lines, r.pts)
-	end
-	local gx, gz = Rules.nearestRoad(lines, 0, 0)
 	check(
-		"unstuck: the spawn plaza has a road within reach",
-		gx ~= nil and math.sqrt((gx :: number) ^ 2 + (gz :: number) ^ 2) <= Cfg.RoadMax
+		"unstuck: not somewhere else",
+		not Rules.repeated(last, Cfg.RepeatRadius + 1, 0, 110, Cfg)
+	)
+	check(
+		"unstuck: faces the car's way",
+		Rules.facing(1, 0, -0.9, 0.1) == -1 and Rules.facing(0, 1, 0, 1) == 1
+	)
+	check("unstuck: cooldown", Rules.refusal(10, 11, 0, 1, false, Cfg) == "Cooldown")
+	check(
+		"unstuck: refused while really moving",
+		Rules.refusal(10, 0, Cfg.MaxMph + 5, 1, false, Cfg) == "Moving"
+	)
+	check("unstuck: allowed from the sea at speed", Rules.refusal(10, 0, 50, 1, true, Cfg) == nil)
+	check("unstuck: allowed on its side at speed", Rules.refusal(10, 0, 50, 0, false, Cfg) == nil)
+	check("unstuck: allowed when slow", Rules.refusal(10, 0, 1, 1, false, Cfg) == nil)
+	check("unstuck: the cooldown is shorter than the auto reset", Cfg.Cooldown < Cfg.AutoSeconds)
+	-- the stuck timer, at 10 frames a second
+	local t = { held = 0, sea = 0 }
+	local offered, autoAt = nil, nil
+	for f = 1, 100 do
+		local offer, auto =
+			Rules.tick(t, 0.1, true, (f % 2) * Cfg.StuckRadius * 0.8, 0, false, false, Cfg)
+		if offer and not offered then
+			offered = f / 10
+		end
+		if auto then
+			autoAt = f / 10
+			break
+		end
+	end
+	check(
+		"unstuck: jittering against a wall: offered after OfferSeconds, reset after AutoSeconds",
+		offered ~= nil
+			and math.abs(offered - Cfg.OfferSeconds) < 0.25
+			and autoAt ~= nil
+			and math.abs(autoAt - Cfg.AutoSeconds) < 0.25
+			and t.held == 0
+	)
+	t = { held = 0, sea = 0 }
+	local stillAuto = false
+	for _ = 1, 100 do
+		local _, auto = Rules.tick(t, 0.1, false, 0, 0, false, false, Cfg)
+		stillAuto = stillAuto or auto
+	end
+	check("unstuck: never while not pushing", not stillAuto and t.held == 0)
+	-- a car that gets going (one stud a frame) never counts as stuck
+	t = { held = 0, sea = 0 }
+	local movingAuto = false
+	for f = 1, 100 do
+		local _, auto = Rules.tick(t, 0.1, true, f, 0, false, false, Cfg)
+		movingAuto = movingAuto or auto
+	end
+	check("unstuck: never while getting somewhere", not movingAuto and t.held < Cfg.OfferSeconds)
+	t = { held = 0, sea = 0 }
+	local seaOffer, seaAuto = Rules.tick(t, 0.1, false, 0, 0, true, false, Cfg)
+	check("unstuck: at sea the button shows at once", seaOffer and not seaAuto)
+	for _ = 1, math.ceil(Cfg.SeaSeconds / 0.1) + 1 do
+		local _, now = Rules.tick(t, 0.1, false, 0, 0, true, false, Cfg)
+		seaAuto = seaAuto or now
+	end
+	check("unstuck: at sea it resets by itself", seaAuto)
+	t = { held = 5, sea = 2 }
+	check(
+		"unstuck: nothing while flying",
+		not Rules.tick(t, 0.1, true, 0, 0, true, true, Cfg) and t.held == 0
+	)
+	-- the real island: road points exist near the plaza, and every sampled point is either on land well clear
+	-- of the edge or left out by the server's check
+	local isl = Rules.island()
+	local all = Rules.samples(isl.lines, Cfg.Step)
+	local nearPlaza = Rules.order(all, 0, 0)
+	local first = all[nearPlaza[1]]
+	check("unstuck: a road point near the plaza", math.sqrt(first.x ^ 2 + first.z ^ 2) < 300)
+	local usable = 0
+	for _, p in all do
+		if LandRules.isLand(isl.shape, isl.seaEdge, p.x, p.z, Cfg.EdgeClear) then
+			usable += 1
+		end
+	end
+	check("unstuck: most road points are usable landings", usable > #all * 0.8)
+	check(
+		"unstuck: the sea is not land",
+		not LandRules.isLand(isl.shape, isl.seaEdge, isl.seaEdge - 50, 0, 0)
 	)
 end
 checkUnstuck()

@@ -260,6 +260,9 @@ local function wreck(c: Copy)
 		if copy ~= c then
 			return
 		end
+		-- it fades out: nothing may bump into it any more (an invisible solid wreck stopped cars on the road)
+		c.body.CanCollide = false
+		c.body.Anchored = true
 		for _, e in c.parts do
 			TweenService:Create(e.part, TweenInfo.new(1.5), { Transparency = 1 }):Play()
 		end

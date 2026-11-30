@@ -72,6 +72,7 @@ return table.freeze({
 		PanelWidth = 16, -- wider than other buildings: big windows, fewer parts
 		SillShare = 0.25, -- share of each upper floor under the window band (low, so desks and people show)
 		DoorHeight = 10,
+		BackDoor = true, -- the lobby has a second doorway in the back, so a car that drives in can drive out
 		CorniceEvery = 3, -- floors between cornice bands (pilasters run between them)
 		PilasterEvery = 2, -- panels between pilasters
 		-- above the lobby, this many panels share one spandrel and one pane of glass (fewer parts); each piece
@@ -209,6 +210,7 @@ return table.freeze({
 		GroundHeight = 14, -- the shop floor; flats above use the house floor height
 		Floors = { 2, 3 }, -- fewest, most
 		Door = 5,
+		BackBay = 16, -- an open loading bay this wide in the middle of the back wall's shop floor (a car's way out)
 		AwningStripes = 8,
 		AwningDepth = 4.5,
 		AwningWhite = { 250, 250, 245 } :: RGB,

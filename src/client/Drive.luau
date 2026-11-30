@@ -25,7 +25,9 @@ local Smash = require(ReplicatedStorage.Shared.Config.Smash)
 local Tracks = require(ReplicatedStorage.Shared.Rules.Tracks)
 local Unstuck = require(ReplicatedStorage.Shared.Config.Unstuck)
 local UnstuckRules = require(ReplicatedStorage.Shared.Rules.Unstuck)
-local RoadLayout = require(ReplicatedStorage.Shared.Rules.RoadLayout)
+local Land = require(ReplicatedStorage.Shared.Rules.Land)
+local CameraCfg = require(ReplicatedStorage.Shared.Config.Camera)
+local EdgeGuide = require(ReplicatedStorage.Shared.Config.EdgeGuide)
 local Game = require(ReplicatedStorage.Shared.Config.Game)
 local Vehicles = require(ReplicatedStorage.Shared.Config.Vehicles)
 local VehicleParts = require(ReplicatedStorage.Shared.VehicleParts)
@@ -47,6 +49,7 @@ Drive.state = {
 	throttle = 0, -- -1..1, what the driver is asking for
 	stuck = false, -- throttle held but going nowhere (Config/Unstuck)
 	unstuckIn = 0, -- seconds until the unstuck button works again
+	edgeBearing = nil :: number?, -- near the island's edge heading out: the town's way from the car's nose (radians, + right)
 }
 -- the first-person view (src/client/Cockpit) says when it's on; the car being driven, for it to follow
 Drive.view = {
@@ -615,8 +618,9 @@ local thrustReadyAt = 0
 local boostUsedAt = 0
 local flingUntil = 0
 local stuckFor = 0
--- the unstuck button: the trail of safe points behind this car, when it works next, how long it's been stuck
-local rescue = { crumbs = {} :: { UnstuckRules.Crumb }, readyAt = 0, heldFor = 0 }
+-- the unstuck reset (server/UnstuckService): when it works next, a press waiting for that, the stuck timer
+local island = UnstuckRules.island()
+local rescue = { readyAt = 0, queued = false, timer = { held = 0, sea = 0 } :: UnstuckRules.Timer }
 local flying = false -- Roadster in the air under flight control
 local jetOn = false -- its jet is lifting it right now
 local rearOn = false -- its rear jet is pushing it along the nose right now
@@ -625,6 +629,11 @@ local liftedAt = 0
 local flyYaw = 0
 local pivotSpin = 0 -- crawler: rad/s of on-the-spot turn being asked for
 local savedZoom = { min = player.CameraMinZoomDistance, max = player.CameraMaxZoomDistance }
+-- this car's own zoom range, and whether a roof is over it now (the camera comes in close under it,
+-- Config/Camera Indoor)
+local carZoom = { min = 12, max = 60, indoors = false, checkAt = 0 }
+local roofParams = RaycastParams.new()
+roofParams.FilterType = Enum.RaycastFilterType.Include
 local hornAt = 0
 local mouseFire = false -- left mouse held (fire truck)
 local cannonSentAt = 0
@@ -646,6 +655,7 @@ local function stopDriving()
 	flying, jetOn, rearOn, reversing = false, false, false, false
 	speed, lateral, yawRate, steer, pivotSpin = 0, 0, 0, 0, 0
 	Drive.state.driving = false
+	Drive.state.edgeBearing = nil
 	Drive.view.car = nil
 	camera.FieldOfView = baseFov
 	player.CameraMinZoomDistance = savedZoom.min
@@ -1069,108 +1079,21 @@ local function putUpright(s: CarState, flatLook: Vector3)
 	stillNow(s)
 end
 
--- is there room for this car at that pivot? (only what the car would really bump into counts)
-local function roomAt(s: CarState, pivot: CFrame): boolean
-	local box, size = s.car:GetBoundingBox()
-	local params = OverlapParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.FilterDescendantsInstances = { s.car, player.Character :: Instance }
-	params.CollisionGroup = "Vehicles"
-	params.RespectCanCollide = true
-	local at = pivot * s.car:GetPivot():ToObjectSpace(box) * CFrame.new(0, 1, 0)
-	return #workspace:GetPartBoundsInBox(at, size - Vector3.new(1, 2, 1), params) == 0
-end
-
--- every road and suburb street centreline, for the unstuck button with no trail to go back along
-local roadLines: { { { number } } }? = nil
-local function allRoadLines(): { { { number } } }
-	if not roadLines then
-		local lines = {}
-		local L = RoadLayout.fromConfig()
-		for _, r in L.roads do
-			table.insert(lines, r.pts)
-		end
-		for _, sub in L.suburbs do
-			for _, st in sub.streets do
-				table.insert(lines, st.pts)
-			end
-		end
-		roadLines = lines
-	end
-	return roadLines :: { { { number } } }
-end
-
--- the nearest road, facing along it the way the car already points; nil if none is near or loaded
-local function roadSpot(s: CarState, flatLook: Vector3): CFrame?
-	local here = s.chassis.Position
-	local x, z, dx, dz, d = UnstuckRules.nearestRoad(allRoadLines(), here.X, here.Z)
-	if not (x and z and dx and dz and d) or d > Unstuck.RoadMax then
-		return nil
-	end
-	groundParams.FilterDescendantsInstances = { s.car, player.Character :: Instance }
-	local hit = workspace:Raycast(
-		Vector3.new(x, here.Y + Unstuck.RoadRay, z),
-		Vector3.new(0, -2 * Unstuck.RoadRay, 0),
-		groundParams
-	)
-	if not hit then
-		return nil
-	end
-	local dir = Vector3.new(dx, 0, dz)
-	if dir:Dot(flatLook) < 0 then
-		dir = -dir
-	end
-	local at = hit.Position + Vector3.new(0, 0.5, 0)
-	return CFrame.lookAt(at, at + dir)
-end
-
--- T / pad D-pad left / the phone's STUCK? button
+-- T / pad D-pad left / the phone's STUCK? button, or the stuck timer by itself: the server puts the car on the
+-- nearest road on land (server/UnstuckService). A press while the last one cools down waits for it.
 function Drive.unstuck()
-	local s = driving
-	if not s then
+	if not driving then
 		return
 	end
-	local chassis = s.chassis
 	local now = os.clock()
-	local mph = (chassis.AssemblyLinearVelocity * Vector3.new(1, 0, 1)).Magnitude
-		/ Vehicles.StudsPerMetre
-		* MPH
-	local action = UnstuckRules.action(
-		chassis.CFrame.UpVector.Y,
-		flying,
-		now < flingUntil,
-		mph,
-		rescue.readyAt,
-		now,
-		Unstuck
-	)
-	if not action then
+	if now < rescue.readyAt then
+		rescue.queued = true
 		return
 	end
+	rescue.queued = false
 	rescue.readyAt = now + Unstuck.Cooldown
-	rescue.heldFor = 0
-	local look = chassis.CFrame.LookVector * Vector3.new(1, 0, 1)
-	local flatLook = if look.Magnitude > 0.1 then look.Unit else Vector3.zAxis
-	if action == "back" then
-		local here = chassis.Position
-		for _, c in UnstuckRules.spots(rescue.crumbs, here.X, here.Z, Unstuck) do
-			local at = Vector3.new(c.x, c.y + 0.5, c.z)
-			local pivot = CFrame.lookAt(at, at + Vector3.new(c.lx, 0, c.lz))
-			if roomAt(s, pivot) then
-				s.car:PivotTo(pivot)
-				stillNow(s)
-				return
-			end
-		end
-		-- no trail yet (just spawned) or none of it has room: the nearest road
-		local spot = roadSpot(s, flatLook)
-		if spot and roomAt(s, spot) then
-			s.car:PivotTo(spot)
-			stillNow(s)
-			return
-		end
-	end
-	putUpright(s, flatLook)
+	rescue.timer.held, rescue.timer.sea = 0, 0
+	Net.waitFor("Unstuck"):FireServer()
 end
 
 -- a vehicle's horn (built on the chassis by the server), played from its head
@@ -1299,8 +1222,7 @@ local function step(dt: number)
 	if state ~= driving then
 		stopDriving()
 		driving = state
-		table.clear(rescue.crumbs)
-		rescue.heldFor = 0
+		rescue.timer.held, rescue.timer.sea, rescue.queued = 0, 0, false
 		if state then
 			speed = state.chassis.AssemblyLinearVelocity:Dot(state.chassis.CFrame.LookVector)
 				/ Vehicles.StudsPerMetre
@@ -1308,8 +1230,11 @@ local function step(dt: number)
 			Drive.state.vehicleId = state.stats.id
 			Drive.state.boost = 100
 			local _, size = state.car:GetBoundingBox()
-			player.CameraMinZoomDistance = math.clamp(size.Z * 0.9, 12, 60)
-			player.CameraMaxZoomDistance = math.max(savedZoom.max, size.Z * 2.5)
+			carZoom.min = math.clamp(size.Z * 0.9, 12, 60)
+			carZoom.max = math.max(savedZoom.max, size.Z * 2.5)
+			carZoom.indoors, carZoom.checkAt = false, 0
+			player.CameraMinZoomDistance = carZoom.min
+			player.CameraMaxZoomDistance = carZoom.max
 		end
 	end
 
@@ -1613,32 +1538,58 @@ local function step(dt: number)
 			stuckFor = 0
 		end
 
-		-- the trail the unstuck button goes back along: flat road under open sky
-		local pivot = s.car:GetPivot()
-		if
-			not flying
-			and not s.airborne
-			and chassis.CFrame.UpVector.Y >= Unstuck.FlatUp
-			and UnstuckRules.due(rescue.crumbs, pivot.X, pivot.Z, Unstuck)
-			and not workspace:Raycast(
-				chassis.Position,
-				Vector3.yAxis * Unstuck.SkyCheck,
-				groundParams
-			)
-		then
-			UnstuckRules.push(
-				rescue.crumbs,
-				{ x = pivot.X, y = pivot.Y, z = pivot.Z, lx = flatLook.X, lz = flatLook.Z },
-				Unstuck
-			)
+		-- stuck (pushing but getting nowhere) or off the island: offer the reset, then do it (Config/Unstuck)
+		local here = chassis.Position
+		local offer, auto = UnstuckRules.tick(
+			rescue.timer,
+			dt,
+			throttle ~= 0,
+			here.X,
+			here.Z,
+			not Land.isLand(island.shape, island.seaEdge, here.X, here.Z, 0),
+			flying,
+			Unstuck
+		)
+		if auto or (rescue.queued and now >= rescue.readyAt) then
+			Drive.unstuck()
 		end
-		if throttle ~= 0 and flatSpeed < Unstuck.StuckMps and not s.airborne and not flying then
-			rescue.heldFor += dt
+		-- under a building's ceiling the camera comes in close behind the car, so it stays in the room instead
+		-- of in the slab above (and goes back out once the roof is gone)
+		if now >= carZoom.checkAt then
+			carZoom.checkAt = now + CameraCfg.Indoor.CheckEvery
+			local map = workspace:FindFirstChild("Map")
+			local buildings = map and map:FindFirstChild("Buildings")
+			local roof = false
+			if buildings then
+				roofParams.FilterDescendantsInstances = { buildings }
+				roof = workspace:Raycast(here, Vector3.yAxis * CameraCfg.Indoor.Ceiling, roofParams)
+					~= nil
+			end
+			if roof ~= carZoom.indoors then
+				carZoom.indoors = roof
+				local near = math.min(carZoom.min, CameraCfg.Indoor.Zoom)
+				player.CameraMinZoomDistance = if roof then near else carZoom.min
+				player.CameraMaxZoomDistance = if roof then near else carZoom.max
+			end
+		end
+		-- near the edge (or the coast) and not heading back: which way the town is (Config/EdgeGuide)
+		local flatNose = chassis.CFrame.LookVector * Vector3.new(1, 0, 1)
+		local toTown = Vector3.new(EdgeGuide.Town[1] - here.X, 0, EdgeGuide.Town[2] - here.Z)
+		local nearEdge = Land.inset(island.shape, here.X, here.Z) < EdgeGuide.WarnInset
+			or here.X - Land.coast(island.shape, island.seaEdge, here.Z) < EdgeGuide.WarnCoast
+		if nearEdge and flatNose.Magnitude > 0.1 and toTown.Magnitude > 1 then
+			local nose, to = flatNose.Unit, toTown.Unit
+			if nose:Dot(to) < EdgeGuide.Heading then
+				local starboard = Vector3.new(-nose.Z, 0, nose.X)
+				Drive.state.edgeBearing = math.atan2(to:Dot(starboard), to:Dot(nose))
+			else
+				Drive.state.edgeBearing = nil
+			end
 		else
-			rescue.heldFor = 0
+			Drive.state.edgeBearing = nil
 		end
 		Drive.state.throttle = throttle
-		Drive.state.stuck = rescue.heldFor >= Unstuck.StuckSeconds
+		Drive.state.stuck = offer
 		Drive.state.unstuckIn = math.max(0, rescue.readyAt - now)
 
 		detectHits(s, chassis.AssemblyLinearVelocity / slow)
@@ -2019,6 +1970,12 @@ function Drive.start()
 	end)
 	bind()
 	Net.waitFor("Fling").OnClientEvent:Connect(onFling)
+	-- the server put this car back on the road: its own speed stops too
+	Net.waitFor("Unstuck").OnClientEvent:Connect(function()
+		if driving then
+			stillNow(driving)
+		end
+	end)
 	Net.waitFor("Horn").OnClientEvent:Connect(function(car)
 		if typeof(car) == "Instance" and car:IsA("Model") then
 			honk(car)

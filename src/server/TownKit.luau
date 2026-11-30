@@ -89,6 +89,8 @@ function TownKit.office(
 		local n = math.max(1, math.floor(length / O.PanelWidth + 0.5))
 		local pw = length / n
 		local isFront = outward:Dot(front) > 0.9
+		-- a car that drives into the lobby leaves by a second doorway in the back (Config/Buildings BackDoor)
+		local isBack = O.BackDoor and outward:Dot(front) < -0.9
 		-- the front and both sides face streets and get shop windows; the back faces the car park
 		local shops = if outward:Dot(front) > -0.9 then c.shops else nil
 		local doorAt = n // 2
@@ -121,7 +123,7 @@ function TownKit.office(
 			for i = 0, n - 1 do
 				local mid = origin + along * ((i + 0.5) * pw)
 				local cf = CFrame.lookAt(mid, mid + outward)
-				if f == 0 and isFront and i == doorAt then
+				if f == 0 and (isFront or isBack) and i == doorAt then
 					-- doorway: a stone lintel, accent jambs and header, a canopy and a step
 					local DH = O.DoorHeight
 					part(
@@ -164,7 +166,9 @@ function TownKit.office(
 						Kit.STEP,
 						Enum.Material.Concrete
 					)
-					door = Vector3.new(mid.X, 0, mid.Z)
+					if isFront then
+						door = Vector3.new(mid.X, 0, mid.Z)
+					end
 				elseif f == 0 and (isFront or shops) then
 					-- lobby or shop window under a stone (or the shop's coloured) fascia, a shop's awning
 					local fascia = if shops then SF.Fascia else SF.LobbyFascia
@@ -548,11 +552,21 @@ function TownKit.shop(
 			Color3.fromRGB(200, 196, 188)
 		)
 	end
+	-- the back wall: on the shop floor a loading bay in the middle, wide enough for a car that came in through
+	-- the shop window to leave (Config/Buildings Shops.BackBay); solid panels above
+	local bay = S.BackBay / 2
+	local groundSegs: { Kit.Seg } = {}
+	for _, sp in Rules.pieces(half - bay, 12) do
+		table.insert(groundSegs, Kit.seg(-half + sp.from, -half + sp.to, "s"))
+		table.insert(groundSegs, Kit.seg(bay + sp.from, bay + sp.to, "s"))
+	end
+	table.insert(groundSegs, Kit.seg(-bay, bay, "x"))
+	Kit.row(ctx, zb, -1, Y0, GF, groundSegs)
 	local backSegs: { Kit.Seg } = {}
 	for _, sp in Rules.pieces(width, 12) do
 		table.insert(backSegs, Kit.seg(sp.from, sp.to, "s"))
 	end
-	Kit.row(ctx, zb, -1, Y0, top - Y0, backSegs)
+	Kit.row(ctx, zb, -1, Y0 + GF, top - Y0 - GF, backSegs)
 	Kit.sides(ctx, half, zf, zb, Y0, top - Y0, false)
 	Kit.trims(ctx, 0, half, zf, zb, top, true)
 	-- flat roof, parapet with a cap

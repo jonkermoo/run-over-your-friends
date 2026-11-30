@@ -47,6 +47,9 @@ Net.Messages = table.freeze({
 	-- client -> server: (areaKey: string) teleport to that area (Config/Teleport; server/TeleportService checks
 	-- everything); server -> client: (ok: boolean, reason: string?) the answer (Rules/Teleport.refusal reasons)
 	Teleport = "Teleport",
+	-- client -> server: () put my car back on the nearest road (server/UnstuckService checks everything);
+	-- server -> client: (done: true) it was moved, so the driver's client stops its own speed too
+	Unstuck = "Unstuck",
 	-- (): JOIN on the event card: a free teleport near the live event (server/TeleportService.toEvent, no
 	-- cooldown); answered on Teleport (ok, reason)
 	JoinEvent = "JoinEvent",
@@ -139,6 +142,7 @@ export type MessageName =
 	| "MapOpen"
 	| "MapDots"
 	| "Teleport"
+	| "Unstuck"
 	| "JoinEvent"
 	| "TutorialCrowd"
 	| "EventResult"

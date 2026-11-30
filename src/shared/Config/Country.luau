@@ -128,6 +128,43 @@ return table.freeze({
 		Patches = table.freeze({ n = 420, radius = 90, size = { 30, 75 } }),
 	}),
 
+	-- fun spots on the open grass between the town and the edge (server/HotspotKit), so the countryside is worth
+	-- driving at 70+ mph: each a kicker ramp toward a stack of smashable crates, hay bales and barrels round it
+	-- and a crowd watching from the side. Kept between MinFromMiddle and MaxFromMiddle from the middle and clear of everything else;
+	-- the ground stays level under them. Studs; colours { r, g, b }.
+	Hotspots = table.freeze({
+		n = 18,
+		Radius = 70, -- each spot's room (a circle)
+		MinFromMiddle = 850,
+		MaxFromMiddle = 2000, -- and no further: past this the edge hint turns drivers back (Config/EdgeGuide)
+		Seed = 7717,
+		Ramp = table.freeze({ width = 26, height = 9, length = 34 }),
+		RampColours = table.freeze({ { 236, 84, 96 }, { 60, 140, 220 }, { 250, 180, 40 } }),
+		Crates = 10, -- a pyramid of this many (4 + 3 + 2 + 1) past the ramp's top...
+		CrateBase = 4,
+		CrateSize = 6,
+		CrateGap = 34, -- ...this far beyond it
+		CrateColour = { 186, 140, 86 },
+		Bales = 8,
+		BaleSize = { 6, 5 }, -- across, long
+		Hay = { 228, 196, 110 },
+		Barrels = 5,
+		BarrelColours = table.freeze({ { 220, 60, 50 }, { 40, 120, 200 }, { 250, 200, 40 } }),
+		Crowd = { 8, 12 }, -- people watching, on the ramp's side
+		CrowdSide = 26, -- this far to the side of the ramp's line
+		Flags = 6, -- little pennant posts round the spot (knockable)
+		Margin = 16, -- spots keep this far apart and off everything else
+		CrateSpacing = 0.3, -- gap between crates in a row
+		BaleAhead = { 8, 30 }, -- bales lie this far past the crates...
+		BaleSpread = 0.5, -- ...and up to this share of Radius to either side
+		BarrelAlong = 0.6, -- barrels: up to this share of Radius along the ramp's line...
+		BarrelOut = { 10, 0.7 }, -- ...and from this many studs to this share of Radius off it
+		BarrelSize = { 4.4, 3.2 }, -- long, across
+		FlagPole = { 0.6, 10 }, -- thick, tall
+		FlagSize = { 2.4, 3.6 }, -- high, long
+		CrowdDepth = 12, -- the crowd stands this deep past CrowdSide
+	}),
+
 	-- the open grass rolls (Rules/Ground, GroundKit): long smooth swells a few studs high, level on and round
 	-- everything that must stay flat (city, ring, roads, zones, suburbs, ponds, lakes, the farm's yard); what
 	-- stands on the grass is lifted with it. Octaves: `len` studs across a swell, `amp` studs high at most.
@@ -345,5 +382,11 @@ return table.freeze({
 	}),
 
 	-- the desert's rectangle edge, blurred with low sand mounds spilling onto the grass
-	DesertEdge = table.freeze({ Mounds = 40, Radius = { 40, 100 }, Height = { 2, 6 }, Cacti = 10 }),
+	DesertEdge = table.freeze({
+		Mounds = 40,
+		Radius = { 40, 100 },
+		Height = { 2, 6 },
+		Cacti = 10,
+		RoadClear = 12,
+	}),
 })
