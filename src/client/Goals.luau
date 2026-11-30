@@ -105,7 +105,30 @@ local function setSection(name: string): SheetSpec.GoalSection?
 	}
 end
 
-local function sections(): ({ SheetSpec.GoalSection }, string?)
+-- skipped the tutorial: a row at the top of every tab to play it after all (the same restart as the HUD's
+-- START TUTORIAL key: server/Onboarding checks it, for players who said no and haven't had its bonus)
+local function tutorialSection(): SheetSpec.GoalSection?
+	if player:GetAttribute("TutorialTab") ~= true then
+		return nil
+	end
+	return {
+		head = Style.upper(Loc.source("TUTORIAL")),
+		rows = {
+			{
+				id = "Tutorial",
+				icon = "flag",
+				kind = "o",
+				text = Style.upper(
+					Loc.text("TutorialReplay", { pay = Style.money(Onboarding.FinishBonus) })
+				),
+				key = Style.upper(Loc.source("PLAY IT")),
+				keyStyle = "g",
+			},
+		},
+	}
+end
+
+local function tabSections(): ({ SheetSpec.GoalSection }, string?)
 	if tab == 1 then
 		return Challenges.sections(), nil
 	elseif tab == 2 then
@@ -124,6 +147,15 @@ local function sections(): ({ SheetSpec.GoalSection }, string?)
 	end
 	local sec = setSection(TABS[tab])
 	return if sec then { sec } else {}, nil
+end
+
+local function sections(): ({ SheetSpec.GoalSection }, string?)
+	local list, note = tabSections()
+	local tut = tutorialSection()
+	if tut then
+		table.insert(list, 1, tut)
+	end
+	return list, note
 end
 
 local function model(): SheetSpec.Goals
@@ -162,6 +194,7 @@ local function keyOf(): string
 	local parts =
 		{ tostring(tab), Challenges.key(), GiftRows.key(), tostring(os.clock() < fullUntil) }
 	table.insert(parts, tostring(player:GetAttribute("TomorrowPays")))
+	table.insert(parts, tostring(player:GetAttribute("TutorialTab")))
 	for _, name in { "Server", "Hourly", "Daily" } do
 		local set = state[name]
 		if set then
@@ -213,7 +246,14 @@ local function rebuild()
 	Style.onTap(refs.Close, Goals.close)
 	for _, sec in data.sections do
 		for _, r in sec.rows do
-			if r.id == "ClaimGift" then
+			if r.id == "Tutorial" then
+				Style.onTap(refs.KeyTutorial, function()
+					if player:GetAttribute("TutorialTab") == true then
+						Goals.close()
+						Net.waitFor("TutorialOffer"):FireServer("Restart")
+					end
+				end)
+			elseif r.id == "ClaimGift" then
 				Style.onTap(refs.KeyClaimGift, function()
 					Net.waitFor("ClaimGift"):FireServer()
 				end)
