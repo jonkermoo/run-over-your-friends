@@ -167,10 +167,10 @@ return function(check: (string, boolean) -> ())
 			not OnboardingRules.tutorialOver(S2.Hits, nil, Onboarding)
 				and not OnboardingRules.tutorialOver(S2.Spawn, nil, Onboarding)
 		)
+		check("done or declined: over", OnboardingRules.tutorialOver(S2.Done, nil, Onboarding))
 		check(
-			"done or declined: over",
-			OnboardingRules.tutorialOver(S2.Done, nil, Onboarding)
-				and OnboardingRules.tutorialOver(nil, nil, Onboarding)
+			"before the data loads (no step yet): not over",
+			not OnboardingRules.tutorialOver(nil, "First", Onboarding)
 		)
 	end
 end

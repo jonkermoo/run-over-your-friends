@@ -158,9 +158,10 @@ end
 
 -- Is the tutorial out of the way, for what waits for it (the streak, the starter pack, pinned goals, nudges,
 -- the SURE? confirm)? Finished or declined, or never answered (offer set: guidedPast). False only while a
--- started tutorial runs, and for a moment at join before the offer attribute arrives.
+-- started tutorial runs, before the data has loaded (no step yet), and for a moment at join before the offer
+-- attribute arrives.
 function Rules.tutorialOver(step: unknown, offer: unknown, config: Config): boolean
-	return typeof(step) ~= "number" or Rules.guidedPast(step, config.Steps.Done, offer, config)
+	return typeof(step) == "number" and Rules.guidedPast(step, config.Steps.Done, offer, config)
 end
 
 -- The tutorial offer's answer is on its way until the server takes it: it clears the "TutorialOffer" attribute
