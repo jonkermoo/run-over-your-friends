@@ -1538,13 +1538,14 @@ local function step(dt: number)
 			stuckFor = 0
 		end
 
-		-- stuck (pushing but going nowhere) or off the island: offer the reset, then do it (Config/Unstuck)
+		-- stuck (pushing but getting nowhere) or off the island: offer the reset, then do it (Config/Unstuck)
 		local here = chassis.Position
 		local offer, auto = UnstuckRules.tick(
 			rescue.timer,
 			dt,
 			throttle ~= 0,
-			chassis.AssemblyLinearVelocity.Magnitude / Vehicles.StudsPerMetre * Unstuck.MphPerMs,
+			here.X,
+			here.Z,
 			not Land.isLand(island.shape, island.seaEdge, here.X, here.Z, 0),
 			flying,
 			Unstuck

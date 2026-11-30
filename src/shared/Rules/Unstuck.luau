@@ -14,7 +14,7 @@ export type Config = {
 	Cooldown: number,
 	MaxMph: number,
 	FlipBelow: number,
-	StuckMph: number,
+	StuckRadius: number,
 	OfferSeconds: number,
 	AutoSeconds: number,
 	SeaSeconds: number,
@@ -102,34 +102,40 @@ function Unstuck.refusal(
 	return nil
 end
 
-export type Timer = { held: number, sea: number }
+export type Timer = { held: number, sea: number, ax: number?, az: number? }
 
--- one frame of the client's stuck timer: `pushing` = throttle or steering held, `mph` the car's whole speed,
--- `atSea` off the island, `busy` in the air or flying (nothing counts). Returns whether to offer the button
--- and whether to reset now (then the timer starts over).
+-- one frame of the client's stuck timer: `pushing` = throttle held, (x, z) where the car is, `atSea` off the
+-- island, `busy` flying (nothing counts). The car is stuck while it is pushed but stays within StuckRadius of
+-- where the timer started (a car jittering against a wall still counts; one that gets going does not).
+-- Returns whether to offer the button and whether to reset now (then the timer starts over).
 function Unstuck.tick(
 	t: Timer,
 	dt: number,
 	pushing: boolean,
-	mph: number,
+	x: number,
+	z: number,
 	atSea: boolean,
 	busy: boolean,
 	cfg: Config
 ): (boolean, boolean)
 	if busy then
-		t.held, t.sea = 0, 0
+		t.held, t.sea, t.ax, t.az = 0, 0, nil, nil
 		return false, false
 	end
-	if pushing and mph < cfg.StuckMph then
-		t.held += dt
+	local ax, az = t.ax, t.az
+	if not pushing then
+		t.held, t.ax, t.az = 0, nil, nil
+	elseif ax == nil or az == nil or (x - ax) ^ 2 + (z - az) ^ 2 > cfg.StuckRadius ^ 2 then
+		-- pushing from here: the timer starts (again) where the car is now
+		t.held, t.ax, t.az = 0, x, z
 	else
-		t.held = 0
+		t.held += dt
 	end
 	t.sea = if atSea then t.sea + dt else 0
 	local auto = t.held >= cfg.AutoSeconds or t.sea >= cfg.SeaSeconds
 	local offer = t.held >= cfg.OfferSeconds or t.sea > 0
 	if auto then
-		t.held, t.sea = 0, 0
+		t.held, t.sea, t.ax, t.az = 0, 0, nil, nil
 	end
 	return offer, auto
 end

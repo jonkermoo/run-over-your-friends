@@ -3696,7 +3696,8 @@ local function checkUnstuck()
 	local t = { held = 0, sea = 0 }
 	local offered, autoAt = nil, nil
 	for f = 1, 100 do
-		local offer, auto = Rules.tick(t, 0.1, true, 1, false, false, Cfg)
+		local offer, auto =
+			Rules.tick(t, 0.1, true, (f % 2) * Cfg.StuckRadius * 0.8, 0, false, false, Cfg)
 		if offer and not offered then
 			offered = f / 10
 		end
@@ -3706,32 +3707,40 @@ local function checkUnstuck()
 		end
 	end
 	check(
-		"unstuck: offered after OfferSeconds, reset after AutoSeconds",
+		"unstuck: jittering against a wall: offered after OfferSeconds, reset after AutoSeconds",
 		offered ~= nil
-			and math.abs(offered - Cfg.OfferSeconds) < 0.15
+			and math.abs(offered - Cfg.OfferSeconds) < 0.25
 			and autoAt ~= nil
-			and math.abs(autoAt - Cfg.AutoSeconds) < 0.15
+			and math.abs(autoAt - Cfg.AutoSeconds) < 0.25
 			and t.held == 0
 	)
 	t = { held = 0, sea = 0 }
 	local stillAuto = false
 	for _ = 1, 100 do
-		local _, auto = Rules.tick(t, 0.1, false, 0, false, false, Cfg)
+		local _, auto = Rules.tick(t, 0.1, false, 0, 0, false, false, Cfg)
 		stillAuto = stillAuto or auto
 	end
 	check("unstuck: never while not pushing", not stillAuto and t.held == 0)
+	-- a car that gets going (one stud a frame) never counts as stuck
 	t = { held = 0, sea = 0 }
-	local seaOffer, seaAuto = Rules.tick(t, 0.1, false, 60, true, false, Cfg)
+	local movingAuto = false
+	for f = 1, 100 do
+		local _, auto = Rules.tick(t, 0.1, true, f, 0, false, false, Cfg)
+		movingAuto = movingAuto or auto
+	end
+	check("unstuck: never while getting somewhere", not movingAuto and t.held < Cfg.OfferSeconds)
+	t = { held = 0, sea = 0 }
+	local seaOffer, seaAuto = Rules.tick(t, 0.1, false, 0, 0, true, false, Cfg)
 	check("unstuck: at sea the button shows at once", seaOffer and not seaAuto)
 	for _ = 1, math.ceil(Cfg.SeaSeconds / 0.1) + 1 do
-		local _, now = Rules.tick(t, 0.1, false, 60, true, false, Cfg)
+		local _, now = Rules.tick(t, 0.1, false, 0, 0, true, false, Cfg)
 		seaAuto = seaAuto or now
 	end
 	check("unstuck: at sea it resets by itself", seaAuto)
 	t = { held = 5, sea = 2 }
 	check(
 		"unstuck: nothing while flying",
-		not Rules.tick(t, 0.1, true, 0, true, true, Cfg) and t.held == 0
+		not Rules.tick(t, 0.1, true, 0, 0, true, true, Cfg) and t.held == 0
 	)
 	-- the real island: road points exist near the plaza, and every sampled point is either on land well clear
 	-- of the edge or left out by the server's check

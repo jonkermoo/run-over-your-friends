@@ -28,8 +28,9 @@ return table.freeze({
 	Cooldown = 2, -- server: one reset per this many seconds (a press while it runs waits for it, never lost)
 	MaxMph = 20, -- refused while the car really moves faster than this (unless at sea or on its side)
 	FlipBelow = 0.8, -- up vector Y under this counts as on its side
-	-- the client's stuck timer: throttle held while the car is slower than StuckMph...
-	StuckMph = 3,
+	-- the client's stuck timer: throttle held while the car stays within StuckRadius studs of where it started
+	-- (a car jittering against a wall still counts; 3 mph would leave it in about 1.2 s)...
+	StuckRadius = 5,
 	OfferSeconds = 3, -- ...this long: the HUD offers T / STUCK?...
 	AutoSeconds = 6, -- ...this long: it resets by itself
 	SeaSeconds = 3, -- off the island (in the sea or past the edge): it resets by itself after this
