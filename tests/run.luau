@@ -595,14 +595,14 @@ do
 			ok = ok and not EventRules.isContest(e)
 		end
 		local range = tiers[e.tier].gap
-		gapsOk = gapsOk and gap >= range[1] and gap <= range[2] and gap >= 60 and gap <= 300
+		gapsOk = gapsOk and gap >= range[1] and gap <= range[2] and gap >= 45 and gap <= 300
 		giantAfterShort = giantAfterShort or (e.tier == #tiers and gap < tiers[#tiers].gap[1])
 		seen[e.key] = true
 		tierSeen[e.tier] = (tierSeen[e.tier] or 0) + 1
 		last = i
 	end
 	check("events: never the same twice or two contests in a row", ok)
-	check("events: every wait is 1-5 minutes and in its tier's range", gapsOk)
+	check("events: every wait is 45 s to 5 minutes and in its tier's range", gapsOk)
 	check("events: big events only after the longest waits", not giantAfterShort)
 	local all = true
 	for _, e in list do
@@ -610,16 +610,16 @@ do
 	end
 	check("events: every event comes up", all)
 	check(
-		"events: quick ones come most, big ones least",
-		(tierSeen[1] or 0) > (tierSeen[3] or 0) and (tierSeen[3] or 0) > 400
+		"events: the big ones (trucks, giant) come most (user, 2026-11-30)",
+		(tierSeen[3] or 0) > (tierSeen[1] or 0) and (tierSeen[3] or 0) > (tierSeen[2] or 0)
 	)
 	local _, firstGap = EventRules.pick(list, tiers, nil, 0, 0, 0, EventConfig.FirstAfter)
 	check("events: a new server's first wait is FirstAfter", firstGap == EventConfig.FirstAfter)
 	check(
 		"events: the wait picks the tier",
 		EventRules.tierOf(70, tiers) == 1
-			and EventRules.tierOf(150, tiers) == 2
-			and EventRules.tierOf(250, tiers) == 3
+			and EventRules.tierOf(120, tiers) == 2
+			and EventRules.tierOf(200, tiers) == 3
 			and EventRules.tierOf(999, tiers) == 3
 	)
 	-- after a contest with the contest tier rolled, it falls back to a quick one

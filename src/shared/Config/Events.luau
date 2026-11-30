@@ -37,30 +37,32 @@ export type Tier = {
 }
 
 return table.freeze({
-	-- quick small events after short gaps, contests in the middle, the big ones after the longest waits
+	-- quick small events after short gaps, contests in the middle, the big ones after the longest waits. Retuned
+	-- 2026-11-30 (user): the big ones (Money Truck, Boss Truck, Giant) come more often; quick events and
+	-- contests are shorter, as are their gaps
 	Tiers = table.freeze({
 		table.freeze({
 			key = "Quick",
 			name = "QUICK",
 			color = "green",
-			weight = 40,
-			gap = table.freeze({ 60, 120 }),
-			duration = 60,
+			weight = 30,
+			gap = table.freeze({ 45, 90 }),
+			duration = 45,
 		}),
 		table.freeze({
 			key = "Contest",
 			name = "CONTEST",
 			color = "blue",
-			weight = 35,
-			gap = table.freeze({ 120, 210 }),
-			duration = 90,
+			weight = 30,
+			gap = table.freeze({ 90, 150 }),
+			duration = 60,
 		}),
 		table.freeze({
 			key = "Big",
 			name = "BIG EVENT",
 			color = "gold",
-			weight = 25,
-			gap = table.freeze({ 210, 300 }),
+			weight = 40,
+			gap = table.freeze({ 150, 240 }),
 			duration = 150,
 		}),
 	}) :: { Tier },
@@ -414,5 +416,7 @@ return table.freeze({
 	Result = table.freeze({ Hold = 9 }),
 	-- the event card under the sign (client/EventBanner, Shared.Ui.HudSpec.eventCard): the rule, the way and
 	-- distance, JOIN and the standings. Layout px.
-	Card = table.freeze({ Width = 480, CompactWidth = 360, Gap = 6 }),
+	-- RuleSeconds: after an event starts the rule stays this long, then the card folds to one row (the way, JOIN
+	-- and a contest's lines once someone scores)
+	Card = table.freeze({ RuleSeconds = 8 }),
 })

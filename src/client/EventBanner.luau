@@ -86,8 +86,15 @@ local folded = false
 local built: { obj: GuiObject?, shape: string, refs: Style.Refs } = { shape = "", refs = {} }
 
 -- the event card: the rule, the way, JOIN, the standings
-local card: { obj: GuiObject?, refs: Style.Refs, shape: string, bottom: number } =
-	{ refs = {}, shape = "", bottom = 0 }
+local card: {
+	obj: GuiObject?,
+	refs: Style.Refs,
+	shape: string,
+	bottom: number,
+	liveKey: string?,
+	liveAt: number,
+} =
+	{ refs = {}, shape = "", bottom = 0, liveAt = 0 }
 local join = { asked = 0, answer = "", answerUntil = 0 }
 
 local function clearCard()
@@ -129,6 +136,7 @@ local function showCard(event: Config.Event, phase: string)
 	local st = standings
 	local leader, you = nil, nil
 	if live and c then
+		-- nothing until someone scores: the card stays small
 		local lead = st and st.key == event.key and st.top[1]
 		if lead and st then
 			leader = Loc.text("ContestLeader", {
@@ -136,21 +144,27 @@ local function showCard(event: Config.Event, phase: string)
 				name = string.sub(lead.name, 1, 20),
 				amount = Loc.amount(lead.score, c.unit),
 			})
-			you = if st.place > 0
-				then Loc.text("ContestYou", { place = Loc.ordinal(st.place), count = st.count })
-				else Loc.source("YOU: NOT SCORED YET")
-		else
-			leader, you = Loc.source("NO SCORES YET: BE THE FIRST!"), ""
+			if st.place > 0 then
+				you = Loc.text("ContestYou", { place = Loc.ordinal(st.place), count = st.count })
+			end
 		end
 	end
 	local compact = HudSpec.signCompact(TOUCH, (Style.screen()))
-	local rule = Style.upper(Loc.source(event.text))
+	-- the rule for the countdown and the first seconds of the event, then the card folds to its slim row
+	if live and card.liveKey ~= event.key then
+		card.liveKey, card.liveAt = event.key, os.clock()
+	elseif not live then
+		card.liveKey = nil
+	end
+	local fresh = not live or os.clock() - card.liveAt < Config.Card.RuleSeconds
+	local rule = if fresh then Style.upper(Loc.source(event.text)) else ""
 	local shape = table.concat({
 		event.key,
 		rule,
 		tostring(compact),
 		tostring(canJoin),
 		tostring(leader ~= nil),
+		tostring(you ~= nil),
 		Style.scale(),
 		(Style.screen()),
 	}, "|")
@@ -202,8 +216,12 @@ local function showCard(event: Config.Event, phase: string)
 	end
 	Style.setText(card.refs.Away, spec.away)
 	if leader then
-		Style.setText(card.refs.Leader, spec.leader or "")
-		Style.setText(card.refs.You, spec.you or "")
+		if card.refs.Leader then
+			Style.setText(card.refs.Leader, spec.leader or "")
+		end
+		if card.refs.You then
+			Style.setText(card.refs.You, spec.you or "")
+		end
 	end
 end
 

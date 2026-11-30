@@ -810,7 +810,7 @@ end
 -- it; left out when you're there already), and during a contest the leader and your place. On a compact sign
 -- it sits under Roblox's top bar, narrower, the standings on one line. Returns the card and its height.
 export type Card = {
-	rule: string,
+	rule: string, -- "" leaves it out
 	away: string, -- "240M AWAY" ("" hides it)
 	join: string?, -- the key's word; nil: no key
 	leader: string?, -- contest lines (nil: not a contest)
@@ -854,11 +854,17 @@ function HudSpec.eventCard(
 	local function lines(text: string, most: number): number
 		return math.clamp(#Kit.wrap(text, Kit.cols(textW, 12)), 1, most)
 	end
-	local ruleLines = lines(c.rule, if touch then 4 else 3)
-	local kids: { Node } = {
-		Kit.text(18, 15, textW, 12, c.rule, { lines = ruleLines, name = "Rule", raw = true }),
-	}
-	local y = 15 + Kit.textHeight(12, ruleLines) + 9
+	-- the rule only while the event is new ("" leaves it out: the card is then one slim row)
+	local kids: { Node } = {}
+	local y = 12
+	if c.rule ~= "" then
+		local ruleLines = lines(c.rule, if touch then 4 else 3)
+		table.insert(
+			kids,
+			Kit.text(18, 15, textW, 12, c.rule, { lines = ruleLines, name = "Rule", raw = true })
+		)
+		y = 15 + Kit.textHeight(12, ruleLines) + 9
+	end
 	-- the way and JOIN on one row
 	local keyW = if c.join then math.max(84, Kit.snap(Kit.len(c.join) * 12 + 30)) else 0
 	local rowH = if c.join then 42 else 12
@@ -881,24 +887,17 @@ function HudSpec.eventCard(
 		)
 	end
 	y += rowH + 9
-	if c.leader and touch then
-		-- a touch screen keeps it short: your place only
-		table.insert(
-			kids,
-			Kit.text(18, y, textW, 12, c.you or "", { c = "y", name = "You", raw = true })
-		)
-		y += 21
-	elseif c.leader then
+	-- a contest's lines, once someone has scored: the leader (not on a touch screen), then you once you have
+	if c.leader and not touch then
 		local leadLines = lines(c.leader, 2)
 		table.insert(
 			kids,
 			Kit.text(18, y, textW, 12, c.leader, { lines = leadLines, name = "Leader", raw = true })
 		)
 		y += Kit.textHeight(12, leadLines) + 9
-		table.insert(
-			kids,
-			Kit.text(18, y, textW, 12, c.you or "", { c = "y", name = "You", raw = true })
-		)
+	end
+	if c.you then
+		table.insert(kids, Kit.text(18, y, textW, 12, c.you, { c = "y", name = "You", raw = true }))
 		y += 21
 	end
 	local h = Kit.snap(y + 6)
