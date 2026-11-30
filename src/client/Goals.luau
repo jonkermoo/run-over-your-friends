@@ -105,10 +105,20 @@ local function setSection(name: string): SheetSpec.GoalSection?
 	}
 end
 
--- skipped the tutorial: a row at the top of every tab to play it after all (the same restart as the HUD's
--- START TUTORIAL key: server/Onboarding checks it, for players who said no and haven't had its bonus)
+-- skipped the tutorial: a row at the top of every tab to play it after all. Said no (the HUD's START
+-- TUTORIAL key shows too): it restarts it; never answered the offer: it says yes to it. server/Onboarding
+-- checks both.
+local function tutorialAction(): string?
+	if player:GetAttribute("TutorialTab") == true then
+		return "Restart"
+	elseif typeof(player:GetAttribute("TutorialOffer")) == "string" then
+		return "Start"
+	end
+	return nil
+end
+
 local function tutorialSection(): SheetSpec.GoalSection?
-	if player:GetAttribute("TutorialTab") ~= true then
+	if not tutorialAction() then
 		return nil
 	end
 	return {
@@ -194,7 +204,7 @@ local function keyOf(): string
 	local parts =
 		{ tostring(tab), Challenges.key(), GiftRows.key(), tostring(os.clock() < fullUntil) }
 	table.insert(parts, tostring(player:GetAttribute("TomorrowPays")))
-	table.insert(parts, tostring(player:GetAttribute("TutorialTab")))
+	table.insert(parts, tostring(tutorialAction()))
 	for _, name in { "Server", "Hourly", "Daily" } do
 		local set = state[name]
 		if set then
@@ -248,9 +258,10 @@ local function rebuild()
 		for _, r in sec.rows do
 			if r.id == "Tutorial" then
 				Style.onTap(refs.KeyTutorial, function()
-					if player:GetAttribute("TutorialTab") == true then
+					local action = tutorialAction()
+					if action then
 						Goals.close()
-						Net.waitFor("TutorialOffer"):FireServer("Restart")
+						Net.waitFor("TutorialOffer"):FireServer(action)
 					end
 				end)
 			elseif r.id == "ClaimGift" then
