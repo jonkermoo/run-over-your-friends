@@ -195,7 +195,7 @@ local function showCard(event: Config.Event, phase: string)
 	local toasts = hud and hud:GetAttribute("Toasts")
 	-- and an end card (client/EventEnd) has the screen while it shows
 	local ending = player.PlayerGui:FindFirstChild("EventEnd")
-	local ended = ending ~= nil and #ending:GetChildren() > 0
+	local ended = ending ~= nil and ending:FindFirstChild("EventEnd") ~= nil
 	if card.obj then
 		card.obj.Visible = not ended
 			and not (HudSpec.cardShares(compact) and typeof(toasts) == "number" and toasts > 0)

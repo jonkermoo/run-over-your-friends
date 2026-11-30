@@ -371,6 +371,9 @@ return table.freeze({
 		CrowdRadius = 35, -- ...standing about within this of the spot...
 		CrowdStay = 18, -- ...for this long before they wander; they gather again every Regather seconds
 		Regather = 20,
+		-- ...unless even those are further than the crowd's radius times RallyOpenAfter: then they stand on the
+		-- ground right at the spot (out of town, where there's no pavement)
+		RallyOpenAfter = 3,
 		RallyNearest = 4, -- a crowd gathered where no pavement is near uses the nearest this many crossings
 		RampFrom = 700, -- "ramp": the nearest jump ramp this close to the player (else a "town" spot)
 		TownFrom = table.freeze({ 120, 400 }), -- "town": a downtown crossing this far from the player

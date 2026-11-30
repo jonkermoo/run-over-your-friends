@@ -939,6 +939,8 @@ local stampede = false
 -- crowds gathered for an event or the tutorial (CrowdService.rally): people there are built as if a player
 -- stood by, while it lasts
 local rallies: { { at: Vector3, untilT: number } } = {}
+local rallyParams = RaycastParams.new()
+rallyParams.FilterType = Enum.RaycastFilterType.Include
 
 -- Gather up to `count` of the spare people (the stampede's extras) on the sidewalks within `radius` studs of
 -- `at`: they stand about there for `stay` seconds, then wander, and are put away `keep` seconds after the
@@ -964,16 +966,34 @@ function CrowdService.rally(
 		end
 		table.insert(byDist, { id = id, d = d })
 	end
-	if #near == 0 then
+	-- no pavement near (out of town): they stand on the ground right there instead
+	local open = #near == 0
+	if open then
 		table.sort(byDist, function(a, b)
 			return a.d < b.d
 		end)
-		for k = 1, math.min(EventConfig.Spot.RallyNearest, #byDist) do
-			table.insert(near, byDist[k].id)
+		open = byDist[1] == nil or byDist[1].d > radius * EventConfig.Spot.RallyOpenAfter
+		if not open then
+			for k = 1, math.min(EventConfig.Spot.RallyNearest, #byDist) do
+				table.insert(near, byDist[k].id)
+			end
 		end
 	end
-	if #near == 0 then
-		return 0
+	local map = workspace:FindFirstChild("Map")
+	local function openSpot(): Vector3
+		local x, z = at.X + rand(-radius, radius) * 0.6, at.Z + rand(-radius, radius) * 0.6
+		if map then
+			rallyParams.FilterDescendantsInstances = { map }
+			local hit = workspace:Raycast(
+				Vector3.new(x, at.Y + 60, z),
+				Vector3.new(0, -160, 0),
+				rallyParams
+			)
+			if hit then
+				return hit.Position
+			end
+		end
+		return Vector3.new(x, at.Y, z)
 	end
 	local now = os.clock()
 	-- the free ones first: put away, then out but not gathered anywhere
@@ -997,7 +1017,7 @@ function CrowdService.rally(
 			deactivate(p)
 		end
 		releaseSpot(p)
-		p.pos = nodePos(near[random:NextInteger(1, #near)])
+		p.pos = if open then openSpot() else nodePos(near[random:NextInteger(1, #near)])
 		p.route, p.routeAt, p.step = {}, {}, 1
 		p.at, p.goingTo, p.goingSpot, p.spotPath = nil, nil, nil, nil
 		p.mode, p.untilT = "idle", now + stay
