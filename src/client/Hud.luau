@@ -1039,16 +1039,22 @@ function Hud.start()
 			task.wait(0.2)
 		end
 		task.wait(Onboarding.GarageFallback)
-		if
-			OnboardingRules.garageFallback(
-				player:GetAttribute("Tutorial"),
-				player:GetAttribute("TutorialOffer"),
-				Drive.state.driving,
-				Style.covered(true),
-				Onboarding
-			)
-		then
-			Garage.open()
+		-- once, as soon as it applies (the offer card may still be up, then get a yes), for a while
+		local untilAt = os.clock() + Onboarding.GarageFallbackFor
+		while os.clock() < untilAt and not Drive.state.driving do
+			if
+				OnboardingRules.garageFallback(
+					player:GetAttribute("Tutorial"),
+					player:GetAttribute("TutorialOffer"),
+					Drive.state.driving,
+					Style.covered(true),
+					Onboarding
+				)
+			then
+				Garage.open()
+				return
+			end
+			task.wait(0.5)
 		end
 	end)
 end

@@ -62,7 +62,11 @@ return table.freeze({
 	AutoSpawnDelay = 1, -- seconds after the character and data are ready, so the character has landed
 	AutoSpawnTries = 5, -- a spawn can fail (character not ready, blocked spot): tries this many times
 	AutoSpawnRetry = 2, -- seconds between tries
-	GarageFallback = 12, -- seconds after the data loads: still not in a car, the client opens the garage
+	-- seconds after the data loads: still not in a car in a started tutorial's first step, the client opens the
+	-- garage (Rules/Onboarding.garageFallback)...
+	GarageFallback = 12,
+	-- ...and keeps looking this long after that (the offer may still be up, then answered yes), opening it once
+	GarageFallbackFor = 90,
 	HitsGoal = 3,
 	HitsReward = 125,
 	SmashGoal = 5, -- building pieces
