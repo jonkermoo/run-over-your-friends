@@ -52,6 +52,7 @@ local function grant(player: Player, name: string, bought: boolean?)
 			if not profile.roadsterPassPaid then
 				profile.roadsterPassPaid = true
 				profile.money += Economy.RoadsterPassMoney
+				Data.earned(player, "Pass", Economy.RoadsterPassMoney, true)
 				Analytics.source(
 					player,
 					Economy.RoadsterPassMoney,

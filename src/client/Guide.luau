@@ -409,6 +409,21 @@ Guide.celebrate = celebrate -- client/NewRide's cheer after the turntable
 -- (a ray to them hits nothing of the map, so never someone inside a building or behind a wall). Looked for a
 -- few times a second, not every frame.
 local hitTarget = { at = 0, part = nil :: BasePart? }
+
+-- nobody to hit for a moment: ask for a crowd ahead (at most one ask per Gap; the server checks it too)
+local crowdAsk = { since = 0, seen = -math.huge, last = -math.huge }
+local function askCrowd()
+	local now = os.clock()
+	if now - crowdAsk.seen > 1 then
+		crowdAsk.since = now -- a new stretch with nobody in sight
+	end
+	crowdAsk.seen = now
+	local H = Onboarding.HitCrowd
+	if now - crowdAsk.since >= H.After and now - crowdAsk.last >= H.Gap then
+		crowdAsk.last = now
+		Net.waitFor("TutorialCrowd"):FireServer()
+	end
+end
 local function nearestPedestrian(from: Vector3): BasePart?
 	local now = os.clock()
 	local kept = hitTarget.part
@@ -862,9 +877,11 @@ local function update()
 			say(hintText, "Spawn your car from the GARAGE")
 			hintText.Visible = stuck
 		elseif nobody then
-			-- nobody in sight: the arrow never points through a wall, so say where people are
+			-- nobody in sight: the arrow never points through a wall, so say where people are, and ask for a
+			-- few to gather on the road ahead (server/Onboarding, Config/Onboarding HitCrowd)
 			say(hintText, "Drive along the road: people walk on the pavements")
 			hintText.Visible = true
+			askCrowd()
 		elseif stuck or count == 0 then
 			-- you start in the car: how to drive shows from the start until the first hit
 			say(

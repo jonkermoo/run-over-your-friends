@@ -33,7 +33,8 @@ local NpcService = {}
 local CFG = World.Npc
 
 local folder = CrowdService.folder
-local knockListeners: { (Player, number) -> () } = {}
+local knockListeners: { (Player, number, number) -> () } = {}
+local giantPayListeners: { (Player, string, number) -> () } = {}
 local launchListeners: { (Player, number) -> () } = {}
 local combos: { [Player]: { count: number, last: number } } = {}
 local lastCall: { [Player]: { [string]: number } } = {}
@@ -263,19 +264,17 @@ function NpcService.knock(
 			pay *= Economy.RookieMultiplier
 		end
 		Data.addMoney(player, pay)
-		local text: string | Loc.Msg = "+$" .. tostring(math.floor(pay + 0.5))
-		if combo.count > 1 then
-			text = Loc.msg("HitCombo", {
-				pay = math.floor(pay + 0.5),
-				mult = string.format(
-					"%.1f",
-					Impact.comboMultiplier(combo.count, Economy.ComboStep, Economy.ComboMax)
-				),
-			})
-		end
-		Net.remote("Popup"):FireClient(player, text, "money")
+		-- the hitter's screen floats the "+$" where they were hit and runs the combo meter (client/Fx)
+		Net.remote("Fx"):FireClient(
+			player,
+			"Paid",
+			if root then root.Position else npc:GetPivot().Position,
+			math.floor(pay + 0.5),
+			combo.count,
+			player.UserId
+		)
 		for _, listener in knockListeners do
-			task.spawn(listener, player, combo.count)
+			task.spawn(listener, player, combo.count, pay)
 		end
 		-- how far they flew, for the launch goals
 		if root then
@@ -560,12 +559,20 @@ local function onHit(player: Player, npc: unknown, velocity: unknown)
 				* SocialService.multiplier(player)
 		)
 		Data.addMoney(player, pay)
+		Data.earned(player, "Giant", pay, true)
+		for _, listener in giantPayListeners do
+			task.spawn(listener, player, "Hit", pay)
+		end
 		Net.remote("Popup"):FireClient(player, Loc.msg("GiantHitPay", { pay = pay }), "big")
 		Net.remote("Fx"):FireAllClients("Hit", root.Position, 1, 0, player.UserId)
 		return
 	end
 	if typeof(giantHp) == "number" then
 		Data.addMoney(player, EventConfig.GiantToppleBonus)
+		Data.earned(player, "Giant", EventConfig.GiantToppleBonus, false)
+		for _, listener in giantPayListeners do
+			task.spawn(listener, player, "Topple", EventConfig.GiantToppleBonus)
+		end
 		Analytics.custom(player, "GiantToppled")
 		for _, everyone in Players:GetPlayers() do
 			Net.remote("Celebrate"):FireClient(
@@ -739,9 +746,14 @@ local function onFeature(player: Player, feature: unknown, aim: unknown)
 	end
 end
 
--- called with the player and their combo count whenever they knock an NPC down for money
-function NpcService.onKnock(listener: (Player, number) -> ())
+-- called with the player, their combo count and the money paid whenever they knock an NPC down for money
+function NpcService.onKnock(listener: (Player, number, number) -> ())
 	table.insert(knockListeners, listener)
+end
+
+-- called with the player, "Hit" or "Topple" and the money whenever the giant pays them (the event's end card)
+function NpcService.onGiantPay(listener: (Player, string, number) -> ())
+	table.insert(giantPayListeners, listener)
 end
 
 -- called with the player and how far (studs, flat) the NPC flew, ~3 s after the hit

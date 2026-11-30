@@ -106,6 +106,7 @@ function QuestService.event(player: Player, kind: string, amount: number)
 	end
 	if paid > 0 then
 		profile.money += paid -- not Data.addMoney: rewards don't count toward "Earn" goals
+		Data.earned(player, "Goal", paid, true)
 		Data.changed(player)
 	end
 	dirty[player] = true

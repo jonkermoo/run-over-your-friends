@@ -443,7 +443,8 @@ local function onHit(player: Player, id: unknown, velocity: unknown)
 	pay *= Passes.moneyMultiplier(player)
 	Data.addMoney(player, pay)
 	MasteryService.add(player, "Traffic")
-	Net.remote("Popup"):FireClient(player, `+${math.floor(pay + 0.5)}  WRECKED!`, "money")
+	-- the hitter's screen floats "+$ WRECKED!" over the wreck (client/Fx)
+	Net.remote("Fx"):FireClient(player, "Wreck", pos, math.floor(pay + 0.5), 0, player.UserId)
 	Net.remote("Fx"):FireAllClients("Break", pos, 14, 9, player.UserId)
 end
 

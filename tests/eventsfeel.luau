@@ -1,0 +1,126 @@
+--!strict
+-- Events findable and near players (Rules/Events near, joinOrder, starterDue, addLine; Config/Events), called
+-- from tests/run.
+
+local Config = require("../src/shared/Config/Events")
+local Earnings = require("../src/shared/Config/Earnings")
+local Net = require("../src/shared/Net")
+local Onboarding = require("../src/shared/Config/Onboarding")
+local Rules = require("../src/shared/Rules/Events")
+
+return function(check: (string, boolean) -> ())
+	-- every event says where it happens and has a word for the finder's plate
+	do
+		local ok = true
+		for _, e in Config.List do
+			local where = e.where
+			ok = ok
+				and (where == "giant" or where == "prop" or where == "crowd" or where == "ramp" or where == "town")
+				and type(e.mark) == "string"
+				and #e.mark > 0
+				and #e.mark <= 8
+				and (where ~= "crowd" or (e.crowd or 0) > 0)
+		end
+		check("events: each has a spot kind, a plate word and (crowds) a crowd size", ok)
+	end
+	check(
+		"events: the island's distances (cash drop and truck start within 600 studs)",
+		Config.CashDrop.From[2] <= 600
+			and Config.StartFrom[2] <= 600
+			and Config.Spot.GiantFrom[2] <= 600
+	)
+	check(
+		"events: JOIN lands a fair way off and hides once you're there",
+		Config.Join.Min >= 100
+			and Config.Join.Max > Config.Join.Min
+			and Config.Join.HideWithin >= Config.Join.Max
+	)
+	check(
+		"events: new remotes named in Net",
+		Net.Messages.JoinEvent ~= nil
+			and Net.Messages.EventResult ~= nil
+			and Net.Messages.Earned ~= nil
+			and Net.Messages.TutorialCrowd ~= nil
+	)
+	do
+		local ok = true
+		for _, key in Config.Starter.Keys do
+			local found = false
+			for _, e in Config.List do
+				found = found or (e.key == key and e.contest == nil)
+			end
+			ok = ok and found
+		end
+		check("events: a new player's first events are real, easy (no contest) ones", ok)
+	end
+	check(
+		"events: the first event comes in a new player's first 3-5 minutes",
+		Config.Starter.After >= 120
+			and Config.Starter.Before <= 300
+			and Config.Starter.After < Config.Starter.Before
+	)
+
+	-- near: inside the band when it can be, else the one nearest the band
+	local pts = { { x = 50, z = 0 }, { x = 300, z = 0 }, { x = 0, z = 900 } }
+	check("events: near picks inside the band", Rules.near(pts, 0, 0, 200, 400, 0.5) == 2)
+	check(
+		"events: near falls back to the nearest the band",
+		Rules.near(pts, 0, 0, 1000, 1100, 0.5) == 3
+	)
+	check("events: near of nothing", Rules.near({}, 0, 0, 1, 2, 0.5) == nil)
+
+	-- JOIN: the band first (middle first), then further out, closer than Min only last
+	local order = Rules.joinOrder({
+		{ x = 20, z = 0 },
+		{ x = 400, z = 0 },
+		{ x = 200, z = 0 },
+		{ x = 150, z = 0 },
+	}, 0, 0, 140, 260)
+	check(
+		"events: JOIN order (band by middle, then outer, inner last)",
+		order[1] == 3 and order[2] == 4 and order[3] == 2 and order[4] == 1
+	)
+
+	local S = Config.Starter
+	check("events: starter due in the window", Rules.starterDue(200, S.After + 1, false, S))
+	check("events: starter not twice", not Rules.starterDue(200, S.After + 1, true, S))
+	check("events: starter not too early", not Rules.starterDue(10, S.After - 1, false, S))
+	check(
+		"events: starter not for an old player",
+		not Rules.starterDue(S.NewSeconds + 500, S.After + 1, false, S)
+	)
+
+	local lines: { Rules.Line } = {}
+	Rules.addLine(lines, "TRUCK HITS", 450)
+	Rules.addLine(lines, "JACKPOT", 4000)
+	Rules.addLine(lines, "TRUCK HITS", 450)
+	check(
+		"events: payout lines add up by label",
+		#lines == 2
+			and lines[1].amount == 900
+			and lines[1].count == 2
+			and Rules.total(lines) == 4900
+	)
+
+	-- every reason money is named for has a label
+	for _, key in
+		{
+			"Gift",
+			"Streak",
+			"Goal",
+			"Challenge",
+			"ServerGoal",
+			"Tutorial",
+			"Event",
+			"CashDrop",
+			"Truck",
+			"Giant",
+		}
+	do
+		check("earnings: a label for " .. key, type(Earnings.Labels[key]) == "string")
+	end
+	check(
+		"tutorial: the HIT crowd is small and ahead",
+		Onboarding.HitCrowd.Count <= 10 and Onboarding.HitCrowd.Ahead > 0
+	)
+end

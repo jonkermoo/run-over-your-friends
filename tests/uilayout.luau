@@ -100,7 +100,9 @@ local function hud(
 	touch: boolean,
 	right: HudSpec.Right,
 	extra: { Kit.Node }?,
-	scale: number?
+	scale: number?,
+	below: number?,
+	noToasts: boolean?
 ): { Kit.Node }
 	local items = table.clone(MENU)
 	if touch then
@@ -114,8 +116,8 @@ local function hud(
 		HudSpec.rightFold(touch, scale),
 		HudSpec.speed(touch),
 	}
-	local top = HudSpec.toastTop(touch, scale)
-	local toasts = true
+	local top = HudSpec.toastTop(touch, scale, below)
+	local toasts = not noToasts
 	for i, t in
 		{
 			{ "boom", "YOU LAUNCHED BUILDERMAN1234 300 STUDS", nil },
@@ -437,24 +439,30 @@ return function(check: (string, boolean) -> ())
 	---------------------------------------------------------------- the event sign and its title
 
 	local function signNodes(
-		sign: HudSpec.Sign,
+		sign: HudSpec.Sign & { rule: string? },
 		touch: boolean,
 		w: number,
 		scale: number,
 		chip: boolean
-	): { Kit.Node }
+	): ({ Kit.Node }, number)
 		local compact = HudSpec.signCompact(touch, w)
 		local node = if chip then HudSpec.signChip(sign, compact) else HudSpec.sign(sign, compact)
 		node.y = HudSpec.signTop(compact, scale)
 		local out = { Kit.anchor(node, 0.5, 0) }
-		if not compact and sign.phase == "live" then
-			for _, n in
-				HudSpec.standings("1ST ABCDEFGHIJKLMNOPQRST 2,310 PIECES", "YOU: 12TH OF 30", scale)
-			do
-				table.insert(out, n)
-			end
+		local bottom = 0
+		if sign.phase == "live" and not chip then
+			-- the card under it, with the longest words: the rule, JOIN and a contest's lines
+			local card, cardBottom = HudSpec.eventCard({
+				rule = string.upper(sign.rule or ""),
+				away = "12,345M AWAY",
+				join = "UNIRSE",
+				leader = "1ST ABCDEFGHIJKLMNOPQRST 2,310 PIECES",
+				you = "YOU: 12TH OF 30",
+			}, compact, scale, w, touch, w * LayoutConfig.ThumbZoneWidth)
+			bottom = cardBottom
+			table.insert(out, card)
 		end
-		return out
+		return out, bottom
 	end
 	for _, case in
 		{
@@ -481,16 +489,21 @@ return function(check: (string, boolean) -> ())
 				{
 					{ phase = "quiet", title = title, time = "IN 12:40" },
 					{ phase = "warn", title = title, time = "SOON 0:45" },
-					{ phase = "live", title = title, time = "12:41" },
+					{ phase = "live", title = title, time = "12:41", rule = e.text },
 				}
 			do
 				for _, chip in { false, true } do
+					local extra, below = signNodes(sign, touch, w, scale, chip)
+					-- a compact sign's card and the toasts share one place, never both at once
+					local shares = below > 0 and HudSpec.cardShares(HudSpec.signCompact(touch, w))
 					local nodes = hud(
 						screen,
 						touch,
 						rightModel(touch, room, i),
-						signNodes(sign, touch, w, scale, chip),
-						scale
+						extra,
+						scale,
+						if shares then nil else below,
+						shares
 					)
 					local found = Check.run(nodes, screen)
 					if #found > 0 then
@@ -853,22 +866,25 @@ return function(check: (string, boolean) -> ())
 			no = "SEGUIR MANEJANDO",
 		})
 	)
-	for count = 1, 3 do
+	for count = 0, 3 do
 		local top = {}
-		for _ = 1, count do
-			table.insert(
-				top,
-				{ name = "WWWWWWWWWWWWWWWW", score = "123,456 GOLPES", prize = "+$25,000" }
-			)
+		for k = 1, count do
+			table.insert(top, { left = k .. "ST  WWWWWWWWWWWWWWWWWWWW", right = "123,456 GOLPES" })
+		end
+		local pay = {}
+		for _ = 1, PopSpec.EndLines do
+			table.insert(pay, { left = "BATIDAS NO CARRO-FORTE x12", right = "+$125,000" })
 		end
 		sheet(
-			"pop: podium of " .. count,
-			PopSpec.podium({
+			"pop: event end with a top " .. count,
+			PopSpec.eventEnd({
 				title = "RESULTADOS: DEMOLITION DERBY",
-				places = { "1ST", "2ND", "3RD" },
+				headline = "¡QUEDASTE 12TH DE 40!",
 				top = top,
-				you = "VOCÊ: 12TH  (1,234,567 BATIDAS)  +$25,000",
-				youColor = "y",
+				lines = pay,
+				total = "+$1,250,000",
+				totalLabel = "TOTAL",
+				next = "PRÓXIMO: CAMINHÃO CHEFÃO EM 12:31",
 				nice = "¡GENIAL!",
 			})
 		)

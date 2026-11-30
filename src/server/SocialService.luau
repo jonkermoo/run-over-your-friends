@@ -124,6 +124,7 @@ local function grant(player: Player, amount: number, text: Loc.Msg)
 		return
 	end
 	profile.money += amount -- not Data.addMoney: rewards don't count toward "Earn" goals
+	Data.earned(player, "Friends", amount, true)
 	Data.changed(player)
 	Analytics.source(player, amount, Enum.AnalyticsEconomyTransactionType.TimedReward, "Invite")
 	Net.remote("Popup"):FireClient(player, text, "social")

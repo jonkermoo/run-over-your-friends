@@ -48,6 +48,7 @@ local function claim(player: Player)
 		)
 	else
 		profile.money += cash -- not Data.addMoney: rewards don't count toward "Earn" goals
+		Data.earned(player, "Gift", cash, true)
 		Analytics.source(
 			player,
 			cash,

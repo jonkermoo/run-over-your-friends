@@ -52,6 +52,15 @@ function HudSpec.cashText(n: number, cols: number): string
 	return "$" .. string.rep("9", cols - 1)
 end
 
+-- a line naming why the cash went up (client/Hud), k-th from the newest: right of the number on a computer
+-- (the menu is under it), under it on a touch screen (the menu is beside it). Inside the cash group.
+function HudSpec.cashTagAt(touch: boolean, k: number): (number, number)
+	if touch then
+		return 0, 39 + k * 18
+	end
+	return 45 + HudSpec.CashCols.desk * 30 + 15, 3 + k * 18
+end
+
 -- the cash: a coin and the number
 function HudSpec.cash(text: string, touch: boolean, scale: number?): Node
 	local size = if touch then 24 else 30
@@ -645,8 +654,10 @@ HudSpec.ToastPitch = 72
 
 -- toasts stack down from here, the newest on top; x is the screen's middle. On a touch screen that is just
 -- under the menu row, above the thumbstick's area.
-function HudSpec.toastTop(touch: boolean, scale: number?): number
-	return (if touch then 135 else 177) + HudSpec.topShift(touch, scale)
+function HudSpec.toastTop(touch: boolean, scale: number?, below: number?): number
+	local top = (if touch then 135 else 177) + HudSpec.topShift(touch, scale)
+	-- under the event card when one shows (HudSpec.eventCard's bottom)
+	return if below and below > 0 then math.max(top, Kit.snap(below + 9)) else top
 end
 
 -- the widest a touch screen's toast may be: the room between the right column and its mirror on the left
@@ -795,21 +806,126 @@ function HudSpec.signChip(sign: Sign, touch: boolean): Node
 	)
 end
 
--- a contest's standings under the sign on a computer: the leader, then your place (one centred line each)
-function HudSpec.standings(leader: string, you: string, scale: number?): { Node }
-	local y = HudSpec.signTop(false, scale) + 60
-	return {
-		Kit.anchor(
-			Kit.text(-240, y + 18, 480, 12, leader, { al = "c", name = "Leader", raw = true }),
-			0.5,
-			0
-		),
-		Kit.anchor(
-			Kit.text(-240, y + 36, 480, 12, you, { al = "c", name = "You", raw = true }),
-			0.5,
-			0
-		),
+-- The event card under the live event's sign: what to do (the rule), how far it is, JOIN (a free teleport near
+-- it; left out when you're there already), and during a contest the leader and your place. On a compact sign
+-- it sits under Roblox's top bar, narrower, the standings on one line. Returns the card and its height.
+export type Card = {
+	rule: string,
+	away: string, -- "240M AWAY" ("" hides it)
+	join: string?, -- the key's word; nil: no key
+	leader: string?, -- contest lines (nil: not a contest)
+	you: string?,
+}
+
+-- With a compact sign (a phone, a narrow window) there's no room for the card and the toasts together: they
+-- share one place, the card standing aside while a toast shows. On a touch screen that place is the toasts'
+-- own, under the menu row.
+function HudSpec.cardShares(compact: boolean): boolean
+	return compact
+end
+
+function HudSpec.eventCard(
+	c: Card,
+	compact: boolean,
+	scale: number?,
+	screenW: number?,
+	touch: boolean?,
+	leftClear: number? -- a touch screen: layout px from the left the card keeps right of (the thumbstick's area)
+): (Node, number)
+	local w = if compact then HudSpec.SignWidth.compact else HudSpec.SignWidth.desk
+	local rightX: number? = nil -- a touch screen: the card's right edge, left of the right column
+	if touch and screenW then
+		rightX = screenW + HudSpec.rightOrigin(true, scale) - 12
+		w = math.min(w, Kit.snap((rightX :: number) - (leftClear or 0) - 12))
+	end
+	-- never into the HUD's columns: the right column, and on a computer the menu's names
+	if screenW and not touch then
+		local rx = HudSpec.rightOrigin(compact, scale)
+		local half = screenW / 2 + rx - 12
+		if not compact then
+			half = math.min(half, screenW / 2 - (HudSpec.menuOrigin(false, scale) + 288 + 12))
+		end
+		w = math.min(w, math.floor(half / 3) * 6)
+	end
+	local top = if touch
+		then HudSpec.toastTop(true, scale)
+		else HudSpec.signTop(compact, scale) + (if compact then 48 else 60) + 6
+	local textW = w - 36
+	local function lines(text: string, most: number): number
+		return math.clamp(#Kit.wrap(text, Kit.cols(textW, 12)), 1, most)
+	end
+	local ruleLines = lines(c.rule, if touch then 4 else 3)
+	local kids: { Node } = {
+		Kit.text(18, 15, textW, 12, c.rule, { lines = ruleLines, name = "Rule", raw = true }),
 	}
+	local y = 15 + Kit.textHeight(12, ruleLines) + 9
+	-- the way and JOIN on one row
+	local keyW = if c.join then math.max(84, Kit.snap(Kit.len(c.join) * 12 + 30)) else 0
+	local rowH = if c.join then 42 else 12
+	local awayW = textW - (if c.join then keyW + 12 else 0)
+	-- beside the key it may take two lines (a narrow phone)
+	local awayLines = if c.join then math.clamp(#Kit.wrap(c.away, Kit.cols(awayW, 12)), 1, 2) else 1
+	table.insert(
+		kids,
+		Kit.text(18, y + Kit.snap((rowH - Kit.textHeight(12, awayLines)) / 2), awayW, 12, c.away, {
+			c = "y",
+			lines = awayLines,
+			name = "Away",
+			raw = true,
+		})
+	)
+	if c.join then
+		table.insert(
+			kids,
+			Kit.key(w - 18 - keyW, y, keyW, 42, "g", c.join, { s = 12, name = "Join" })
+		)
+	end
+	y += rowH + 9
+	if c.leader and touch then
+		-- a touch screen keeps it short: your place only
+		table.insert(
+			kids,
+			Kit.text(18, y, textW, 12, c.you or "", { c = "y", name = "You", raw = true })
+		)
+		y += 21
+	elseif c.leader then
+		local leadLines = lines(c.leader, 2)
+		table.insert(
+			kids,
+			Kit.text(18, y, textW, 12, c.leader, { lines = leadLines, name = "Leader", raw = true })
+		)
+		y += Kit.textHeight(12, leadLines) + 9
+		table.insert(
+			kids,
+			Kit.text(18, y, textW, 12, c.you or "", { c = "y", name = "You", raw = true })
+		)
+		y += 21
+	end
+	local h = Kit.snap(y + 6)
+	if rightX and screenW then
+		-- clear of the thumbstick: against the right column rather than in the middle
+		local x = Kit.snap(rightX - w - screenW)
+		return Kit.anchor(Kit.panel(x, top, w, h, kids, { name = "EventCard" }), 1, 0), top + h
+	end
+	return Kit.anchor(Kit.panel(-Kit.snap(w / 2), top, w, h, kids, { name = "EventCard" }), 0.5, 0),
+		top + h
+end
+
+-- the combo meter over the speed: how many hits, the money multiplier, the time left to keep it going, and the
+-- money it has made so far
+function HudSpec.comboMeter(hits: string, mult: string, cash: string, touch: boolean): Node
+	local w = if touch then 240 else 300
+	local h = 51
+	local y = (if touch then -123 else -117) - 12 - h
+	return Kit.anchor(
+		Kit.panel(-Kit.snap(w / 2), y, w, h, {
+			Kit.text(12, 9, w - 24, 12, hits, { name = "Hits", raw = true }),
+			Kit.text(12, 9, w - 24, 12, mult, { c = "o", al = "r", name = "Mult", raw = true }),
+			Kit.bar(12, 27, w - 24, 15, 100, "o", cash, { name = "Left" }),
+		}, { name = "ComboMeter" }),
+		0.5,
+		1
+	)
 end
 
 -- The title when an event starts: its name in big orange letters and what to do under it, mid-screen (measured

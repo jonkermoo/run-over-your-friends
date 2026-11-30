@@ -149,4 +149,108 @@ function Events.knockOffset(
 	return vx * air * keep, 0, vz * air * keep, 1
 end
 
+---------------------------------------------------------------- where an event happens, JOIN, the end card
+
+export type Spot = { x: number, z: number }
+
+-- Of `points`, one min-max studs from (ax, az) on the ground, picked by `roll` (0-1). When none is that far,
+-- the one nearest the band. nil only for an empty list.
+function Events.near(
+	points: { Spot },
+	ax: number,
+	az: number,
+	min: number,
+	max: number,
+	roll: number
+): number?
+	local fits: { number } = {}
+	local best, bestOff = nil, math.huge
+	for i, p in points do
+		local d = math.sqrt((p.x - ax) ^ 2 + (p.z - az) ^ 2)
+		if d >= min and d <= max then
+			table.insert(fits, i)
+		else
+			local off = if d < min then min - d else d - max
+			if off < bestOff then
+				best, bestOff = i, off
+			end
+		end
+	end
+	if #fits > 0 then
+		return fits[math.clamp(math.floor(roll * #fits) + 1, 1, #fits)]
+	end
+	return best
+end
+
+-- JOIN's landing spots, best first: the points min-max studs from the event's spot (sx, sz), nearest the
+-- band's middle first, then the rest further than min, nearest first. Never one closer than min (a landing on
+-- top of the truck or in the crowd isn't fair), unless nothing else is left.
+function Events.joinOrder(
+	points: { Spot },
+	sx: number,
+	sz: number,
+	min: number,
+	max: number
+): { number }
+	local mid = (min + max) / 2
+	local inBand, outer, inner = {}, {}, {}
+	local dist: { [number]: number } = {}
+	for i, p in points do
+		local d = math.sqrt((p.x - sx) ^ 2 + (p.z - sz) ^ 2)
+		dist[i] = d
+		if d >= min and d <= max then
+			table.insert(inBand, i)
+		elseif d > max then
+			table.insert(outer, i)
+		else
+			table.insert(inner, i)
+		end
+	end
+	table.sort(inBand, function(a, b)
+		return math.abs(dist[a] - mid) < math.abs(dist[b] - mid)
+	end)
+	table.sort(outer, function(a, b)
+		return dist[a] < dist[b]
+	end)
+	table.sort(inner, function(a, b)
+		return dist[a] > dist[b]
+	end)
+	local out = inBand
+	for _, i in outer do
+		table.insert(out, i)
+	end
+	for _, i in inner do
+		table.insert(out, i)
+	end
+	return out
+end
+
+export type Starter = { After: number, Before: number, NewSeconds: number }
+-- is a new player's first event due? played: seconds played in all sessions (this one included); here: seconds
+-- in this session; done: they've had one (or one was live or close) this session
+function Events.starterDue(played: number, here: number, done: boolean, c: Starter): boolean
+	return not done and played - here < c.NewSeconds and here >= c.After and here <= c.Before
+end
+
+-- the end card's payout lines: each label once, its amounts added and counted, in the order first paid
+export type Line = { label: string, amount: number, count: number }
+function Events.addLine(lines: { Line }, label: string, amount: number)
+	for _, l in lines do
+		if l.label == label then
+			l.amount += amount
+			l.count += 1
+			return
+		end
+	end
+	table.insert(lines, { label = label, amount = amount, count = 1 })
+end
+
+function Events.total(lines: { Line }): number
+	local t = 0
+	for _, l in lines do
+		t += l.amount
+	end
+	return t
+end
+
 return Events

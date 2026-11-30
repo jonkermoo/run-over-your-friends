@@ -20,6 +20,12 @@ export type Event = {
 	tier: number, -- index into Tiers
 	duration: number?, -- seconds; else its tier's
 	contest: Contest?,
+	-- where it happens, for the finder's beacon and arrow and the JOIN button (server/EventService.spot):
+	-- "giant" (the giant), "prop" (the truck or the crate), "crowd" (a crowd gathered near players, `crowd`
+	-- people), "ramp" (the jump ramp nearest a player), "town" (a downtown crossing near a player)
+	where: "giant" | "prop" | "crowd" | "ramp" | "town",
+	crowd: number?,
+	mark: string, -- the finder plate's word
 }
 export type Tier = {
 	key: string,
@@ -77,6 +83,9 @@ return table.freeze({
 			text = "Everything floats. Launches go to the moon.",
 			color = "purple",
 			tier = 1,
+			where = "crowd",
+			crowd = 14,
+			mark = "FLOAT",
 		}),
 		table.freeze({
 			key = "WreckingSpree",
@@ -84,6 +93,8 @@ return table.freeze({
 			text = "Smash the most building pieces. Top 3 win big!",
 			color = "orange",
 			tier = 2,
+			where = "town",
+			mark = "SPREE",
 			contest = table.freeze({ stat = "Breaks", mode = "add", unit = "pieces" }),
 		}),
 		table.freeze({
@@ -92,6 +103,9 @@ return table.freeze({
 			text = "Golden people are worth 10x. Find them!",
 			color = "gold",
 			tier = 1,
+			where = "crowd",
+			crowd = 14,
+			mark = "GOLD",
 		}),
 		table.freeze({
 			key = "FlingFest",
@@ -99,6 +113,9 @@ return table.freeze({
 			text = "Launch someone the farthest. Top 3 win big!",
 			color = "blue",
 			tier = 2,
+			where = "crowd",
+			crowd = 16,
+			mark = "FLING",
 			contest = table.freeze({ stat = "Launch", mode = "max", unit = "studs" }),
 		}),
 		table.freeze({
@@ -107,6 +124,8 @@ return table.freeze({
 			text = "A giant walks downtown. Hit it 5 times to topple it!",
 			color = "red",
 			tier = 3,
+			where = "giant",
+			mark = "GIANT",
 		}),
 		table.freeze({
 			key = "Rampage",
@@ -114,6 +133,9 @@ return table.freeze({
 			text = "Run over the most people. Top 3 win big!",
 			color = "pink",
 			tier = 2,
+			where = "crowd",
+			crowd = 16,
+			mark = "RAMPAGE",
 			contest = table.freeze({ stat = "Hits", mode = "add", unit = "hits" }),
 		}),
 		table.freeze({
@@ -122,6 +144,9 @@ return table.freeze({
 			text = "Crowds flood the streets and every hit pays double.",
 			color = "green",
 			tier = 1,
+			where = "crowd",
+			crowd = 12,
+			mark = "CROWD",
 		}),
 		table.freeze({
 			key = "AirShow",
@@ -129,6 +154,8 @@ return table.freeze({
 			text = "Land the best jump. Top 3 win big!",
 			color = "red",
 			tier = 2,
+			where = "ramp",
+			mark = "RAMP",
 			contest = table.freeze({ stat = "Stunt", mode = "max", unit = "points" }),
 		}),
 		table.freeze({
@@ -137,6 +164,8 @@ return table.freeze({
 			text = "A crate of cash is falling. First car to touch it wins!",
 			color = "green",
 			tier = 1,
+			where = "prop",
+			mark = "CASH",
 		}),
 		table.freeze({
 			key = "MoneyTruck",
@@ -144,6 +173,8 @@ return table.freeze({
 			text = "Ram the armoured truck for cash. Crack it open for the jackpot!",
 			color = "gold",
 			tier = 3,
+			where = "prop",
+			mark = "TRUCK",
 		}),
 		table.freeze({
 			key = "BossTruck",
@@ -151,6 +182,8 @@ return table.freeze({
 			text = "A monster truck runs wild. Wreck it together and split the pot!",
 			color = "red",
 			tier = 3,
+			where = "prop",
+			mark = "BOSS",
 			contest = table.freeze({
 				stat = "Damage",
 				mode = "add",
@@ -210,8 +243,9 @@ return table.freeze({
 	RouteCorner = 32,
 	RouteStraight = 3, -- straight on at a crossing is this many times likelier than each turn
 	RouteAhead = 4, -- crossings kept planned ahead of the vehicle
+	RouteGrowMax = 64, -- crossings added to a route at most in one go (a dead end stops it sooner)
 	-- it starts on a crossing this far from a player picked at random, so everyone has a way to go
-	StartFrom = table.freeze({ 350, 900 }),
+	StartFrom = table.freeze({ 200, 550 }),
 	CrashSpeed = 9, -- m/s: a hit counts at this closing speed, with the hitter driving into it at least this fast
 	CrashReach = 10, -- studs of slack on the server's check, past both vehicles' sizes
 	HitGap = 1, -- seconds between counted hits from one player
@@ -284,7 +318,7 @@ return table.freeze({
 		FallSeconds = 12,
 		FallHeight = 320, -- studs above the street it starts at
 		Radius = 16, -- studs from the crate's middle to a player to claim it
-		From = table.freeze({ 350, 1100 }), -- studs from a player picked at random
+		From = table.freeze({ 180, 450 }), -- studs from a player picked at random (sized for the 2600-radius island)
 		CrateSize = 10, -- studs: the airdrop crate (ServerStorage.EventModels.Airdrop, tools/blender/export_airdrop.py)
 		RingSize = 46, -- the landing ring on the street
 		Mark = "CASH",
@@ -329,4 +363,50 @@ return table.freeze({
 		MinShare = 500, -- anyone who hit it gets at least this
 		Mark = "BOSS",
 	}),
+	-- where a live event happens (server/EventService.spot, the EventSpot attribute): the finder's beacon and
+	-- arrow point there and JOIN lands near it. Picked near a player as the event starts. Studs, seconds.
+	Spot = table.freeze({
+		GiantFrom = table.freeze({ 150, 450 }), -- the giant starts on a road this far from a player picked at random
+		CrowdFrom = table.freeze({ 120, 320 }), -- a "crowd" event's people gather on a road this far from a player...
+		CrowdRadius = 35, -- ...standing about within this of the spot...
+		CrowdStay = 18, -- ...for this long before they wander; they gather again every Regather seconds
+		Regather = 20,
+		RallyNearest = 4, -- a crowd gathered where no pavement is near uses the nearest this many crossings
+		RampFrom = 700, -- "ramp": the nearest jump ramp this close to the player (else a "town" spot)
+		TownFrom = table.freeze({ 120, 400 }), -- "town": a downtown crossing this far from the player
+		SendSeconds = 0.5, -- the EventSpot attribute is refreshed this often (the truck and the giant move)
+	}),
+	-- JOIN (the event card's button, Net JoinEvent, server/TeleportService.toEvent): a free teleport, no
+	-- cooldown, to a road spot Min-Max studs from the live event's spot, facing it; the button hides within
+	-- HideWithin studs. One ask every Gap seconds.
+	-- On the card: OnWay seconds of "ON YOUR WAY..." after a press, a refusal shown for Refused seconds, and an
+	-- answer counts as JOIN's for AnswerWithin seconds after it. Tries: landing spots looked at, at most; Size:
+	-- the room (studs) a player on foot needs.
+	Join = table.freeze({
+		Min = 140,
+		Max = 260,
+		HideWithin = 280,
+		Gap = 3,
+		Clear = 30,
+		OnWay = 2,
+		Refused = 2.5,
+		AnswerWithin = 8,
+		Tries = 40,
+		Size = 6,
+	}),
+	-- a new player's first event (server/EventService): someone with under NewSeconds of play in all, After to
+	-- Before seconds into their session, with nothing live or due, gets one of Keys brought forward (the
+	-- tutorial's event step brings one of these forward too)
+	Starter = table.freeze({
+		After = 150,
+		Before = 300,
+		NewSeconds = 900,
+		Keys = table.freeze({ "Stampede", "GoldenRush" }),
+	}),
+	-- the end card (client/EventEnd): your place, what you earned line by line, and the next event. It stays
+	-- Hold seconds unless closed.
+	Result = table.freeze({ Hold = 9 }),
+	-- the event card under the sign (client/EventBanner, Shared.Ui.HudSpec.eventCard): the rule, the way and
+	-- distance, JOIN and the standings. Layout px.
+	Card = table.freeze({ Width = 480, CompactWidth = 360, Gap = 6 }),
 })

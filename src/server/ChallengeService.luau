@@ -150,6 +150,7 @@ local function openChest(player: Player, set: any)
 	end
 	if prize.cash > 0 then
 		profile.money += prize.cash -- not Data.addMoney: rewards don't count toward "Earn" goals
+		Data.earned(player, "Challenge", prize.cash, true)
 		Analytics.source(
 			player,
 			prize.cash,

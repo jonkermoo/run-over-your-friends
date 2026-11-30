@@ -47,6 +47,11 @@ Net.Messages = table.freeze({
 	-- client -> server: (areaKey: string) teleport to that area (Config/Teleport; server/TeleportService checks
 	-- everything); server -> client: (ok: boolean, reason: string?) the answer (Rules/Teleport.refusal reasons)
 	Teleport = "Teleport",
+	-- (): JOIN on the event card: a free teleport near the live event (server/TeleportService.toEvent, no
+	-- cooldown); answered on Teleport (ok, reason)
+	JoinEvent = "JoinEvent",
+	-- (): the tutorial's HIT step sees nobody to hit: gather a few people on the road ahead (server/Onboarding)
+	TutorialCrowd = "TutorialCrowd",
 	-- server -> client
 	-- (spots: { number }, leader: number, eventX: number?, eventZ: number?): every player's spot packed by
 	-- Rules/CityMap.pack, the live contest's leader (user id, 0 = none) and the live event's spot (the giant)
@@ -60,7 +65,10 @@ Net.Messages = table.freeze({
 	Mastery = "Mastery", -- (vehicleId, points: number, total: number, level: number?): points just earned in that car; level when it went up
 	Celebrate = "Celebrate", -- (title: string, subtitle: string): confetti moment
 	Goals = "Goals", -- (state: { Hourly: Set, Daily: Set }): the player's current goal sets
-	Fx = "Fx", -- (kind: "Hit" | "Land" | "Break" | "Dodge" | "Honk", position: Vector3, a: number, b: number, userId: number)
+	-- (kind: "Hit" | "Land" | "Break" | "Dodge" | "Honk" | "Paid" | "Wreck", position: Vector3, a: number, b: number,
+	-- userId: number). "Paid"/"Wreck" go to the hitter only: a = the money, b = the combo count (client/Fx
+	-- floats it at the hit and feeds the combo meter)
+	Fx = "Fx",
 	-- (bursts: { Burst }, at: Vector3, push: Vector3): parts broken by one hit, each { cf, size, color, material,
 	-- transparency, shape, part, na, nb, fly } (src/client/Crumble); every screen throws their bricks itself
 	Crumble = "Crumble",
@@ -73,9 +81,14 @@ Net.Messages = table.freeze({
 	-- Weekly: number }, day: number }, now: number): this player's challenges (Rules/Challenges view)
 	Challenges = "Challenges",
 	ChestPrize = "ChestPrize", -- (set: string, cash: number, paint: string): what the chest just opened held ("" = no paint)
-	-- ({ title: string, unit: string, top: { { id: number, name: string, score: number, prize: number } }, place: number,
-	-- score: number, prize: number }): a contest just ended; place 0 when you didn't take part
-	Podium = "Podium",
+	-- ({ key: string, title: string, place: number, count: number, top: { { name: string, score: number } },
+	-- unit: string, lines: { { label: string, amount: number, count: number } }, total: number,
+	-- nextKey: string?, nextAt: number? }): an event you took part in just ended (client/EventEnd); place 0
+	-- when it had no standings
+	EventResult = "EventResult",
+	-- (source: string, amount: number): money just paid for this reason (Config/Earnings): the cash counter
+	-- names it (client/Hud)
+	Earned = "Earned",
 })
 
 export type MessageName =
@@ -115,7 +128,6 @@ export type MessageName =
 	| "Daily"
 	| "SetMusic"
 	| "SetRideMode"
-	| "Podium"
 	| "ServerGoal"
 	| "Track"
 	| "OpenChest"
@@ -127,6 +139,10 @@ export type MessageName =
 	| "MapOpen"
 	| "MapDots"
 	| "Teleport"
+	| "JoinEvent"
+	| "TutorialCrowd"
+	| "EventResult"
+	| "Earned"
 
 -- Roblox services are fetched lazily so the name table above stays testable in Lune.
 function Net.remote(name: MessageName): RemoteEvent

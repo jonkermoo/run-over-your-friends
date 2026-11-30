@@ -40,7 +40,6 @@ return table.freeze({
 	CheerHold = 3.4, -- a cheer (tutorial step, SERVER GOAL, SO CLOSE, contest winners): seconds it stays up
 	NewRideHold = 4, -- a new car's moment stays up this long unless NICE! is pressed (client/NewRide)
 	NewRideTurn = 1.6, -- seconds for one full turn
-	PodiumHold = 4, -- the contest podium stays up this long (client/Podium)
 	CashBigGain = 500, -- a gain this big makes the cash box bump harder, flash white and throw coins
 	CashSparks = 8, -- coins and bills it throws
 	SlamFrom = 1.8, -- a shout slams in from this scale

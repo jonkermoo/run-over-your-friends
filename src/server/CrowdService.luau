@@ -54,6 +54,7 @@ export type Person = {
 	golden: boolean,
 	giant: boolean,
 	extra: boolean,
+	rallyUntil: number, -- an extra gathered somewhere (CrowdService.rally) stays out until then
 	lastPaid: { [Player]: number },
 	checkAt: number,
 	checkPos: Vector3,
@@ -436,6 +437,7 @@ local function newPerson(
 		golden = false,
 		giant = false,
 		extra = false,
+		rallyUntil = 0,
 		lastPaid = {},
 		checkAt = 0,
 		checkPos = Vector3.zero,
@@ -934,14 +936,95 @@ end
 
 local stampede = false
 
+-- crowds gathered for an event or the tutorial (CrowdService.rally): people there are built as if a player
+-- stood by, while it lasts
+local rallies: { { at: Vector3, untilT: number } } = {}
+
+-- Gather up to `count` of the spare people (the stampede's extras) on the sidewalks within `radius` studs of
+-- `at`: they stand about there for `stay` seconds, then wander, and are put away `keep` seconds after the
+-- gathering (unless a stampede runs). golden: they're golden (Golden Rush). Returns how many came.
+function CrowdService.rally(
+	at: Vector3,
+	count: number,
+	radius: number,
+	stay: number,
+	keep: number,
+	golden: boolean?
+): number
+	local g = graph
+	if not g or count <= 0 then
+		return 0
+	end
+	local near: { number } = {}
+	local byDist: { { id: number, d: number } } = {}
+	for id, n in g.nodes do
+		local d = math.sqrt((n.x - at.X) ^ 2 + (n.z - at.Z) ^ 2)
+		if d <= radius then
+			table.insert(near, id)
+		end
+		table.insert(byDist, { id = id, d = d })
+	end
+	if #near == 0 then
+		table.sort(byDist, function(a, b)
+			return a.d < b.d
+		end)
+		for k = 1, math.min(EventConfig.Spot.RallyNearest, #byDist) do
+			table.insert(near, byDist[k].id)
+		end
+	end
+	if #near == 0 then
+		return 0
+	end
+	local now = os.clock()
+	-- the free ones first: put away, then out but not gathered anywhere
+	local free: { Person } = {}
+	for _, p in people do
+		if p.extra and p.mode == "dormant" then
+			table.insert(free, p)
+		end
+	end
+	for _, p in people do
+		if p.extra and p.mode ~= "dormant" and p.mode ~= "down" and p.rallyUntil < now then
+			table.insert(free, p)
+		end
+	end
+	local came = 0
+	for _, p in free do
+		if came >= count then
+			break
+		end
+		if p.model then
+			deactivate(p)
+		end
+		releaseSpot(p)
+		p.pos = nodePos(near[random:NextInteger(1, #near)])
+		p.route, p.routeAt, p.step = {}, {}, 1
+		p.at, p.goingTo, p.goingSpot, p.spotPath = nil, nil, nil, nil
+		p.mode, p.untilT = "idle", now + stay
+		p.rallyUntil = now + stay + keep
+		p.golden = golden == true
+		came += 1
+	end
+	table.insert(rallies, { at = flat(at), untilT = now + stay + keep })
+	return came
+end
+
 local function refreshActive()
 	local spots = playerSpots()
+	local now = os.clock()
+	for k = #rallies, 1, -1 do
+		if rallies[k].untilT < now then
+			table.remove(rallies, k)
+		else
+			table.insert(spots, rallies[k].at)
+		end
+	end
 	local event = workspace:GetAttribute("Event")
 	local nowStampede = event == "Stampede"
 	if nowStampede ~= stampede then
 		stampede = nowStampede
 		for _, p in people do
-			if p.extra then
+			if p.extra and p.rallyUntil < now then
 				if stampede and #spots > 0 then
 					local near = spots[random:NextInteger(1, #spots)]
 					p.pos = randomNode({}, 0)
@@ -961,6 +1044,17 @@ local function refreshActive()
 					deactivate(p)
 					p.mode = "dormant"
 				end
+			end
+		end
+	end
+	-- a gathering over: its people go home (a stampede keeps every extra out)
+	if not stampede then
+		for _, p in people do
+			if p.extra and p.rallyUntil > 0 and p.rallyUntil < now and p.mode ~= "down" then
+				p.rallyUntil = 0
+				p.golden = false
+				deactivate(p)
+				p.mode = "dormant"
 			end
 		end
 	end
@@ -1019,7 +1113,8 @@ local function refreshActive()
 		table.insert(who, p)
 	end
 	local cfg = {
-		MaxActive = Config.MaxActive + (if stampede then EventConfig.StampedeExtraNpcs else 0),
+		MaxActive = Config.MaxActive
+			+ (if stampede or #rallies > 0 then EventConfig.StampedeExtraNpcs else 0),
 		ActivateRadius = Config.ActivateRadius,
 		DeactivateRadius = Config.DeactivateRadius,
 		IndoorRadius = Config.IndoorRadius,

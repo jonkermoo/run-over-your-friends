@@ -91,6 +91,7 @@ local function claim(player: Player)
 	local reward = Daily.reward(streak, Config.StreakRewards)
 	profile.daily = { day = day, streak = streak }
 	profile.money += reward -- not Data.addMoney: rewards don't count toward "Earn" goals
+	Data.earned(player, "Streak", reward, true)
 	Data.changed(player)
 	Analytics.source(
 		player,

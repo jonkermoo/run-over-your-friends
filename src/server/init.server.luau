@@ -142,8 +142,12 @@ SocialService.start()
 LeaderboardService.start()
 ProductService.start()
 EventService.setGiantSpots(downtown)
+EventService.setRoadSpots(world.spawnPoints)
 EventService.start()
-OnboardingService.onEventStep = EventService.hurry -- the tutorial's event step never waits long for one
+-- the tutorial's event step never waits long for one, and it's an easy one
+OnboardingService.onEventStep = function()
+	return EventService.hurry(true)
+end
 PaintService.start()
 MasteryService.start()
 UpgradeService.start()
@@ -279,6 +283,7 @@ Net.remote("ClaimGroup").OnServerEvent:Connect(function(player)
 	end
 	profile.groupClaimed = true
 	profile.money += Economy.GroupReward
+	Data.earned(player, "Group", Economy.GroupReward, true)
 	Data.changed(player)
 	Analytics.source(
 		player,

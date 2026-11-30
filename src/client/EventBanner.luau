@@ -1,8 +1,10 @@
 --!strict
 -- The event sign (top centre, Shared.Ui.HudSpec): blue with a clock and a countdown while quiet, orange and
 -- blinking before an event starts, red with LIVE and the time left while it runs. A tap folds it to a small chip
--- and back (kept for the session). A big title flies in when an event starts. During a contest two lines under
--- the sign show the leader and your own place (the Contest remote, once a second; computers only).
+-- and back (kept for the session). A big title flies in when an event starts. Under the sign, from its warning
+-- on, the event card (Shared.Ui.HudSpec.eventCard): what to do, how far away it is (the EventSpot attribute),
+-- JOIN (a free teleport near it, Net JoinEvent) and during a contest the leader and your own place (the Contest
+-- remote, once a second).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
@@ -12,6 +14,7 @@ local TweenService = game:GetService("TweenService")
 local Callouts = require(ReplicatedStorage.Shared.Config.Callouts)
 local Config = require(ReplicatedStorage.Shared.Config.Events)
 local HudSpec = require(ReplicatedStorage.Shared.Ui.HudSpec)
+local LayoutConfig = require(ReplicatedStorage.Shared.Config.Layout)
 local Loc = require(ReplicatedStorage.Shared.Loc)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Onboarding = require(ReplicatedStorage.Shared.Config.Onboarding)
@@ -81,14 +84,127 @@ end
 -- the sign is rebuilt when its shape changes (phase, name, folded, the time's length); the time ticks in place
 local folded = false
 local built: { obj: GuiObject?, shape: string, refs: Style.Refs } = { shape = "", refs = {} }
-local lines: { obj: { GuiObject }, refs: Style.Refs, shape: string } =
-	{ obj = {}, refs = {}, shape = "" }
 
-local function clearLines()
-	for _, o in lines.obj do
-		o:Destroy()
+-- the event card: the rule, the way, JOIN, the standings
+local card: { obj: GuiObject?, refs: Style.Refs, shape: string, bottom: number } =
+	{ refs = {}, shape = "", bottom = 0 }
+local join = { asked = 0, answer = "", answerUntil = 0 }
+
+local function clearCard()
+	if card.obj then
+		card.obj:Destroy()
 	end
-	lines.obj, lines.refs, lines.shape = {}, {}, ""
+	card.obj, card.refs, card.shape, card.bottom = nil, {}, "", 0
+	gui:SetAttribute("CardBottom", 0)
+end
+
+-- how far the live event is (studs, flat), if it has a spot
+local function away(): number?
+	local spot = workspace:GetAttribute("EventSpot")
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if typeof(spot) ~= "Vector3" or not root then
+		return nil
+	end
+	return (Vector3.new(spot.X, 0, spot.Z) - root.Position * Vector3.new(1, 0, 1)).Magnitude
+end
+
+local function showCard(event: Config.Event, phase: string)
+	if folded or phase == "quiet" then
+		clearCard()
+		return
+	end
+	local live = phase == "live"
+	local d = if live then away() else nil
+	local canJoin = live and d ~= nil and d > Config.Join.HideWithin
+	local awayText = if not live
+		then Loc.source("GET READY: IT STARTS SOON")
+		elseif d then Loc.text("EventAway", { n = math.floor(d + 0.5) })
+		else ""
+	if os.clock() < join.answerUntil then
+		awayText = join.answer
+	end
+	-- the contest lines: the leader, then you
+	local c = event.contest
+	local st = standings
+	local leader, you = nil, nil
+	if live and c then
+		local lead = st and st.key == event.key and st.top[1]
+		if lead and st then
+			leader = Loc.text("ContestLeader", {
+				place = Loc.ordinal(1),
+				name = string.sub(lead.name, 1, 20),
+				amount = Loc.amount(lead.score, c.unit),
+			})
+			you = if st.place > 0
+				then Loc.text("ContestYou", { place = Loc.ordinal(st.place), count = st.count })
+				else Loc.source("YOU: NOT SCORED YET")
+		else
+			leader, you = Loc.source("NO SCORES YET: BE THE FIRST!"), ""
+		end
+	end
+	local compact = HudSpec.signCompact(TOUCH, (Style.screen()))
+	local rule = Style.upper(Loc.source(event.text))
+	local shape = table.concat({
+		event.key,
+		rule,
+		tostring(compact),
+		tostring(canJoin),
+		tostring(leader ~= nil),
+		Style.scale(),
+		(Style.screen()),
+	}, "|")
+	local spec: HudSpec.Card = {
+		rule = rule,
+		away = Style.upper(awayText),
+		join = if canJoin then Style.upper(Loc.source("JOIN")) else nil,
+		leader = if leader then Style.upper(leader) else nil,
+		you = if you then Style.upper(you) else nil,
+	}
+	if shape ~= card.shape then
+		clearCard()
+		card.shape = shape
+		local w = Style.screen()
+		local node, bottom = HudSpec.eventCard(
+			spec,
+			compact,
+			Style.scale(),
+			w,
+			TOUCH,
+			w * LayoutConfig.ThumbZoneWidth
+		)
+		card.obj = Style.mount(gui, node, card.refs)
+		card.bottom = bottom
+		-- the toasts go under it, unless they share its place (a compact sign)
+		gui:SetAttribute("CardBottom", if HudSpec.cardShares(compact) then 0 else bottom)
+		local key = card.refs.Join
+		if key and key:IsA("GuiButton") then
+			Style.onTap(key, function()
+				if os.clock() - join.asked < Config.Join.Gap then
+					return
+				end
+				join.asked = os.clock()
+				join.answer, join.answerUntil =
+					Style.upper(Loc.source("ON YOUR WAY...")), os.clock() + Config.Join.OnWay
+				Net.waitFor("JoinEvent"):FireServer()
+			end)
+		end
+	end
+	-- sharing its place with the toasts: it stands aside while one shows (client/Hud's Toasts attribute)
+	local hud = player.PlayerGui:FindFirstChild("Hud")
+	local toasts = hud and hud:GetAttribute("Toasts")
+	if card.obj then
+		card.obj.Visible = not (
+			HudSpec.cardShares(compact)
+			and typeof(toasts) == "number"
+			and toasts > 0
+		)
+	end
+	Style.setText(card.refs.Away, spec.away)
+	if leader then
+		Style.setText(card.refs.Leader, spec.leader or "")
+		Style.setText(card.refs.You, spec.you or "")
+	end
 end
 
 local function hideSign()
@@ -96,42 +212,7 @@ local function hideSign()
 		built.obj:Destroy()
 		built.obj, built.shape = nil, ""
 	end
-	clearLines()
-end
-
--- the contest lines: the leader, then you
-local function showStandings(event: Config.Event, live: boolean)
-	local c = event.contest
-	local s = standings
-	local compact = HudSpec.signCompact(TOUCH, (Style.screen()))
-	if compact or folded or not live or not c or not s or s.key ~= event.key then
-		clearLines()
-		return
-	end
-	local lead = s.top[1]
-	local leader, you
-	if lead then
-		leader = Loc.text("ContestLeader", {
-			place = Loc.ordinal(1),
-			name = string.sub(lead.name, 1, 20),
-			amount = Loc.amount(lead.score, c.unit),
-		})
-		you = if s.place > 0
-			then Loc.text("ContestYou", { place = Loc.ordinal(s.place), count = s.count })
-			else Loc.source("YOU: NOT SCORED YET")
-	else
-		leader, you = Loc.source("NO SCORES YET: BE THE FIRST!"), ""
-	end
-	local shape = tostring(Style.scale())
-	if lines.shape ~= shape then
-		clearLines()
-		lines.shape = shape
-		for _, n in HudSpec.standings(leader, you, Style.scale()) do
-			table.insert(lines.obj, Style.mount(gui, n, lines.refs))
-		end
-	end
-	Style.setText(lines.refs.Leader, leader)
-	Style.setText(lines.refs.You, you)
+	clearCard()
 end
 
 local lastPhase, lastKey = "", ""
@@ -193,7 +274,7 @@ local function update()
 	end
 	local shown = if folded then string.match(sign.time, "[%d:]+$") or sign.time else sign.time
 	Style.setText(built.refs.Time, shown)
-	showStandings(event, phase == "live")
+	showCard(event, phase)
 end
 
 function EventBanner.start()
@@ -202,6 +283,13 @@ function EventBanner.start()
 	end)
 	Net.waitFor("Contest").OnClientEvent:Connect(function(state: Standings)
 		standings = state
+	end)
+	-- JOIN's answer (it shares the city map's teleport answer): a refusal shows on the card for a moment
+	Net.waitFor("Teleport").OnClientEvent:Connect(function(ok: any)
+		if os.clock() - join.asked < Config.Join.AnswerWithin then
+			join.answer = if ok == true then "" else Style.upper(Loc.source("CAN'T JOIN RIGHT NOW"))
+			join.answerUntil = if ok == true then 0 else os.clock() + Config.Join.Refused
+		end
 	end)
 	RunService.RenderStepped:Connect(function()
 		update()

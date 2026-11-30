@@ -105,6 +105,18 @@ return table.freeze({
 	HitEyeHeight = 3,
 	HitLookMost = 8,
 	HitLookEvery = 0.3,
+	-- nobody in sight for After seconds at the HIT step (or the first goal's hits): the client asks for a crowd
+	-- and Count people gather on the pavements Ahead studs in front of the car, within Radius, standing about
+	-- for Stay seconds (put away Keep seconds later). At most one every Gap seconds (server/Onboarding).
+	HitCrowd = table.freeze({
+		After = 3,
+		Count = 6,
+		Ahead = 70,
+		Radius = 35,
+		Stay = 25,
+		Keep = 20,
+		Gap = 20,
+	}),
 	DoneHold = 2, -- seconds a step's done moment (check mark, STEP n DONE!) holds the card before the next step
 	CompleteHold = 4, -- ...and the TUTORIAL COMPLETE moment at the end
 	HintAfter = 20, -- seconds stuck on a step before the hint pulses

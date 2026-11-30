@@ -12,6 +12,7 @@ local Economy = require(ReplicatedStorage.Shared.Config.Economy)
 local Impact = require(ReplicatedStorage.Shared.Rules.Impact)
 local Onboarding = require(ReplicatedStorage.Shared.Config.Onboarding)
 local OnboardingRules = require(ReplicatedStorage.Shared.Rules.Onboarding)
+local Net = require(ReplicatedStorage.Shared.Net)
 local PaintRules = require(ReplicatedStorage.Shared.Rules.Paints)
 local RiderRules = require(ReplicatedStorage.Shared.Rules.Riders)
 local RidersConfig = require(ReplicatedStorage.Shared.Config.Riders)
@@ -209,6 +210,15 @@ function Data.addMoney(player: Player, amount: number)
 				task.spawn(listener, player, amount)
 			end
 		end
+	end
+end
+
+-- name why money just came in (Config/Earnings Labels key; Net Earned), next to the payment, with what was
+-- paid. toasted: a toast already says what it was for and how much; the cash counter then names it only when
+-- that toast can't show yet (a sheet or pop-up covers the screen), so nothing is said twice at once.
+function Data.earned(player: Player, source: string, amount: number, toasted: boolean)
+	if amount >= 1 and amount == amount then
+		Net.remote("Earned"):FireClient(player, source, math.floor(amount + 0.5), toasted)
 	end
 end
 

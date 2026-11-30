@@ -28,7 +28,7 @@ return table.freeze({
 	MinGap = 60, -- landing spots in one area stay at least this far apart
 	MaxSpots = 12, -- at most this many landing spots per area
 	Clear = 30, -- a spot with a player or car this close is taken
-	EventKeepAway = 500, -- no landing this close to the live event's spot (the crate, a truck, the giant)
+	EventKeepAway = 250, -- no landing this close to the live event's spot (the crate, a truck, the giant, its crowd); JOIN on the event card lands closer (Config/Events Join)
 	StreamTimeout = 6, -- the longest the server waits for the spot to stream in around the player
 	Lift = 3, -- on foot: the character's root this high over the ground
 

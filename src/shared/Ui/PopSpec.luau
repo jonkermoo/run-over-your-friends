@@ -357,58 +357,81 @@ function PopSpec.trialOver(m: TrialOver): Node
 end
 
 ---------------------------------------------------------------------------------------------------------------
--- a contest's results: the top three on steps (1st in the middle and tallest), your own place, NICE!
+-- an event's end card: your place (or what happened), the top 3 when it was a contest, what you earned line by
+-- line and in all, when the next one starts, NICE!
 
-export type PodiumEntry = { name: string, score: string, prize: string }
-export type Podium = {
-	title: string,
-	places: { string }, -- "1ST", "2ND", "3RD"
-	top: { PodiumEntry }, -- by place; may be shorter than three
-	you: string,
-	youColor: string,
+export type EndRow = { left: string, right: string }
+export type EventEnd = {
+	title: string, -- "FLING FEST RESULTS"
+	headline: string, -- "YOU CAME 2ND OF 5!"
+	top: { EndRow }, -- the top 3 ("1ST  NAME", "140 STUDS"); empty when not a contest
+	lines: { EndRow }, -- what you earned ("TRUCK HITS x3", "+$1,350"), at most EndLines
+	total: string, -- "+$3,250"
+	totalLabel: string, -- "TOTAL"
+	next: string, -- "NEXT: BOSS TRUCK IN 2:31"
 	nice: string,
 }
 
-local PODIUM = {
-	{ place = 2, x = 33, h = 108, style = "p" },
-	{ place = 1, x = 225, h = 138, style = "y" },
-	{ place = 3, x = 417, h = 84, style = "o" },
-}
-local PODIUM_FLOOR = 306
+PopSpec.EndLines = 5
 
-function PopSpec.podium(m: Podium): Node
+local function rows(y: number, list: { EndRow }, name: string, c: string?): (Node, number)
 	local kids: { Node } = {}
-	for _, s in PODIUM do
-		local e = m.top[s.place]
-		local top = PODIUM_FLOOR - s.h
-		local inner: { Node } = { inkText(0, 9, 192, 24, m.places[s.place]) }
-		if e then
-			table.insert(inner, inkText(6, 39, 180, 12, e.score))
-			table.insert(inner, inkText(6, 57, 180, 12, e.prize))
-			table.insert(kids, Kit.slot(s.x + 72, top - 54, 48, 48, "Head" .. s.place))
-			table.insert(
-				kids,
-				Kit.text(
-					s.x,
-					top - 78,
-					192,
-					12,
-					e.name,
-					{ al = "c", raw = true, name = "Name" .. s.place }
-				)
+	for i, r in list do
+		local ry = 9 + (i - 1) * 24
+		table.insert(
+			kids,
+			Kit.text(15, ry, 318, 12, r.left, { raw = true, name = name .. "L" .. i })
+		)
+		table.insert(
+			kids,
+			Kit.text(
+				W - 78 - 15 - 210,
+				ry,
+				210,
+				12,
+				r.right,
+				{ al = "r", c = c or "y", raw = true, name = name .. "R" .. i }
 			)
-			if s.place == 1 then
-				table.insert(
-					kids,
-					Kit.icon("crown", s.x + 84, top - 105, 2, nil, { lap = true, out = true })
-				)
-			end
-		end
-		table.insert(kids, Kit.tile(s.x, top, 192, s.h, s.style, inner))
+		)
 	end
-	table.insert(kids, PopSpec.line(327, m.you, 12, { c = m.youColor, name = "You" }))
-	table.insert(kids, PopSpec.main(354, m.nice))
-	return PopSpec.pop(m.title, nil, 432, kids, { x = false, wide = true, name = "Podium" })
+	local h = 9 + #list * 24 + 3
+	return Kit.well(39, y, W - 78, h, kids, { name = name }), h
+end
+
+function PopSpec.eventEnd(m: EventEnd): Node
+	local kids: { Node } = { PopSpec.line(78, m.headline, 18, { c = "y", name = "Headline" }) }
+	local y = 111
+	if #m.top > 0 then
+		local well, h = rows(y, m.top, "Top", "w")
+		table.insert(kids, well)
+		y += h + 12
+	end
+	local list = {}
+	for i = 1, math.min(#m.lines, PopSpec.EndLines) do
+		list[i] = m.lines[i]
+	end
+	if #list > 0 then
+		local well, h = rows(y, list, "Pay")
+		table.insert(kids, well)
+		y += h + 9
+	end
+	table.insert(kids, Kit.text(39, y, 240, 18, m.totalLabel, { raw = true, name = "TotalLabel" }))
+	table.insert(
+		kids,
+		Kit.text(
+			W - 39 - 300,
+			y,
+			300,
+			18,
+			m.total,
+			{ al = "r", c = "y", raw = true, name = "Total" }
+		)
+	)
+	y += 33
+	table.insert(kids, PopSpec.line(y, m.next, 12, { c = "p", name = "Next" }))
+	y += 27
+	table.insert(kids, PopSpec.main(y, m.nice))
+	return PopSpec.pop(m.title, nil, y + 81, kids, { x = false, wide = true, name = "EventEnd" })
 end
 
 ---------------------------------------------------------------------------------------------------------------

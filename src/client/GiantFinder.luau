@@ -1,8 +1,9 @@
 --!strict
--- Finding the giant (Giant in Town) from anywhere on the map, on this screen only: a tall light column
--- rises just over its head, and a red plate with GIANT and the distance pins to the screen edge pointing the
--- way. The same marks the new events' targets (client/EventProps.target): the Money Truck, the Boss Truck and
--- the Cash Drop's crate, each with its own word and colour. Once the giant is in view the plate floats over its head instead; up close it hides and the name
+-- Finding the live event from anywhere on the map, on this screen only: a tall light column rises over it,
+-- and a plate with its word and the distance pins to the screen edge pointing the way. The giant (Giant in
+-- Town) when it has streamed in, the Money Truck and the Boss Truck (client/EventProps.target), else the
+-- EventSpot attribute (server/EventService.spot): where the crate lands, the giant from far away, the crowd,
+-- ramp or downtown spot every other event happens at. Each with its own word and colour (Config/Events). Once the giant is in view the plate floats over its head instead; up close it hides and the name
 -- tag (client/NameTags) takes over. Gone once the giant is toppled or walks off. Numbers: Config/Events
 -- GiantFinder.
 
@@ -94,6 +95,21 @@ core.BorderSizePixel = 0
 core.Parent = beam
 
 local giant: Model? = nil
+-- an invisible part at the EventSpot, for the column and the plate to stand on
+local spotPart = Instance.new("Part")
+spotPart.Name = "EventSpotMark"
+spotPart.Anchored = true
+spotPart.CanCollide = false
+spotPart.CanQuery = false
+spotPart.CanTouch = false
+spotPart.Transparency = 1
+spotPart.Size = Vector3.new(1, 8, 1)
+local byKey: { [string]: Config.Event } = {}
+for _, e in Config.List do
+	byKey[e.key] = e
+end
+-- the trucks name themselves (their health bar): their plate only points the way while they're off screen
+local NAMED = { [Config.MoneyTruck.Mark] = true, [Config.BossTruck.Mark] = true }
 local scanAt = 0
 local look = { word = "GIANT", color = RED }
 
@@ -161,6 +177,17 @@ local function update()
 	else
 		-- no giant up: the live event's truck or crate, if it has one
 		local part, word, color = EventProps.target()
+		local key = workspace:GetAttribute("Event")
+		local spot = workspace:GetAttribute("EventSpot")
+		local e = if typeof(key) == "string" then byKey[key] else nil
+		if not part and e and typeof(spot) == "Vector3" then
+			spotPart.Position = spot + Vector3.new(0, 4, 0)
+			if not spotPart.Parent then
+				spotPart.Parent = workspace
+			end
+			part, word, color =
+				spotPart, e.mark, (Style.colors :: any)[e.color] or Style.colors.gold
+		end
 		head = part
 		setLook(word, color)
 	end
@@ -204,7 +231,7 @@ local function update()
 		and p.Y <= vp.Y - margin
 	then
 		-- in view: a truck's own health bar names it, so its plate only points the way while it's off screen
-		if look.word ~= "GIANT" then
+		if NAMED[look.word] then
 			showGui(false)
 			return
 		end

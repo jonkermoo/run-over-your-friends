@@ -24,6 +24,7 @@ local AnalyticsCfg = require(ReplicatedStorage.Shared.Config.Analytics)
 local Vehicles = require(ReplicatedStorage.Shared.Config.Vehicles)
 local Analytics = require(script.Parent.Analytics)
 local BuildingService = require(script.Parent.BuildingService)
+local CrowdService = require(script.Parent.CrowdService)
 local Data = require(script.Parent.Data)
 local NpcService = require(script.Parent.NpcService)
 local RateLimit = require(script.Parent.RateLimit)
@@ -119,6 +120,7 @@ local function cheer(player: Player, done: number)
 	local profile = Data.get(player)
 	if amount and profile then
 		profile.money += amount -- not Data.addMoney: rewards don't count toward "Earn" goals
+		Data.earned(player, "Tutorial", amount, true)
 		Data.changed(player)
 		Analytics.source(
 			player,
@@ -158,6 +160,7 @@ local function payBonus(player: Player): boolean
 		return false
 	end
 	profile.money += Onboarding.FinishBonus -- like the step rewards, not toward "Earn" goals
+	Data.earned(player, "Tutorial", Onboarding.FinishBonus, true)
 	profile.bonusPaid = true
 	Data.changed(player)
 	Analytics.source(
@@ -195,6 +198,7 @@ local function moveOn(player: Player, from: number)
 		local topUp = Rules.buyTopUp(profile.money, ROOKIE_PRICE)
 		if topUp > 0 then
 			profile.money += topUp -- not Data.addMoney: it doesn't count toward "Earn" goals
+			Data.earned(player, "Tutorial", topUp, false)
 			Data.changed(player)
 			Analytics.source(
 				player,
@@ -400,6 +404,24 @@ function OnboardingService.start()
 			setStep(player, Steps.Hits)
 		end
 	end)
+	-- the HIT step with nobody in sight (client/Guide): a few people gather on the pavements ahead of the car
+	Net.remote("TutorialCrowd").OnServerEvent:Connect(function(player)
+		local now = step(player)
+		if now ~= Steps.Hits and now ~= Steps.Goal then
+			return
+		end
+		local H = Onboarding.HitCrowd
+		local car = VehicleService.of(player)
+		if not car or not RateLimit.allow(player, "tutorialCrowd", H.Gap) then
+			return
+		end
+		local cf = car:GetPivot()
+		local look = cf.LookVector * Vector3.new(1, 0, 1)
+		if look.Magnitude < 0.1 then
+			return
+		end
+		CrowdService.rally(cf.Position + look.Unit * H.Ahead, H.Count, H.Radius, H.Stay, H.Keep)
+	end)
 	NpcService.onKnock(function(player)
 		tookPart(player)
 		local s = sessionOf(player)
@@ -418,6 +440,7 @@ function OnboardingService.start()
 		player:SetAttribute("TutorialCount", s.count)
 		if s.count >= Onboarding.HitsGoal then
 			Data.addMoney(player, Onboarding.HitsReward)
+			Data.earned(player, "Tutorial", Onboarding.HitsReward, true)
 			Analytics.step(player, Analytics.Steps.FirstRampage)
 			Net.remote("Celebrate"):FireClient(
 				player,

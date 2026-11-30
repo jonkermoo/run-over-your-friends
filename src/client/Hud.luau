@@ -15,6 +15,7 @@ local Callouts = require(ReplicatedStorage.Shared.Config.Callouts)
 local CockpitConfig = require(ReplicatedStorage.Shared.Config.Cockpit)
 local DriveHudConfig = require(ReplicatedStorage.Shared.Config.DriveHud)
 local DriveHudRules = require(ReplicatedStorage.Shared.Rules.DriveHud)
+local Earnings = require(ReplicatedStorage.Shared.Config.Earnings)
 local HudSpec = require(ReplicatedStorage.Shared.Ui.HudSpec)
 local Kit = require(ReplicatedStorage.Shared.Ui.Kit)
 local Onboarding = require(ReplicatedStorage.Shared.Config.Onboarding)
@@ -57,8 +58,14 @@ local toasts: { { obj: GuiObject, node: Kit.Node } } = {}
 local TOAST_ICONS = { goal = "flag", big = "coin", social = "people", info = "boom" }
 local TOAST_HOLD = { goal = 3, big = 2.4, social = 2.6, info = 2.4 }
 
+-- toasts start under the event card when it shows (client/EventBanner's CardBottom); how many show is kept
+-- in the Toasts attribute (a compact sign's card stands aside for them)
 local function placeToasts()
-	local y = HudSpec.toastTop(TOUCH, Style.scale())
+	gui:SetAttribute("Toasts", #toasts)
+	local banner = playerGui:FindFirstChild("EventBanner")
+	local below = if banner then banner:GetAttribute("CardBottom") else nil
+	local y =
+		HudSpec.toastTop(TOUCH, Style.scale(), if typeof(below) == "number" then below else nil)
 	for _, t in toasts do
 		Style.pin(t.obj, 0.5, 0, t.node.x, y)
 		y += t.node.h + (HudSpec.ToastPitch - 54)
@@ -241,6 +248,68 @@ local function refreshMoney()
 	end)
 	countUp = conn
 end
+
+-- Why the cash went up (Net Earned, Config/Earnings): a short yellow line by the cash, "+$250 GIFT", payments
+-- from one source close together added up. One a toast already names shows only while that toast must wait (a
+-- sheet or pop-up covers the screen), so nothing is said twice at once. Right of the cash on a computer (the
+-- menu is under it), under it on a touch screen (the menu is beside it).
+type Tag = { obj: GuiObject, refs: Style.Refs, source: string, amount: number, at: number }
+local tags: { Tag } = {}
+
+local function placeTags()
+	for i, t in tags do
+		local x, y = HudSpec.cashTagAt(TOUCH, #tags - i) -- the newest on top
+		t.obj.Position = UDim2.fromOffset(x, y)
+	end
+end
+
+local function tagText(t: Tag): string
+	return `+{Style.money(t.amount)} {Loc.source(Earnings.Labels[t.source] or "")}`
+end
+
+local function cashTag(source: any, amount: any, toasted: any)
+	if typeof(source) ~= "string" or typeof(amount) ~= "number" or not Earnings.Labels[source] then
+		return
+	end
+	if toasted == true and not Style.covered(true) then
+		return
+	end
+	local now = os.clock()
+	for _, t in tags do
+		if t.source == source and now - t.at < Earnings.MergeWithin then
+			t.amount += amount
+			t.at = now
+			Style.setText(t.refs.Tag, tagText(t))
+			return
+		end
+	end
+	while #tags >= Earnings.Lines do
+		table.remove(tags, 1).obj:Destroy()
+	end
+	local refs: Style.Refs = {}
+	local t: Tag = { obj = nil :: any, refs = refs, source = source, amount = amount, at = now }
+	t.obj = Style.build(
+		groups.cash,
+		Kit.text(0, 0, 360, 12, Style.upper(tagText(t)), { c = "y", raw = true, name = "Tag" }),
+		refs
+	)
+	refs.Tag = refs.Tag or t.obj
+	table.insert(tags, t)
+	placeTags()
+end
+
+task.spawn(function()
+	while true do
+		task.wait(0.25)
+		local now = os.clock()
+		for i = #tags, 1, -1 do
+			if now - tags[i].at > Earnings.Hold then
+				table.remove(tags, i).obj:Destroy()
+				placeTags()
+			end
+		end
+	end
+end)
 
 ---------------------------------------------------------------- speed, controls card, stuck hint
 
@@ -907,6 +976,14 @@ end)
 
 function Hud.start()
 	Net.waitFor("Popup").OnClientEvent:Connect(popup)
+	task.spawn(function()
+		Net.waitFor("Earned").OnClientEvent:Connect(cashTag)
+	end)
+	-- the event card's height moves the toasts down (client/EventBanner)
+	task.spawn(function()
+		local banner = playerGui:WaitForChild("EventBanner")
+		banner:GetAttributeChangedSignal("CardBottom"):Connect(placeToasts)
+	end)
 	player:GetAttributeChangedSignal("Money"):Connect(refreshMoney)
 	player:GetAttributeChangedSignal("Friends"):Connect(refreshFriends)
 	refreshFriends()

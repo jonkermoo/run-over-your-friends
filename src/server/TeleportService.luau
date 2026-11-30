@@ -8,6 +8,8 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Cfg = require(ReplicatedStorage.Shared.Config.Teleport)
+local EventConfig = require(ReplicatedStorage.Shared.Config.Events)
+local EventRules = require(ReplicatedStorage.Shared.Rules.Events)
 local World = require(ReplicatedStorage.Shared.Config.World)
 local Suburbs = require(ReplicatedStorage.Shared.Config.Suburbs)
 local Country = require(ReplicatedStorage.Shared.Config.Country)
@@ -23,6 +25,7 @@ local TeleportService = {}
 
 local areas = Rules.areas(Cfg.Places, World.Map, Suburbs.Hoods, Country.Moto.Rect)
 local spots: { [string]: { Rules.Spot } } = {}
+local roadPoints: { Rules.Spot } = {} -- every road point, for JOIN
 local readyAt: { [Player]: number } = {}
 local moving: { [Player]: boolean } = {}
 local random = Random.new()
@@ -88,6 +91,8 @@ local function ridingOther(humanoid: Humanoid, own: Model?): boolean
 	end
 	return false
 end
+
+local moveTo: (Player, Model, Humanoid, BasePart, CFrame, boolean) -> boolean
 
 local function answer(player: Player, ok: boolean, reason: string?)
 	Net.remote("Teleport"):FireClient(player, ok, reason)
@@ -162,9 +167,24 @@ local function teleport(player: Player, key: any)
 	end
 
 	-- the cooldown starts now, before the stream-in wait, so a second ask can't slip in
-	moving[player] = true
 	readyAt[player] = os.clock() + Cfg.Cooldown
 	player:SetAttribute("TeleportReadyAt", workspace:GetServerTimeNow() + Cfg.Cooldown)
+	if moveTo(player, character, humanoid, root, chosen, true) then
+		Analytics.teleported(player, area.key, inCar)
+	end
+end
+
+-- stream the spot in and move the player there (their car with them when they sit in it); false when they
+-- died meanwhile (the cooldown is given back when `cooled`)
+function moveTo(
+	player: Player,
+	character: Model,
+	humanoid: Humanoid,
+	root: BasePart,
+	chosen: CFrame,
+	cooled: boolean
+): boolean
+	moving[player] = true
 	pcall(function()
 		player:RequestStreamAroundAsync(chosen.Position, Cfg.StreamTimeout)
 	end)
@@ -172,13 +192,15 @@ local function teleport(player: Player, key: any)
 	-- things may have changed while the area streamed in: the car gone, the player out of it or dead (then the
 	-- cooldown is given back)
 	if not (character.Parent and humanoid.Health > 0) then
-		readyAt[player] = nil
-		player:SetAttribute("TeleportReadyAt", nil)
+		if cooled then
+			readyAt[player] = nil
+			player:SetAttribute("TeleportReadyAt", nil)
+		end
 		answer(player, false, "Dead")
-		return
+		return false
 	end
-	car = VehicleService.of(player)
-	inCar = car ~= nil and humanoid.SeatPart ~= nil and humanoid.SeatPart:IsDescendantOf(car)
+	local car = VehicleService.of(player)
+	local inCar = car ~= nil and humanoid.SeatPart ~= nil and humanoid.SeatPart:IsDescendantOf(car)
 	if inCar and car then
 		VehicleService.moveTo(player, car, chosen)
 		HitGuard.moved(player)
@@ -191,7 +213,71 @@ local function teleport(player: Player, key: any)
 		root.AssemblyLinearVelocity = Vector3.zero
 	end
 	answer(player, true, nil)
-	Analytics.teleported(player, area.key, inCar)
+	return true
+end
+
+-- JOIN on the event card: a free teleport (no cooldown, Config/Events Join) to a road spot a fair way from the
+-- live event's spot, facing it. Never refused for being near the event: that's the point.
+local function toEvent(player: Player)
+	if moving[player] then
+		return
+	end
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local car = VehicleService.of(player)
+	local live = EventService.spot()
+	local reason = Rules.refusal({
+		known = live ~= nil,
+		alive = humanoid ~= nil and root ~= nil and humanoid.Health > 0,
+		passenger = humanoid ~= nil and ridingOther(humanoid, car),
+		now = 1,
+		readyAt = 0,
+		nearEvent = false,
+	})
+	if reason or not (live and humanoid and root and character) then
+		answer(player, false, if live then reason else "NoEvent")
+		return
+	end
+	local J = EventConfig.Join
+	local inCar = car ~= nil and humanoid.SeatPart ~= nil and humanoid.SeatPart:IsDescendantOf(car)
+	local ignore = ignoreList()
+	local size = Vector3.one * J.Size
+	if inCar and car then
+		local _, s = car:GetBoundingBox()
+		size = s
+	end
+	local taken = busy(player)
+	local chosen: CFrame? = nil
+	for n, i in EventRules.joinOrder(roadPoints, live.X, live.Z, J.Min, J.Max) do
+		if n > J.Tries then
+			break
+		end
+		local s = roadPoints[i]
+		local clear = true
+		for _, b in taken do
+			if (b.x - s.x) ^ 2 + (b.z - s.z) ^ 2 < J.Clear * J.Clear then
+				clear = false
+				break
+			end
+		end
+		local g = if clear then groundAt(s.x, s.z, ignore) else nil
+		if g then
+			local to = Vector3.new(live.X, g.Y, live.Z)
+			local cf = if (to - g).Magnitude > 1 then CFrame.lookAt(g, to) else CFrame.new(g)
+			if not VehicleService.blockedAt(cf, size, ignore) then
+				chosen = cf
+				break
+			end
+		end
+	end
+	if not chosen then
+		answer(player, false, "Unknown")
+		return
+	end
+	if moveTo(player, character, humanoid, root, chosen, false) then
+		Analytics.teleported(player, "Event", inCar)
+	end
 end
 
 -- road points from the built map (MapBuilder spawnPoints): each area's landing spots
@@ -200,6 +286,7 @@ function TeleportService.setRoadPoints(points: { Vector3 })
 	for _, p in points do
 		table.insert(roads, { x = p.X, z = p.Z })
 	end
+	roadPoints = roads
 	for _, area in areas do
 		spots[area.key] = Rules.spots(area, roads, Cfg.MinGap, Cfg.MaxSpots)
 	end
@@ -211,6 +298,11 @@ function TeleportService.start()
 			return
 		end
 		teleport(player, key)
+	end)
+	Net.remote("JoinEvent").OnServerEvent:Connect(function(player)
+		if RateLimit.allow(player, "joinEvent", EventConfig.Join.Gap) then
+			toEvent(player)
+		end
 	end)
 	Players.PlayerRemoving:Connect(function(player)
 		readyAt[player] = nil

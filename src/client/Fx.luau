@@ -1,8 +1,11 @@
 --!strict
 -- Game feel: what a hit, a landing, a smashed wall or a blast looks and sounds like.
 -- Camera shake ("trauma", decays fast) scaled by impact strength, an impact flash and FOV punch on your
--- own hits, pooled 3D sounds (made once so they play on time), dust and glass bursts, the combo
--- announcer, and a "112 STUDS!" readout where your victim lands.
+-- own hits, pooled 3D sounds (made once so they play on time, louder for harder hits), dust and glass
+-- bursts, the combo announcer, the money a hit paid floating up where it happened ("+$24", Net Fx Paid), a
+-- "LAUNCH 112 STUDS!" readout where your victim lands, the combo meter over the speed (cashed out when the
+-- combo ends), and on a big hit or a building coming down the camera pulls back for a moment and turns a little
+-- toward whoever is flying (after the driving camera has placed it; numbers: Config/Feel).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -13,6 +16,9 @@ local Callouts = require(ReplicatedStorage.Shared.Config.Callouts)
 local Cockpit = require(ReplicatedStorage.Shared.Config.Cockpit)
 local CrowdConfig = require(ReplicatedStorage.Shared.Config.Crowd)
 local Particles = require(ReplicatedStorage.Shared.Config.Particles)
+local Economy = require(ReplicatedStorage.Shared.Config.Economy)
+local Feel = require(ReplicatedStorage.Shared.Config.Feel)
+local Impact = require(ReplicatedStorage.Shared.Rules.Impact)
 local Loc = require(ReplicatedStorage.Shared.Loc)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Drive = require(script.Parent.Drive)
@@ -98,7 +104,7 @@ for kind, def in SOUNDS do
 	pools[kind] = { voices = voices, next = 1 }
 end
 
-local function play(kind: string, at: Vector3?, pitchScale: number?)
+local function play(kind: string, at: Vector3?, pitchScale: number?, volumeScale: number?)
 	local pool = pools[kind]
 	local def = SOUNDS[kind]
 	if not pool then
@@ -109,6 +115,7 @@ local function play(kind: string, at: Vector3?, pitchScale: number?)
 	v.attachment.WorldPosition = at or camera.CFrame.Position
 	v.sound.PlaybackSpeed = (def.pitch[1] + math.random() * (def.pitch[2] - def.pitch[1]))
 		* (pitchScale or 1)
+	v.sound.Volume = def.volume * (volumeScale or 1)
 	v.sound.TimePosition = 0
 	v.sound:Play()
 end
@@ -281,7 +288,7 @@ local function announce(slot: string, word: string, color: string)
 	end)
 end
 
-local function worldText(at: Vector3, text: string, color: Color3)
+local function worldText(at: Vector3, text: string, color: Color3, textSize: number?)
 	local anchor = Instance.new("Attachment")
 	anchor.WorldPosition = at + Vector3.new(0, 4, 0)
 	anchor.Parent = workspace.Terrain
@@ -289,7 +296,7 @@ local function worldText(at: Vector3, text: string, color: Color3)
 	bb.Adornee = anchor
 	bb.AlwaysOnTop = true
 	local k = Style.billboardScale()
-	local size = math.floor(Callouts.LandingSize * k + 0.5)
+	local size = math.floor((textSize or Callouts.LandingSize) * k + 0.5)
 	bb.Size = UDim2.fromOffset(size * 8, size * 2)
 	bb.Parent = playerGui
 	local l = Style.label(bb, text, size, F.display, color)
@@ -320,6 +327,140 @@ local function worldText(at: Vector3, text: string, color: Color3)
 	end)
 end
 
+---------------------------------------------------------------- the payoff: pull-back, tracking, combo meter
+
+-- the camera pulled back for a moment, and turned toward whoever is flying (after the shake)
+local pull = { at = -math.huge, track = nil :: BasePart?, trackUntil = 0 }
+local pullParams = RaycastParams.new()
+pullParams.FilterType = Enum.RaycastFilterType.Exclude
+
+local function pullBack()
+	local now = os.clock()
+	-- a pull already easing out starts again from where it is
+	if now - pull.at > Feel.Pull.In then
+		pull.at = now
+	end
+	camera.FieldOfView = math.min(Feel.Pull.FovMax, camera.FieldOfView + Feel.Pull.Fov)
+end
+
+-- who a hit at `at` sent flying: the knocked-down person nearest it
+local function flyer(at: Vector3): BasePart?
+	local npcs = workspace:FindFirstChild("Npcs")
+	local best, bestD = nil, Feel.Track.Reach
+	for _, m in (if npcs then npcs:GetChildren() else {}) do
+		local r = m:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if r then
+			local d = (r.Position - at).Magnitude
+			if d < bestD then
+				best, bestD = r, d
+			end
+		end
+	end
+	return best
+end
+
+RunService:BindToRenderStep("RoyfPull", Enum.RenderPriority.Camera.Value + 3, function()
+	if Drive.view.firstPerson then
+		return
+	end
+	local P = Feel.Pull
+	local t = os.clock() - pull.at
+	local k = 0
+	if t < P.In then
+		k = t / P.In
+	elseif t < P.In + P.Hold then
+		k = 1
+	elseif t < P.In + P.Hold + P.Out then
+		k = 1 - (t - P.In - P.Hold) / P.Out
+	end
+	local cf = camera.CFrame
+	-- turn toward the one flying while they'd leave the view
+	local r = pull.track
+	if r and r.Parent and os.clock() < pull.trackUntil then
+		local to = r.Position - cf.Position
+		if to.Magnitude > 1 then
+			local look = cf.LookVector
+			local angle = math.deg(math.acos(math.clamp(look:Dot(to.Unit), -1, 1)))
+			local half = camera.FieldOfView * Feel.Track.Edge
+			if angle > half then
+				local turn = math.min((angle - half) * Feel.Track.Share, Feel.Track.MaxAngle)
+				local axis = look:Cross(to.Unit)
+				if axis.Magnitude > 1e-3 then
+					cf = CFrame.fromAxisAngle(axis.Unit, math.rad(turn)) * cf.Rotation + cf.Position
+				end
+			end
+		end
+	elseif r then
+		pull.track = nil
+	end
+	if k > 0 then
+		k = k * k * (3 - 2 * k)
+		local want = -cf.LookVector * P.Back + Vector3.yAxis * P.Up
+		-- never through a wall or a roof
+		local character = player.Character
+		pullParams.FilterDescendantsInstances = { character, Drive.view.car } :: { Instance }
+		local hit = workspace:Raycast(cf.Position, want, pullParams)
+		local reach = if hit then math.max(0, hit.Distance - P.WallGap) / want.Magnitude else 1
+		cf += want * (k * reach)
+	end
+	camera.CFrame = cf
+end)
+
+-- the combo meter (Shared.Ui.HudSpec.comboMeter): hits, multiplier, the money so far and the time left
+local combo =
+	{ count = 0, cash = 0, last = -math.huge, obj = nil :: GuiObject?, refs = {} :: Style.Refs }
+
+local function cashOut()
+	if combo.count >= Feel.ComboFrom and combo.cash > 0 then
+		announce(
+			"gain",
+			Loc.text("ComboCashed", { n = combo.count, pay = Style.money(combo.cash) }),
+			"y"
+		)
+		play("Cash", nil, 1.1)
+	end
+	combo.count, combo.cash = 0, 0
+	if combo.obj then
+		combo.obj:Destroy()
+		combo.obj, combo.refs = nil, {}
+	end
+end
+
+local function comboHit(count: number, pay: number)
+	if count <= 1 or count < combo.count then
+		cashOut()
+	end
+	combo.count = count
+	combo.cash += pay
+	combo.last = os.clock()
+	if count < Feel.ComboFrom then
+		return
+	end
+	local mult = Impact.comboMultiplier(count, Economy.ComboStep, Economy.ComboMax)
+	local hits = Style.upper(Loc.text("Combo", { n = count }))
+	local multText = string.format("x%.1f", mult)
+	local cash = "+" .. Style.money(combo.cash)
+	if not combo.obj then
+		combo.obj =
+			Style.mount(gui, HudSpec.comboMeter(hits, multText, cash, Style.touch()), combo.refs)
+	end
+	Style.setText(combo.refs.Hits, hits)
+	Style.setText(combo.refs.Mult, multText)
+	Style.setBar(combo.refs.Left, 100, cash)
+end
+
+RunService.RenderStepped:Connect(function()
+	if combo.count == 0 then
+		return
+	end
+	local left = 1 - (os.clock() - combo.last) / Economy.ComboWindow
+	if left <= 0 then
+		cashOut()
+	elseif combo.refs.Left then
+		Style.setBar(combo.refs.Left, left * 100, "+" .. Style.money(combo.cash))
+	end
+end)
+
 ---------------------------------------------------------------- events
 
 local function onFx(kind: string, at: Vector3, a: number, b: number, userId: number)
@@ -327,7 +468,11 @@ local function onFx(kind: string, at: Vector3, a: number, b: number, userId: num
 	local near = (at - camera.CFrame.Position).Magnitude
 	if kind == "Hit" then
 		local strength = math.clamp(a, 0, 1)
-		play("Thud", at, 1.1 - 0.3 * strength)
+		local loud = Feel.VolumeMin + (Feel.VolumeMax - Feel.VolumeMin) * strength
+		play("Thud", at, 1.1 - 0.3 * strength, loud)
+		if strength > Feel.BoomFrom then
+			play("Boom", at, 1.2, Feel.BoomVolume * strength)
+		end
 		play("Boink", at)
 		if math.random() < 0.55 then
 			play("Squeal", at)
@@ -368,6 +513,13 @@ local function onFx(kind: string, at: Vector3, a: number, b: number, userId: num
 		if mine then
 			shake(0.25 + 0.5 * strength)
 			impactFlash(strength)
+			if strength >= Feel.Track.TrackStrength then
+				pull.track = flyer(at)
+				pull.trackUntil = os.clock() + Feel.Track.Seconds
+			end
+			if strength >= Feel.PullStrength then
+				pullBack()
+			end
 			task.delay(0.12, play, "Cash", nil, 1 + math.min(b, 8) * 0.06)
 			-- a cheer or DEMOLISHED! has the middle of the screen: the till and the sting still say it
 			if b >= 2 and not Style.stageBusy() then
@@ -389,6 +541,15 @@ local function onFx(kind: string, at: Vector3, a: number, b: number, userId: num
 		play("Honk", at)
 	elseif kind == "Dodge" then
 		play("Yelp", at)
+	elseif kind == "Paid" or kind == "Wreck" then
+		-- the hitter's own money, where it happened
+		local text = "+" .. Style.money(a)
+		if kind == "Wreck" then
+			text = Loc.text("WreckPaid", { pay = Style.money(a) })
+		else
+			comboHit(b, a)
+		end
+		worldText(at, Style.upper(text), C.money, Feel.PaidSize)
 	elseif kind == "Land" then
 		local studs = math.floor(a)
 		local word, color = Loc.text("Studs", { n = studs }), C.text
@@ -400,7 +561,7 @@ local function onFx(kind: string, at: Vector3, a: number, b: number, userId: num
 			color = C.money
 		end
 		worldText(at, word, color)
-		play("Whoosh", at)
+		play("Whoosh", at, nil, if studs >= Feel.BigLaunch then 1.5 else 1)
 	elseif kind == "Break" then
 		local radius = b
 		play("Crash", at, 1.05 - math.clamp(radius / 40, 0, 0.3))
@@ -408,6 +569,9 @@ local function onFx(kind: string, at: Vector3, a: number, b: number, userId: num
 			play("Glass", at)
 		end
 		burst(at, Color3.fromRGB(190, 185, 175), 20 + math.min(a, 60), 25 + radius, 2.5)
+		if mine and radius >= Feel.BigSmash then
+			pullBack() -- a big smash (a cracked truck, the crate claimed)
+		end
 		shake(math.clamp((if mine then 0.35 else 0.15) * (1 - near / 300) + radius / 100, 0, 0.8))
 	end
 end
@@ -420,6 +584,7 @@ function Fx.feelCollapse(at: Vector3, mine: boolean, near: number)
 	if mine then
 		shake(1)
 		impactFlash(1)
+		pullBack()
 	else
 		shake(math.clamp(0.5 * (1 - near / 500), 0, 0.5))
 	end

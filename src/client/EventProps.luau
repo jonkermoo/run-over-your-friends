@@ -482,7 +482,8 @@ local function stepCrate()
 	end
 end
 
--- what the finder points at now: a part, the word on its plate and its colour
+-- what the finder points at now: a truck's part, the word on its plate and its colour (nil: none; the
+-- finder then uses the EventSpot attribute)
 function EventProps.target(): (BasePart?, string, Color3)
 	local which = workspace:GetAttribute("EventProp")
 	local c = copy
@@ -490,14 +491,8 @@ function EventProps.target(): (BasePart?, string, Color3)
 		local cfg = cfgOf(c.which)
 		return c.body, cfg.Mark, if c.which == "BossTruck" then C.red else C.gold
 	end
-	if which == "CashDrop" then
-		local props = workspace:FindFirstChild("EventProps")
-		local model = props and props:FindFirstChild("CashDrop")
-		local crate = model and (model :: Model).PrimaryPart
-		if crate then
-			return crate, Config.CashDrop.Mark, C.money
-		end
-	end
+	-- the crate: the finder points at where it lands (the EventSpot attribute), which never moves; the crate
+	-- itself may not have streamed in from far away
 	return nil, "", C.gold
 end
 

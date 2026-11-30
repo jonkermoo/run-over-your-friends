@@ -53,6 +53,7 @@ local function grant(player: Player, product: Products.Product): boolean
 		return false
 	end
 	profile.money += product.money
+	Data.earned(player, "Store", product.money, false)
 	local names = {}
 	for _, id in product.vehicles or {} do
 		if Vehicles.ById[id] then

@@ -59,6 +59,7 @@ local function payHelper(player: Player, amount: number, text: Loc.Msg, kind: st
 		return
 	end
 	profile.money += amount -- not Data.addMoney: rewards don't count toward "Earn" goals
+	Data.earned(player, "ServerGoal", amount, true)
 	Data.changed(player)
 	Analytics.source(player, amount, Enum.AnalyticsEconomyTransactionType.TimedReward, "ServerGoal")
 	Net.remote("Popup"):FireClient(player, text, kind)

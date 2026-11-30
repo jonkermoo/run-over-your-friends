@@ -162,13 +162,21 @@ end
 local function extend(g: Roads.Graph)
 	local ahead = Config.RouteAhead * g.links[1].length
 	local s = cfgOf(kind).Speed * (now() - roadAt)
-	while path and path.length - s < ahead do
+	-- a crossing with no way on gives back the same crossing (Rules/Route.nextNode): the path can't grow then,
+	-- so stop rather than loop for ever (that froze the event clock at "SOON 0:00" and lost the Boss Truck)
+	for _ = 1, Config.RouteGrowMax do
+		if not (path and path.length - s < ahead) then
+			break
+		end
 		local last = nodes[#nodes]
 		local prev = nodes[#nodes - 1]
 		local here = g.nodes[last]
 		local toward = if kind == "BossTruck" then roadTarget(here.x, here.z) else nil
 		local nextNode =
 			Route.nextNode(g, last, prev, random:NextNumber(), Config.RouteStraight, toward)
+		if nextNode == last then
+			break
+		end
 		table.insert(nodes, nextNode)
 		table.insert(points, { g.nodes[nextNode].x, g.nodes[nextNode].z })
 		path = Route.build(points, Config.RouteLane, Config.RouteCorner)
@@ -194,11 +202,28 @@ local function onRoad(list: { number }, p: Route.Path, g: Roads.Graph)
 	extend(g)
 end
 
--- a crossing StartFrom studs from a player picked at random (any crossing if none fits)
-local function startNode(g: Roads.Graph): number
+-- where the live event starts near (EventProps.begin): a player's spot, else nil (a player picked at random)
+local startNear: Vector3? = nil
+
+-- a player's spot to start near: the one asked for, else a player picked at random
+local function anchor(): Vector3?
+	if startNear then
+		return startNear
+	end
 	local list = Players:GetPlayers()
 	local who = if #list > 0 then list[random:NextInteger(1, #list)] else nil
-	local at = who and spotOf(who)
+	return who and spotOf(who)
+end
+
+-- a crossing with a way on, StartFrom studs from a player (any such crossing if none fits)
+local function startNode(g: Roads.Graph): number
+	local at = anchor()
+	local open: { number } = {}
+	for id, n in g.nodes do
+		if #n.out > 0 then
+			table.insert(open, id)
+		end
+	end
 	if at then
 		local fits = {}
 		for id, n in g.nodes do
@@ -211,7 +236,7 @@ local function startNode(g: Roads.Graph): number
 			return fits[random:NextInteger(1, #fits)]
 		end
 	end
-	return random:NextInteger(1, #g.nodes)
+	return if #open > 0 then open[random:NextInteger(1, #open)] else random:NextInteger(1, #g.nodes)
 end
 
 -- leave whatever it's doing and drive straight to the start of a route from the nearest crossing
@@ -556,9 +581,8 @@ local function onHit(player: Player, velocity: unknown)
 			toAll("TruckCracked", { name = player.DisplayName })
 			Net.remote("Fx"):FireAllClients("Break", at, 30, 24, player.UserId)
 		else
-			local cash = pay(player, MT.HitPay, "Hit")
+			pay(player, MT.HitPay, "Hit") -- the cash counter names it (Net Earned)
 			Net.remote("Popup"):FireClient(player, Loc.msg("TruckHit", { left = hp }), "big")
-			Net.remote("Popup"):FireClient(player, Loc.msg("CashGrab", { pay = cash }), "money")
 			knock(player, vel, toward, closing)
 		end
 	else
@@ -629,22 +653,17 @@ end
 
 -- a road spot CashDrop.From studs from a player picked at random (any road if none fits)
 local function dropSpot(g: Roads.Graph): Vector3
-	local list = Players:GetPlayers()
-	local who = if #list > 0 then list[random:NextInteger(1, #list)] else nil
-	local at = who and spotOf(who)
-	local px, pz = 0, 0
-	for _ = 1, 60 do
-		local l = g.links[random:NextInteger(1, #g.links)]
-		px, pz = Roads.lanePoint(g, l.id, l.length / 2, 0)
-		if not at then
-			break
-		end
-		local d = math.sqrt((px - at.X) ^ 2 + (pz - at.Z) ^ 2)
-		if d >= CD.From[1] and d <= CD.From[2] then
-			break
-		end
+	local mids: { Rules.Spot } = {}
+	for _, l in g.links do
+		local px, pz = Roads.lanePoint(g, l.id, l.length / 2, 0)
+		table.insert(mids, { x = px, z = pz })
 	end
-	return Vector3.new(px, groundY(px, pz, 200), pz)
+	local at = anchor()
+	local pick = if at
+		then Rules.near(mids, at.X, at.Z, CD.From[1], CD.From[2], random:NextNumber())
+		else random:NextInteger(1, #mids)
+	local m = mids[pick or 1]
+	return Vector3.new(m.x, groundY(m.x, m.z, 200), m.z)
 end
 
 local function startCrate()
@@ -716,8 +735,10 @@ function EventProps.beaten(): boolean
 	return beaten
 end
 
-function EventProps.begin(key: string, h: Hooks)
+-- near: start by this spot (a new player's first event), else near a player picked at random
+function EventProps.begin(key: string, h: Hooks, near: Vector3?)
 	hooks = h
+	startNear = near
 	beaten = false
 	airEnd, skidEnd = 0, 0
 	kind = key

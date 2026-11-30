@@ -573,6 +573,7 @@ do
 	)
 end
 require("./teleport")(check)
+require("./eventsfeel")(check)
 
 -- events: the next one and its wait (Rules/Events.pick)
 do
