@@ -26,6 +26,8 @@ local Tracks = require(ReplicatedStorage.Shared.Rules.Tracks)
 local Unstuck = require(ReplicatedStorage.Shared.Config.Unstuck)
 local UnstuckRules = require(ReplicatedStorage.Shared.Rules.Unstuck)
 local Land = require(ReplicatedStorage.Shared.Rules.Land)
+local CameraCfg = require(ReplicatedStorage.Shared.Config.Camera)
+local EdgeGuide = require(ReplicatedStorage.Shared.Config.EdgeGuide)
 local Game = require(ReplicatedStorage.Shared.Config.Game)
 local Vehicles = require(ReplicatedStorage.Shared.Config.Vehicles)
 local VehicleParts = require(ReplicatedStorage.Shared.VehicleParts)
@@ -47,6 +49,7 @@ Drive.state = {
 	throttle = 0, -- -1..1, what the driver is asking for
 	stuck = false, -- throttle held but going nowhere (Config/Unstuck)
 	unstuckIn = 0, -- seconds until the unstuck button works again
+	edgeBearing = nil :: number?, -- near the island's edge heading out: the town's way from the car's nose (radians, + right)
 }
 -- the first-person view (src/client/Cockpit) says when it's on; the car being driven, for it to follow
 Drive.view = {
@@ -626,6 +629,11 @@ local liftedAt = 0
 local flyYaw = 0
 local pivotSpin = 0 -- crawler: rad/s of on-the-spot turn being asked for
 local savedZoom = { min = player.CameraMinZoomDistance, max = player.CameraMaxZoomDistance }
+-- this car's own zoom range, and whether a roof is over it now (the camera comes in close under it,
+-- Config/Camera Indoor)
+local carZoom = { min = 12, max = 60, indoors = false, checkAt = 0 }
+local roofParams = RaycastParams.new()
+roofParams.FilterType = Enum.RaycastFilterType.Include
 local hornAt = 0
 local mouseFire = false -- left mouse held (fire truck)
 local cannonSentAt = 0
@@ -647,6 +655,7 @@ local function stopDriving()
 	flying, jetOn, rearOn, reversing = false, false, false, false
 	speed, lateral, yawRate, steer, pivotSpin = 0, 0, 0, 0, 0
 	Drive.state.driving = false
+	Drive.state.edgeBearing = nil
 	Drive.view.car = nil
 	camera.FieldOfView = baseFov
 	player.CameraMinZoomDistance = savedZoom.min
@@ -1221,8 +1230,11 @@ local function step(dt: number)
 			Drive.state.vehicleId = state.stats.id
 			Drive.state.boost = 100
 			local _, size = state.car:GetBoundingBox()
-			player.CameraMinZoomDistance = math.clamp(size.Z * 0.9, 12, 60)
-			player.CameraMaxZoomDistance = math.max(savedZoom.max, size.Z * 2.5)
+			carZoom.min = math.clamp(size.Z * 0.9, 12, 60)
+			carZoom.max = math.max(savedZoom.max, size.Z * 2.5)
+			carZoom.indoors, carZoom.checkAt = false, 0
+			player.CameraMinZoomDistance = carZoom.min
+			player.CameraMaxZoomDistance = carZoom.max
 		end
 	end
 
@@ -1532,13 +1544,48 @@ local function step(dt: number)
 			rescue.timer,
 			dt,
 			throttle ~= 0,
-			chassis.AssemblyLinearVelocity.Magnitude / Vehicles.StudsPerMetre * MPH,
+			chassis.AssemblyLinearVelocity.Magnitude / Vehicles.StudsPerMetre * Unstuck.MphPerMs,
 			not Land.isLand(island.shape, island.seaEdge, here.X, here.Z, 0),
 			flying,
 			Unstuck
 		)
 		if auto or (rescue.queued and now >= rescue.readyAt) then
 			Drive.unstuck()
+		end
+		-- under a building's ceiling the camera comes in close behind the car, so it stays in the room instead
+		-- of in the slab above (and goes back out once the roof is gone)
+		if now >= carZoom.checkAt then
+			carZoom.checkAt = now + CameraCfg.Indoor.CheckEvery
+			local map = workspace:FindFirstChild("Map")
+			local buildings = map and map:FindFirstChild("Buildings")
+			local roof = false
+			if buildings then
+				roofParams.FilterDescendantsInstances = { buildings }
+				roof = workspace:Raycast(here, Vector3.yAxis * CameraCfg.Indoor.Ceiling, roofParams)
+					~= nil
+			end
+			if roof ~= carZoom.indoors then
+				carZoom.indoors = roof
+				local near = math.min(carZoom.min, CameraCfg.Indoor.Zoom)
+				player.CameraMinZoomDistance = if roof then near else carZoom.min
+				player.CameraMaxZoomDistance = if roof then near else carZoom.max
+			end
+		end
+		-- near the edge (or the coast) and not heading back: which way the town is (Config/EdgeGuide)
+		local flatNose = chassis.CFrame.LookVector * Vector3.new(1, 0, 1)
+		local toTown = Vector3.new(EdgeGuide.Town[1] - here.X, 0, EdgeGuide.Town[2] - here.Z)
+		local nearEdge = Land.inset(island.shape, here.X, here.Z) < EdgeGuide.WarnInset
+			or here.X - Land.coast(island.shape, island.seaEdge, here.Z) < EdgeGuide.WarnCoast
+		if nearEdge and flatNose.Magnitude > 0.1 and toTown.Magnitude > 1 then
+			local nose, to = flatNose.Unit, toTown.Unit
+			if nose:Dot(to) < EdgeGuide.Heading then
+				local starboard = Vector3.new(-nose.Z, 0, nose.X)
+				Drive.state.edgeBearing = math.atan2(to:Dot(starboard), to:Dot(nose))
+			else
+				Drive.state.edgeBearing = nil
+			end
+		else
+			Drive.state.edgeBearing = nil
 		end
 		Drive.state.throttle = throttle
 		Drive.state.stuck = offer

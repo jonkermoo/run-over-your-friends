@@ -10,6 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Cfg = require(ReplicatedStorage.Shared.Config.StreetLife)
 local Game = require(ReplicatedStorage.Shared.Config.Game)
 local World = require(ReplicatedStorage.Shared.Config.World)
+local SpawnCfg = require(ReplicatedStorage.Shared.Config.Spawn)
 local CityPlan = require(ReplicatedStorage.Shared.Rules.CityPlan)
 local Routes = require(ReplicatedStorage.Shared.Rules.Routes)
 local Rules = require(ReplicatedStorage.Shared.Rules.StreetLife)
@@ -623,6 +624,11 @@ function StreetLife.build(map: { props: Folder, buildings: Folder, grid: Routes.
 	end
 	if Cfg.Kerb.On then
 		kerb(ctx, grid, plan)
+	end
+	-- the cars parked ahead of the spawn pads, nose to tail down the kerb (Config/Spawn)
+	local face = Vector3.new(SpawnCfg.Face[1], 0, SpawnCfg.Face[2]).Unit
+	for _, p in SpawnCfg.Parked do
+		car(ctx, Cfg.Cars, Vector3.new(p[1], 0, p[2]), face)
 	end
 	works(ctx, grid, plan)
 	return ctx.parts

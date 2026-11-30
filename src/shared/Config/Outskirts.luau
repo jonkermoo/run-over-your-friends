@@ -188,6 +188,7 @@ return table.freeze({
 		FrameSize = 80,
 		Cranes = 2,
 		DirtPiles = 16,
+		WallClear = 40, -- a dirt pile's foot keeps this far off the hoarding (no pit against the wall)
 		PipeStacks = 3,
 		Cabins = 3,
 		Cones = 48,

@@ -19,8 +19,6 @@ local VehicleService = require(script.Parent.VehicleService)
 
 local UnstuckService = {}
 
-local MPH = 2.23694 -- metres a second to miles an hour
-
 local island = Rules.island()
 local points = Rules.samples(island.lines, Cfg.Step)
 -- each point's ground: a Vector3 on a road, false where it can't be used (sea, edge, roof, pit); nil = not
@@ -136,7 +134,7 @@ local function reset(player: Player)
 	end
 	local now = os.clock()
 	local at = chassis.Position
-	local mph = chassis.AssemblyLinearVelocity.Magnitude / Vehicles.StudsPerMetre * MPH
+	local mph = chassis.AssemblyLinearVelocity.Magnitude / Vehicles.StudsPerMetre * Cfg.MphPerMs
 	local atSea = not onLand(at.X, at.Z, 0)
 	if Rules.refusal(now, readyAt[player] or 0, mph, chassis.CFrame.UpVector.Y, atSea, Cfg) then
 		return
@@ -157,7 +155,7 @@ local function reset(player: Player)
 	if (cf.Position - at).Magnitude > Cfg.StreamFrom then
 		busy[player] = true
 		pcall(function()
-			player:RequestStreamAroundAsync(cf.Position, 3)
+			player:RequestStreamAroundAsync(cf.Position, Cfg.StreamTimeout)
 		end)
 		busy[player] = nil
 		if VehicleService.of(player) ~= car or seat.Occupant ~= humanoid then
@@ -172,7 +170,7 @@ end
 
 function UnstuckService.start()
 	Net.remote("Unstuck").OnServerEvent:Connect(function(player)
-		if busy[player] or not RateLimit.allow(player, "unstuck", 0.5) then
+		if busy[player] or not RateLimit.allow(player, "unstuck", Cfg.AskEvery) then
 			return
 		end
 		reset(player)

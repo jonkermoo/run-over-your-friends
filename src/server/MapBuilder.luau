@@ -33,6 +33,7 @@ local Lots = require(ReplicatedStorage.Shared.Config.Lots)
 local OutskirtsKit = require(script.Parent.OutskirtsKit)
 local Places = require(script.Parent.Places)
 local RampKit = require(script.Parent.RampKit)
+local SpawnCfg = require(ReplicatedStorage.Shared.Config.Spawn)
 local RoadKit = require(script.Parent.RoadKit)
 local SeaKit = require(script.Parent.SeaKit)
 local SkylineKit = require(script.Parent.SkylineKit)
@@ -268,15 +269,20 @@ local function dressSpawnPlaza(
 		for _, sz in { -1, 1 } do
 			for _, off in SP.Planters do
 				local at = centre + Vector3.new(sx * off[1], 0, sz * off[2])
+				-- the planter is street furniture (a car knocks it flying, never beaches on it)
+				local planter = Instance.new("Model")
+				planter.Name = "Planter"
+				planter:SetAttribute("Prop", "Planter")
+				planter.Parent = props
 				part(
-					static,
+					planter,
 					Vector3.new(10, 2.4, 10),
 					CFrame.new(at + Vector3.new(0, 1.2, 0)),
 					rgb(SP.Stone),
 					Enum.Material.Limestone
 				)
 				paint(
-					static,
+					planter,
 					Vector2.new(8.4, 8.4),
 					CFrame.new(at + Vector3.new(0, 2.43, 0)),
 					Color3.fromRGB(92, 70, 52)
@@ -746,6 +752,52 @@ function MapBuilder.build(fresh: boolean?): Result
 	local plan = CityPlan.plan(M.BlocksX, M.BlocksZ, M.Seed, M.Mask)
 	local places: { Places.Place } = {}
 	local count, offices, shops = 0, 0, 0
+
+	-- where players appear (Config/Spawn): pads on the long street's kerb facing down it, a kicker ramp past
+	-- the crossing ahead and a crowd on its landing (StreetLife parks the cars in between)
+	do
+		local SC = SpawnCfg
+		local face = Vector3.new(SC.Face[1], 0, SC.Face[2]).Unit
+		for _, p in SC.Pads do
+			local sp = Instance.new("SpawnLocation")
+			sp.Anchored = true
+			sp.Size = Vector3.new(SC.PadSize, 1, SC.PadSize)
+			local at = Vector3.new(p[1], -0.29, p[2])
+			sp.CFrame = CFrame.lookAt(at, at + face)
+			sp.Color = COLORS.ramp
+			sp.Material = Enum.Material.SmoothPlastic
+			sp.Duration = 0
+			sp.Parent = static
+		end
+		local SR = SC.Ramp
+		local foot = Vector3.new(SR.at[1], 0.1, SR.at[2])
+		local mid = foot + face * (SR.length / 2) + Vector3.new(0, SR.height / 2, 0)
+		local w = Instance.new("WedgePart")
+		w.Name = "SpawnRamp"
+		w.Anchored = true
+		w.Size = Vector3.new(SR.width, SR.height, SR.length)
+		w.CFrame = CFrame.lookAt(mid, mid - face) -- the high end ahead of the driver
+		w.Color = COLORS.ramp
+		w.Parent = static
+		RampKit.dress(w)
+		local box = SC.Crowd.box
+		local spawnRandom = Random.new(M.Seed + 11)
+		local crowd: { Vector3 } = {}
+		for _ = 1, SC.Crowd.n do
+			table.insert(
+				crowd,
+				Vector3.new(
+					spawnRandom:NextNumber(box[1], box[3]),
+					0.5,
+					spawnRandom:NextNumber(box[2], box[4])
+				)
+			)
+		end
+		table.insert(
+			places,
+			Places.open("park", Vector3.new((box[1] + box[3]) / 2, 0, box[4]), crowd)
+		)
+	end
 	local function addPlace(place: Places.Place, i: number, j: number)
 		place.block = { i, j }
 		table.insert(places, place)
@@ -824,14 +876,14 @@ function MapBuilder.build(fresh: boolean?): Result
 				-- the pads in a ring round the island, each facing out onto the ring road; just above the
 				-- road paint so they show
 				for _, spot in padSpots(cx, cz) do
-					local sp = Instance.new("SpawnLocation")
+					-- painted pads only: players appear on the long street (Config/Spawn)
+					local sp = Instance.new("Part")
 					sp.Anchored = true
 					sp.Size = Vector3.new(World.SpawnPlaza.PadSize, 1, World.SpawnPlaza.PadSize)
 					local at = spot.at + Vector3.new(0, -0.29, 0)
 					sp.CFrame = CFrame.lookAt(at, at + spot.out)
 					sp.Color = COLORS.ramp
 					sp.Material = Enum.Material.SmoothPlastic
-					sp.Duration = 0
 					sp.Parent = static
 				end
 				-- the whole block is a safe zone: nobody in it can be hit by a player (PlayerHitService, Drive)

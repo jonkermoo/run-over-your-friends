@@ -165,6 +165,45 @@ function SeaKit.build(map: Instance, static: Instance, seaEdge: number, lamp: Ve
 		end
 	end
 	foam.Parent = static
+
+	-- buoys on a rope along the whole coast, the port's front too (Config/Sea Buoys)
+	local BY = Cfg.Buoys
+	local buoys = Instance.new("Folder")
+	buoys.Name = "Buoys"
+	local ropeColour = rgb(BY.ropeColour)
+	local k = 0
+	for _, side in { -1, 1 } do
+		local z = if side < 0 then BY.step else 0
+		local last: Vector3? = nil
+		while true do
+			local at = Vector3.new(Land.coast(LandCfg, seaEdge, side * z) - BY.out, BY.y, side * z)
+			if Land.inset(LandCfg, at.X, at.Z) < 0 then
+				break
+			end
+			k += 1
+			local ball = piece(
+				buoys,
+				"Part",
+				Vector3.one * BY.size,
+				CFrame.new(at),
+				rgb(BY.colours[k % #BY.colours + 1])
+			)
+			ball.Shape = Enum.PartType.Ball
+			local from = last
+			if from then
+				piece(
+					buoys,
+					"Part",
+					Vector3.new(BY.rope, BY.rope, (at - from).Magnitude),
+					CFrame.lookAt((at + from) / 2, at),
+					ropeColour
+				)
+			end
+			last = at
+			z += BY.step
+		end
+	end
+	buoys.Parent = static
 end
 
 return SeaKit

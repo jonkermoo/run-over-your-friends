@@ -1454,6 +1454,90 @@ local function easeIndoors(built: { [Model]: Furnished })
 	end)
 end
 
+-- a car driven through a room throws its furniture about (on this screen only; it comes back when the room is
+-- furnished again). Every `Every` seconds while this player drives faster than MinSpeed, pieces inside the car's
+-- box (grown by Reach) in rooms near it fly off with the car's push.
+local SMASH = Config.Smash
+local flung: { { part: BasePart, at: number } } = {}
+local smashRandom = Random.new()
+
+local function carOf(): Model?
+	local character = Players.LocalPlayer.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local seat = humanoid and humanoid.SeatPart
+	local car = seat and seat:IsA("VehicleSeat") and seat.Parent
+	return if car and car:IsA("Model") and car.PrimaryPart then car else nil
+end
+
+local function throwPiece(p: BasePart, push: Vector3)
+	solidParts[p] = nil
+	p.Anchored = false
+	p.CanCollide = true
+	p.CanQuery = false
+	p.CollisionGroup = "Debris" -- never in the car's way (server/init.server)
+	local r = smashRandom
+	p.AssemblyLinearVelocity = push * SMASH.Carry
+		+ Vector3.new(
+			r:NextNumber(-1, 1) * SMASH.Scatter,
+			SMASH.Up * r:NextNumber(0.6, 1.2),
+			r:NextNumber(-1, 1) * SMASH.Scatter
+		)
+	p.AssemblyAngularVelocity =
+		Vector3.new(r:NextNumber(-8, 8), r:NextNumber(-8, 8), r:NextNumber(-8, 8))
+	table.insert(flung, { part = p, at = os.clock() })
+	while #flung > SMASH.MaxLive do
+		local old = table.remove(flung, 1) :: { part: BasePart, at: number }
+		old.part:Destroy()
+	end
+end
+
+local function smashStep(lists: { { [Model]: Furnished } })
+	local now = os.clock()
+	-- thrown pieces fade and go
+	for i = #flung, 1, -1 do
+		local f = flung[i]
+		local age = now - f.at
+		if age > SMASH.Seconds + SMASH.Fade or not f.part.Parent then
+			f.part:Destroy()
+			table.remove(flung, i)
+		elseif age > SMASH.Seconds then
+			f.part.Transparency = math.max(f.part.Transparency, (age - SMASH.Seconds) / SMASH.Fade)
+		end
+	end
+	local car = carOf()
+	if not car then
+		return
+	end
+	local chassis = car.PrimaryPart :: BasePart
+	local vel = chassis.AssemblyLinearVelocity
+	if vel.Magnitude < SMASH.MinSpeed then
+		return
+	end
+	local box, size = car:GetBoundingBox()
+	local half = size / 2 + Vector3.new(SMASH.Reach, SMASH.Reach, SMASH.Reach)
+	local at = box.Position
+	for _, built in lists do
+		for model, entry in built do
+			if (model.WorldPivot.Position - at).Magnitude < SMASH.Near then
+				for _, folder in entry.floors do
+					for _, p in folder:GetDescendants() do
+						if p:IsA("BasePart") and p.Anchored then
+							local o = box:PointToObjectSpace(p.Position)
+							if
+								math.abs(o.X) < half.X
+								and math.abs(o.Y) < half.Y
+								and math.abs(o.Z) < half.Z
+							then
+								throwPiece(p, vel)
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+end
+
 function Interiors.start()
 	watchSeat()
 	task.spawn(function()
@@ -1468,6 +1552,12 @@ function Interiors.start()
 		local builtTown: { [Model]: Furnished } = {}
 		task.wait(1)
 		easeIndoors(builtTown)
+		task.spawn(function()
+			while true do
+				task.wait(SMASH.Every)
+				smashStep({ builtTown, builtHouses })
+			end
+		end)
 		-- a building that comes down takes its rooms with it at once, not at the next upkeep pass
 		local function dropWhenCollapsed(model: Model, built: { [Model]: Furnished })
 			model:GetAttributeChangedSignal("Collapsed"):Connect(function()

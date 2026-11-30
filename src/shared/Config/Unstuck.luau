@@ -21,11 +21,14 @@ return table.freeze({
 	RepeatWindow = 20,
 	RepeatRadius = 40,
 	RepeatStep = 90,
-	StreamFrom = 300, -- a landing further than this away is streamed in around the player first
+	StreamFrom = 300, -- a landing further than this away is streamed in around the player first...
+	StreamTimeout = 3, -- ...waiting at most this long
+	AskEvery = 0.5, -- the server takes one ask a player per this many seconds
+	MphPerMs = 2.237, -- mph in one metre a second (client and server judge speed the same)
 	Cooldown = 2, -- server: one reset per this many seconds (a press while it runs waits for it, never lost)
 	MaxMph = 20, -- refused while the car really moves faster than this (unless at sea or on its side)
 	FlipBelow = 0.8, -- up vector Y under this counts as on its side
-	-- the client's stuck timer: throttle or steering held while slower than StuckMph...
+	-- the client's stuck timer: throttle held while the car is slower than StuckMph...
 	StuckMph = 3,
 	OfferSeconds = 3, -- ...this long: the HUD offers T / STUCK?...
 	AutoSeconds = 6, -- ...this long: it resets by itself

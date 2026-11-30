@@ -98,6 +98,17 @@ return table.freeze({
 	}),
 	-- the foam line along the beaches: from `from` studs either side of the port's middle out to where the coast
 	-- meets the edge, in pieces `step` long, `out` studs out to sea from the coast, `width` wide, `y` high
+	-- a line of buoys on a rope this far off the coast, all along it: the sea's edge you can see (a car in the
+	-- water is taken back to a road within a few seconds, Config/Unstuck SeaSeconds)
+	Buoys = table.freeze({
+		out = 90,
+		step = 36,
+		size = 3.2,
+		y = -0.7,
+		rope = 0.35,
+		colours = table.freeze({ { 250, 110, 30 }, { 245, 245, 240 } }),
+		ropeColour = { 230, 200, 60 },
+	}),
 	Foam = table.freeze({
 		from = 560,
 		step = 200,

@@ -939,6 +939,17 @@ function HudSpec.stuckHint(key: string, text: string): Node
 	return Kit.anchor(p, 0.5, 1)
 end
 
+-- near the island's edge, heading out: an arrow toward the town and a line saying so, over the stuck hint
+function HudSpec.edgeHint(text: string): Node
+	local textW = Kit.len(text) * 12
+	local w = Kit.snap(15 + 27 + 9 + textW + 15 + 2)
+	local p = Kit.panel(-Kit.snap(w / 2), -297, w, 57, {
+		Kit.slot(15, 15, 27, 27, "EdgeArrow"),
+		Kit.text(15 + 27 + 9, 23, textW, 12, text, { c = "y", name = "EdgeText", raw = true }),
+	}, { name = "EdgeHint" })
+	return Kit.anchor(p, 0.5, 1)
+end
+
 ---------------------------------------------------------------------------------------------------------------
 -- the phone's touch buttons, fanned round Roblox's jump button
 
