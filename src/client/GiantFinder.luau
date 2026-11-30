@@ -259,6 +259,14 @@ local function update()
 		r.x += inset.X
 		r.y += inset.Y
 	end
+	-- and off the event sign and its card (their screen ignores the inset, like this one)
+	local banner = Players.LocalPlayer.PlayerGui:FindFirstChild("EventBanner")
+	for _, g in (if banner then banner:GetChildren() else {}) do
+		if g:IsA("GuiObject") and g.Visible and g.AbsoluteSize.X > 0 then
+			local gp, gs = g.AbsolutePosition, g.AbsoluteSize
+			table.insert(keep, { x = gp.X, y = gp.Y, w = gs.X, h = gs.Y })
+		end
+	end
 	local cx, cy = Clear.slide(
 		at.X,
 		at.Y,

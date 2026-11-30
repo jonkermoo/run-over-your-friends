@@ -375,6 +375,9 @@ return table.freeze({
 		RampFrom = 700, -- "ramp": the nearest jump ramp this close to the player (else a "town" spot)
 		TownFrom = table.freeze({ 120, 400 }), -- "town": a downtown crossing this far from the player
 		SendSeconds = 0.5, -- the EventSpot attribute is refreshed this often (the truck and the giant move)
+		RoadStep = 60, -- event spots and JOIN landings are picked from points this far apart along every road
+		-- "town": downtown only when a crossing there is within TownFrom's far end times this, else a road spot
+		TownSlack = 1.5,
 	}),
 	-- JOIN (the event card's button, Net JoinEvent, server/TeleportService.toEvent): a free teleport, no
 	-- cooldown, to a road spot Min-Max studs from the live event's spot, facing it; the button hides within

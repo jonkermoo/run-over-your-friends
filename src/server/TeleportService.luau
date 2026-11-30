@@ -25,7 +25,6 @@ local TeleportService = {}
 
 local areas = Rules.areas(Cfg.Places, World.Map, Suburbs.Hoods, Country.Moto.Rect)
 local spots: { [string]: { Rules.Spot } } = {}
-local roadPoints: { Rules.Spot } = {} -- every road point, for JOIN
 local readyAt: { [Player]: number } = {}
 local moving: { [Player]: boolean } = {}
 local random = Random.new()
@@ -249,11 +248,13 @@ local function toEvent(player: Player)
 	end
 	local taken = busy(player)
 	local chosen: CFrame? = nil
-	for n, i in EventRules.joinOrder(roadPoints, live.X, live.Z, J.Min, J.Max) do
+	-- every road, not only the areas' landing spots (too few to land a fair way off anything)
+	local points = EventService.roadSpots()
+	for n, i in EventRules.joinOrder(points, live.X, live.Z, J.Min, J.Max) do
 		if n > J.Tries then
 			break
 		end
-		local s = roadPoints[i]
+		local s = points[i]
 		local clear = true
 		for _, b in taken do
 			if (b.x - s.x) ^ 2 + (b.z - s.z) ^ 2 < J.Clear * J.Clear then
@@ -286,7 +287,6 @@ function TeleportService.setRoadPoints(points: { Vector3 })
 	for _, p in points do
 		table.insert(roads, { x = p.X, z = p.Z })
 	end
-	roadPoints = roads
 	for _, area in areas do
 		spots[area.key] = Rules.spots(area, roads, Cfg.MinGap, Cfg.MaxSpots)
 	end

@@ -20,6 +20,7 @@ local Config = require(ReplicatedStorage.Shared.Config.Events)
 local Rules = require(ReplicatedStorage.Shared.Rules.Events)
 local Contest = require(ReplicatedStorage.Shared.Rules.Contest)
 local Net = require(ReplicatedStorage.Shared.Net)
+local Roads = require(ReplicatedStorage.Shared.Rules.Roads)
 local Analytics = require(script.Parent.Analytics)
 local BuildingService = require(script.Parent.BuildingService)
 local CrowdService = require(script.Parent.CrowdService)
@@ -28,6 +29,7 @@ local EventProps = require(script.Parent.EventProps)
 local NpcService = require(script.Parent.NpcService)
 local Passes = require(script.Parent.Passes)
 local StuntService = require(script.Parent.StuntService)
+local TrafficService = require(script.Parent.TrafficService)
 
 local EventService = {}
 
@@ -162,6 +164,50 @@ local function anchor(): Vector3?
 	return if #list > 0 then list[random:NextInteger(1, #list)] else nil
 end
 
+-- points every RoadStep studs along every road (the traffic's road graph; y is filled in when one is
+-- picked), made once: the map's spawn points are too few to land near anyone
+local dense: { Vector3 }? = nil
+local denseFlat: { Rules.Spot }? = nil
+function EventService.roadPoints(): { Vector3 }
+	if dense then
+		return dense
+	end
+	local g = TrafficService.graph()
+	if not g then
+		return roadSpots
+	end
+	local out = {}
+	for _, l in g.links do
+		for d = S.RoadStep / 2, l.length, S.RoadStep do
+			local x, z = Roads.lanePoint(g, l.id, d, 0)
+			table.insert(out, Vector3.new(x, 0, z))
+		end
+	end
+	dense = out
+	denseFlat = flatSpots(out)
+	return out
+end
+
+-- the same points as { x, z } (JOIN's landing spots)
+function EventService.roadSpots(): { Rules.Spot }
+	EventService.roadPoints()
+	return denseFlat or flatSpots(roadSpots)
+end
+
+local groundParams = RaycastParams.new()
+groundParams.FilterType = Enum.RaycastFilterType.Include
+
+-- the spot on the ground (the map's), else as it was
+local function grounded(p: Vector3?): Vector3?
+	local map = workspace:FindFirstChild("Map")
+	if not (p and map) then
+		return p
+	end
+	groundParams.FilterDescendantsInstances = { map }
+	local hit = workspace:Raycast(Vector3.new(p.X, 400, p.Z), Vector3.new(0, -800, 0), groundParams)
+	return if hit then hit.Position else p
+end
+
 -- of `list`, a point min-max studs from `at` (else the one nearest that band)
 local function pickNear(list: { Vector3 }, at: Vector3, range: { number }): Vector3?
 	local i = Rules.near(flatSpots(list), at.X, at.Z, range[1], range[2], random:NextNumber())
@@ -190,10 +236,13 @@ local function pickSpot(event: Config.Event, at: Vector3): Vector3?
 			return ramp
 		end
 	end
-	if event.where == "ramp" or event.where == "town" then
-		return pickNear(if #giantSpots > 0 then giantSpots else roadSpots, at, S.TownFrom)
+	if (event.where == "ramp" or event.where == "town") and #giantSpots > 0 then
+		local town = pickNear(giantSpots, at, S.TownFrom)
+		if town and (town - at).Magnitude <= S.TownFrom[2] * S.TownSlack then
+			return town
+		end
 	end
-	return pickNear(roadSpots, at, S.CrowdFrom)
+	return grounded(pickNear(EventService.roadPoints(), at, S.CrowdFrom))
 end
 
 -- a "crowd" event's people gather at its spot (again every Regather seconds while it runs)
@@ -347,7 +396,9 @@ local function begin(event: Config.Event, near: Vector3?)
 		end
 	elseif key == "Giant" then
 		-- on a road near a player, so it can be reached in the time
-		local spot = if at then pickNear(roadSpots, at, S.GiantFrom) else nil
+		local spot = if at
+			then grounded(pickNear(EventService.roadPoints(), at, S.GiantFrom))
+			else nil
 		spot = spot
 			or (if #giantSpots > 0 then giantSpots[random:NextInteger(1, #giantSpots)] else nil)
 		giant = NpcService.spawnGiant(spot or Vector3.zero)

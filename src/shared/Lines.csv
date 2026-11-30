@@ -189,3 +189,4 @@ ComboCashed,{n} HITS CASHED OUT! +{pay},,,¡{n} GOLPES COBRADOS! +{pay},{n} BATI
 WreckPaid,+{pay}  WRECKED!,,,+{pay}  ¡DESTROZADO!,+{pay}  DESTRUÍDO!
 EndPlace,YOU CAME {place} OF {count}!,,,¡QUEDASTE {place} DE {count}!,VOCÊ FICOU EM {place} DE {count}!
 EndNext,NEXT: {event} IN {time},,,PRÓXIMO: {event} EN {time},PRÓXIMO: {event} EM {time}
+EndLive,{event} IS ON NOW!,,,¡{event} YA EMPEZÓ!,{event} JÁ COMEÇOU!

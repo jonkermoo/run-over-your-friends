@@ -47,7 +47,10 @@ local function nextLine(r: Result): string
 	if not (key and at and titleOf[key]) then
 		return ""
 	end
-	-- the countdown includes its warning (the sign's IN time)
+	local left = at - workspace:GetServerTimeNow()
+	if left <= 0 then
+		return Style.upper(Loc.text("EndLive", { event = Loc.src(titleOf[key]) }))
+	end
 	return Style.upper(
 		Loc.text(
 			"EndNext",
