@@ -9,7 +9,7 @@ return table.freeze({
 	-- the picture in TileGrid x TileGrid square tiles (row by row from the top left, image ids; 0 draws a plain dark
 	-- square), so it stays sharp zoomed in (Roblox images are at most 1024 px)
 	-- (Decals 116932431344137, 95038765693554, 77617853975728, 107490445678922)
-	Tiles = table.freeze({ 137949881515841, 73030245992735, 106717559782513, 107588905821113 }),
+	Tiles = table.freeze({ 79004321787210, 119511639497913, 129488280394474, 109056197234061 }),
 	TileGrid = 2,
 	Pin = 123493636137749, -- (Decal 105196457864314) the player marker (tools/map/pin.py): a white map pin, tinted; its tip is the spot
 	-- world x, z under the picture's middle, and the studs it covers edge to edge both ways (it is square): the
