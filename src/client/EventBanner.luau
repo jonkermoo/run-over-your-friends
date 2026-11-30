@@ -226,9 +226,11 @@ local function update()
 		hideSign()
 		return
 	end
-	-- a calm first screen: the sign waits for the tutorial's event step (Rules/Onboarding.shows)
+	-- a calm first screen: in a started tutorial the sign waits for its event step; a player who hasn't
+	-- answered the offer sees it (Rules/Onboarding.guidedPast)
 	local stepNow = (player:GetAttribute("Tutorial") or 0) :: number
-	if not OnboardingRules.shows("events", 0, 0, stepNow, Onboarding.FirstScreen, Onboarding) then
+	local offer = player:GetAttribute("TutorialOffer")
+	if not OnboardingRules.guidedPast(stepNow, Onboarding.Steps.Event, offer, Onboarding) then
 		hideSign()
 		lastPhase, lastKey = phase, key :: string
 		return
@@ -237,7 +239,8 @@ local function update()
 	-- a player in the tutorial isn't interrupted by the big title (the sign still shows it); from the
 	-- tutorial's event step, its last, the title plays
 	local step = (player:GetAttribute("Tutorial") or 0) :: number
-	local inTutorial = not OnboardingRules.reached(step, Onboarding.Steps.Event, Onboarding)
+	local inTutorial =
+		not OnboardingRules.guidedPast(step, Onboarding.Steps.Event, offer, Onboarding)
 	if phase == "live" and (lastPhase ~= "live" or lastKey ~= key) and not inTutorial then
 		bigTitle(event)
 	end

@@ -1009,9 +1009,19 @@ function Hud.start()
 	local function tutorialStep()
 		local step = (player:GetAttribute("Tutorial") or 0) :: number
 		-- steps don't run in number order (Config/Onboarding Order)
-		groups.show("Goals", OnboardingRules.reached(step, Onboarding.Steps.Goal, Onboarding))
+		-- (a player who hasn't answered the tutorial offer isn't being guided: goals show)
+		groups.show(
+			"Goals",
+			OnboardingRules.guidedPast(
+				step,
+				Onboarding.Steps.Goal,
+				player:GetAttribute("TutorialOffer"),
+				Onboarding
+			)
+		)
 	end
 	player:GetAttributeChangedSignal("Tutorial"):Connect(tutorialStep)
+	player:GetAttributeChangedSignal("TutorialOffer"):Connect(tutorialStep)
 	tutorialStep()
 	Store.start()
 	refreshMoney()

@@ -149,6 +149,13 @@ function Rules.shows(
 	return true
 end
 
+-- Has the tutorial got as far as `mark` for what the screen shows? A player who hasn't answered the offer
+-- (offer: the "TutorialOffer" attribute, set while it waits) isn't being guided: everything shows for them,
+-- as it does once the tutorial is done or declined. Only a tutorial that was started holds things back.
+function Rules.guidedPast(step: number, mark: number, offer: unknown, config: Config): boolean
+	return offer ~= nil or Rules.reached(step, mark, config)
+end
+
 -- The tutorial offer's answer is on its way until the server takes it: it clears the "TutorialOffer" attribute
 -- then. While it is pending no other card may open (client/TutorialOffer, client/Popups).
 function Rules.answerPending(sent: boolean, offerNow: string?, answeredWhere: string?): boolean

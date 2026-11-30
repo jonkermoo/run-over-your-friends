@@ -7,6 +7,7 @@ local Earnings = require("../src/shared/Config/Earnings")
 local Net = require("../src/shared/Net")
 local Onboarding = require("../src/shared/Config/Onboarding")
 local Rules = require("../src/shared/Rules/Events")
+local OnboardingRules = require("../src/shared/Rules/Onboarding")
 
 return function(check: (string, boolean) -> ())
 	-- every event says where it happens and has a word for the finder's plate
@@ -122,5 +123,19 @@ return function(check: (string, boolean) -> ())
 	check(
 		"tutorial: the HIT crowd is small and ahead",
 		Onboarding.HitCrowd.Count <= 10 and Onboarding.HitCrowd.Ahead > 0
+	)
+
+	-- goals and events: held back only in a started tutorial, never for someone who hasn't answered the offer
+	local S2 = Onboarding.Steps
+	check(
+		"tutorial: an unanswered offer shows goals and events",
+		OnboardingRules.guidedPast(S2.Hits, S2.Event, "First", Onboarding)
+			and OnboardingRules.guidedPast(S2.Hits, S2.Goal, "First", Onboarding)
+	)
+	check(
+		"tutorial: a started tutorial holds them until their step",
+		not OnboardingRules.guidedPast(S2.Hits, S2.Event, nil, Onboarding)
+			and OnboardingRules.guidedPast(S2.Event, S2.Event, nil, Onboarding)
+			and OnboardingRules.guidedPast(S2.Done, S2.Goal, nil, Onboarding)
 	)
 end

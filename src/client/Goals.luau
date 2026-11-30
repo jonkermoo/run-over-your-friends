@@ -345,7 +345,12 @@ function Goals.start()
 		if m then
 			m.cover.Visible = open
 				and player:GetAttribute("DataReady") == true
-				and (forGifts or OnboardingRules.reached(step, Onboarding.Steps.Goal, Onboarding))
+				and (forGifts or OnboardingRules.guidedPast(
+					step,
+					Onboarding.Steps.Goal,
+					player:GetAttribute("TutorialOffer"),
+					Onboarding
+				))
 				and (forGifts or next(state) ~= nil)
 		end
 		local now = os.clock()
