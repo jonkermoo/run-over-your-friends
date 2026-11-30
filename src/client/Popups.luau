@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Cfg = require(ReplicatedStorage.Shared.Config.Popups)
 local Onboarding = require(ReplicatedStorage.Shared.Config.Onboarding)
+local OnboardingRules = require(ReplicatedStorage.Shared.Rules.Onboarding)
 local Rules = require(ReplicatedStorage.Shared.Rules.Popups)
 local Drive = require(script.Parent.Drive)
 local Style = require(script.Parent.Style)
@@ -16,7 +17,6 @@ local Style = require(script.Parent.Style)
 local Popups = {}
 
 local player = Players.LocalPlayer
-local Steps = Onboarding.Steps
 
 type Entry = {
 	id: string,
@@ -139,11 +139,15 @@ function Popups.addTutorial(check: () -> boolean)
 	table.insert(tutorialChecks, check)
 end
 local function inTutorial(): boolean
-	local step = player:GetAttribute("Tutorial")
-	if not player:GetAttribute("DataReady") or (typeof(step) == "number" and step < Steps.Done) then
-		return true
-	end
-	if player:GetAttribute("TutorialOffer") ~= nil then
+	-- a started tutorial (an unanswered offer whose card is closed holds nothing back: Rules/Onboarding)
+	if
+		not player:GetAttribute("DataReady")
+		or not OnboardingRules.tutorialOver(
+			player:GetAttribute("Tutorial"),
+			player:GetAttribute("TutorialOffer"),
+			Onboarding
+		)
+	then
 		return true
 	end
 	for _, check in tutorialChecks do

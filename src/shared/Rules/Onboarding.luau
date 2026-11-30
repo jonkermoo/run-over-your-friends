@@ -156,6 +156,13 @@ function Rules.guidedPast(step: number, mark: number, offer: unknown, config: Co
 	return offer ~= nil or Rules.reached(step, mark, config)
 end
 
+-- Is the tutorial out of the way, for what waits for it (the streak, the starter pack, pinned goals, nudges,
+-- the SURE? confirm)? Finished or declined, or never answered (offer set: guidedPast). False only while a
+-- started tutorial runs, and for a moment at join before the offer attribute arrives.
+function Rules.tutorialOver(step: unknown, offer: unknown, config: Config): boolean
+	return typeof(step) ~= "number" or Rules.guidedPast(step, config.Steps.Done, offer, config)
+end
+
 -- The tutorial offer's answer is on its way until the server takes it: it clears the "TutorialOffer" attribute
 -- then. While it is pending no other card may open (client/TutorialOffer, client/Popups).
 function Rules.answerPending(sent: boolean, offerNow: string?, answeredWhere: string?): boolean

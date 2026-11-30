@@ -13,6 +13,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Loc = require(ReplicatedStorage.Shared.Loc)
 local Onboarding = require(ReplicatedStorage.Shared.Config.Onboarding)
+local OnboardingRules = require(ReplicatedStorage.Shared.Rules.Onboarding)
 local QuestConfig = require(ReplicatedStorage.Shared.Config.Quests)
 local ServerGoals = require(ReplicatedStorage.Shared.Config.ServerGoals)
 local Pins = require(ReplicatedStorage.Shared.Rules.Pins)
@@ -264,9 +265,12 @@ function PinnedGoals.start()
 	end
 	local last = 0
 	RunService.RenderStepped:Connect(function()
-		local step = (player:GetAttribute("Tutorial") or Onboarding.Steps.Done) :: number
 		local visible = player:GetAttribute("DataReady") == true
-			and step >= Onboarding.Steps.Done
+			and OnboardingRules.tutorialOver(
+				player:GetAttribute("Tutorial"),
+				player:GetAttribute("TutorialOffer"),
+				Onboarding
+			)
 			and not sheetOpen
 		local now = os.clock()
 		if now - last >= 0.25 then

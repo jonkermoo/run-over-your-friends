@@ -17,6 +17,7 @@ local Economy = require(ReplicatedStorage.Shared.Config.Economy)
 local Loc = require(ReplicatedStorage.Shared.Loc)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Onboarding = require(ReplicatedStorage.Shared.Config.Onboarding)
+local OnboardingRules = require(ReplicatedStorage.Shared.Rules.Onboarding)
 local PopSpec = require(ReplicatedStorage.Shared.Ui.PopSpec)
 local Products = require(ReplicatedStorage.Shared.Config.Products)
 local SheetSpec = require(ReplicatedStorage.Shared.Ui.SheetSpec)
@@ -400,12 +401,18 @@ local function maybeOfferStarter()
 	if starterOffered then
 		return
 	end
-	local step = (player:GetAttribute("Tutorial") or 0) :: number
 	if not StarterCard.eligible() or StarterCard.dealState() == "over" then
 		starterOffered = true
 		return
 	end
-	if os.clock() - joinedAt < Products.StarterOfferAfter or step < Onboarding.Steps.Done then
+	if
+		os.clock() - joinedAt < Products.StarterOfferAfter
+		or not OnboardingRules.tutorialOver(
+			player:GetAttribute("Tutorial"),
+			player:GetAttribute("TutorialOffer"),
+			Onboarding
+		)
+	then
 		return
 	end
 	starterOffered = true

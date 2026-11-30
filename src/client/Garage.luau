@@ -21,6 +21,7 @@ local DailyConfig = require(ReplicatedStorage.Shared.Config.Daily)
 local DailyRules = require(ReplicatedStorage.Shared.Rules.Daily)
 local Economy = require(ReplicatedStorage.Shared.Config.Economy)
 local Onboarding = require(ReplicatedStorage.Shared.Config.Onboarding)
+local OnboardingRules = require(ReplicatedStorage.Shared.Rules.Onboarding)
 local GarageRules = require(ReplicatedStorage.Shared.Rules.Garage)
 local Loc = require(ReplicatedStorage.Shared.Loc)
 local Look = require(ReplicatedStorage.Shared.Config.Look)
@@ -281,8 +282,11 @@ end
 -- into SURE?, a second press within BuyConfirmSeconds buys. Not in the tutorial, whose buy step is the point.
 local confirm = { id = "", untilAt = 0 }
 local function needsConfirm(price: number, cash: number): boolean
-	local step = (player:GetAttribute("Tutorial") or 0) :: number
-	return step >= Onboarding.Steps.Done and price > cash * Economy.BuyConfirmShare
+	return OnboardingRules.tutorialOver(
+		player:GetAttribute("Tutorial"),
+		player:GetAttribute("TutorialOffer"),
+		Onboarding
+	) and price > cash * Economy.BuyConfirmShare
 end
 
 -- BUY (or the pass, or the offer for a car out of reach) on the picked car

@@ -20,6 +20,7 @@ local Earnings = require(ReplicatedStorage.Shared.Config.Earnings)
 local HudSpec = require(ReplicatedStorage.Shared.Ui.HudSpec)
 local Kit = require(ReplicatedStorage.Shared.Ui.Kit)
 local Onboarding = require(ReplicatedStorage.Shared.Config.Onboarding)
+local OnboardingRules = require(ReplicatedStorage.Shared.Rules.Onboarding)
 local Loc = require(ReplicatedStorage.Shared.Loc)
 local Net = require(ReplicatedStorage.Shared.Net)
 local SocialConfig = require(ReplicatedStorage.Shared.Config.Social)
@@ -431,7 +432,11 @@ end
 local function onDriveStart()
 	controls.drives += 1
 	if controls.returning == nil then
-		controls.returning = player:GetAttribute("Tutorial") == Onboarding.Steps.Done
+		controls.returning = OnboardingRules.tutorialOver(
+			player:GetAttribute("Tutorial"),
+			player:GetAttribute("TutorialOffer"),
+			Onboarding
+		)
 	end
 	controls.open = if controls.choice ~= nil
 		then controls.choice
@@ -935,7 +940,6 @@ RunService.RenderStepped:Connect(function()
 			unstuckWait = wait,
 		}
 		if console then
-			local step = player:GetAttribute("Tutorial")
 			keyRows = DriveHudRules.padRows({
 				feature = car.feature,
 				jingleOn = car.jingleOn,
@@ -943,7 +947,11 @@ RunService.RenderStepped:Connect(function()
 				thruster = car.thruster,
 				unstuckWait = car.unstuckWait,
 				view = CockpitConfig.pads[1],
-				tutorial = step ~= nil and step ~= Onboarding.Steps.Done,
+				tutorial = not OnboardingRules.tutorialOver(
+					player:GetAttribute("Tutorial"),
+					player:GetAttribute("TutorialOffer"),
+					Onboarding
+				),
 			})
 		else
 			keyRows = DriveHudRules.rows(car)
@@ -1005,7 +1013,6 @@ function Hud.start()
 	player:GetAttributeChangedSignal("Money"):Connect(refreshMoney)
 	player:GetAttributeChangedSignal("Friends"):Connect(refreshFriends)
 	refreshFriends()
-	local OnboardingRules = require(ReplicatedStorage.Shared.Rules.Onboarding)
 	local function tutorialStep()
 		local step = (player:GetAttribute("Tutorial") or 0) :: number
 		-- steps don't run in number order (Config/Onboarding Order)

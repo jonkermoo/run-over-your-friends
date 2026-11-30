@@ -16,6 +16,7 @@ local Kit = require(ReplicatedStorage.Shared.Ui.Kit)
 local Loc = require(ReplicatedStorage.Shared.Loc)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Onboarding = require(ReplicatedStorage.Shared.Config.Onboarding)
+local OnboardingRules = require(ReplicatedStorage.Shared.Rules.Onboarding)
 local PaintConfig = require(ReplicatedStorage.Shared.Config.Paints)
 local Rules = require(ReplicatedStorage.Shared.Rules.Challenges)
 local Vehicles = require(ReplicatedStorage.Shared.Config.Vehicles)
@@ -427,8 +428,15 @@ end
 -- once a session, after the tutorial: today's challenges are untouched, or chests wait
 local function maybeNudge()
 	local s = state
-	local step = (player:GetAttribute("Tutorial") or 0) :: number
-	if seen.nudged or not s or step < Onboarding.Steps.Done then
+	if
+		seen.nudged
+		or not s
+		or not OnboardingRules.tutorialOver(
+			player:GetAttribute("Tutorial"),
+			player:GetAttribute("TutorialOffer"),
+			Onboarding
+		)
+	then
 		return
 	end
 	local chests = waiting(s)

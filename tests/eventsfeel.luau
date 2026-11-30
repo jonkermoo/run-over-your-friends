@@ -8,6 +8,9 @@ local Net = require("../src/shared/Net")
 local Onboarding = require("../src/shared/Config/Onboarding")
 local Rules = require("../src/shared/Rules/Events")
 local OnboardingRules = require("../src/shared/Rules/Onboarding")
+local PopupRules = require("../src/shared/Rules/Popups")
+local TrialConfig = require("../src/shared/Config/Trial")
+local TrialRules = require("../src/shared/Rules/Trial")
 
 return function(check: (string, boolean) -> ())
 	-- every event says where it happens and has a word for the finder's plate
@@ -138,4 +141,36 @@ return function(check: (string, boolean) -> ())
 			and OnboardingRules.guidedPast(S2.Event, S2.Event, nil, Onboarding)
 			and OnboardingRules.guidedPast(S2.Done, S2.Goal, nil, Onboarding)
 	)
+
+	-- a player who never answers the offer (it waits as "First", the steps stuck early) gets everything that
+	-- waits for the tutorial: the event sign, goals, the streak card, the starter pack, the challenge nudge,
+	-- pinned goals, the SURE? confirm (all through Rules/Onboarding.tutorialOver) and the Roadster trial
+	do
+		local step, offer = S2.Hits, "First"
+		local over = OnboardingRules.tutorialOver(step, offer, Onboarding)
+		check("never answered: the tutorial counts as over", over)
+		check(
+			"never answered: event sign and goals show",
+			OnboardingRules.guidedPast(step, S2.Event, offer, Onboarding)
+				and OnboardingRules.guidedPast(step, S2.Goal, offer, Onboarding)
+		)
+		check("never answered: the streak card is wanted", PopupRules.streakWanted(true, over))
+		check("never answered: the Roadster trial can start", TrialRules.problem({
+			tutorialDone = over,
+			ownsCar = false,
+			lastAt = 0,
+			now = 1000,
+			active = false,
+		}, TrialConfig) == nil)
+		check(
+			"a started tutorial still holds them back (and the moment at join before the offer arrives)",
+			not OnboardingRules.tutorialOver(S2.Hits, nil, Onboarding)
+				and not OnboardingRules.tutorialOver(S2.Spawn, nil, Onboarding)
+		)
+		check(
+			"done or declined: over",
+			OnboardingRules.tutorialOver(S2.Done, nil, Onboarding)
+				and OnboardingRules.tutorialOver(nil, nil, Onboarding)
+		)
+	end
 end

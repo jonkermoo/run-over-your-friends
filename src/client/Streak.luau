@@ -13,6 +13,7 @@ local Daily = require(ReplicatedStorage.Shared.Rules.Daily)
 local Loc = require(ReplicatedStorage.Shared.Loc)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Onboarding = require(ReplicatedStorage.Shared.Config.Onboarding)
+local OnboardingRules = require(ReplicatedStorage.Shared.Rules.Onboarding)
 local Pad = require(script.Parent.Pad)
 local PopSpec = require(ReplicatedStorage.Shared.Ui.PopSpec)
 local PopupRules = require(ReplicatedStorage.Shared.Rules.Popups)
@@ -127,8 +128,16 @@ Style.onTap(collect, function()
 end)
 
 local function update()
-	local step = (player:GetAttribute("Tutorial") or 0) :: number
-	if PopupRules.streakWanted(state.ready, step >= Onboarding.Steps.Done) then
+	if
+		PopupRules.streakWanted(
+			state.ready,
+			OnboardingRules.tutorialOver(
+				player:GetAttribute("Tutorial"),
+				player:GetAttribute("TutorialOffer"),
+				Onboarding
+			)
+		)
+	then
 		Popups.want("Streak", 1, showCard, hideCard, isOpen, function()
 			collectNow("drop")
 		end)
