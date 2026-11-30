@@ -1,11 +1,10 @@
 --!strict
 -- Game feel: what a hit, a landing, a smashed wall or a blast looks and sounds like.
--- Camera shake ("trauma", decays fast) scaled by impact strength, an impact flash and FOV punch on your
+-- Camera shake ("trauma", decays fast) scaled by impact strength, an impact flash on your
 -- own hits, pooled 3D sounds (made once so they play on time, louder for harder hits), dust and glass
 -- bursts, the combo announcer, the money a hit paid floating up where it happened ("+$24", Net Fx Paid), a
--- "LAUNCH 112 STUDS!" readout where your victim lands, the combo meter over the speed (cashed out when the
--- combo ends), and on a big hit or a building coming down the camera pulls back for a moment and turns a little
--- toward whoever is flying (after the driving camera has placed it; numbers: Config/Feel).
+-- "LAUNCH 112 STUDS!" readout where your victim lands, and the combo meter over the speed (cashed out when the
+-- combo ends). The camera is never zoomed or turned by a hit (user, 2026-11-30: a nuisance); only the shake.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -166,8 +165,6 @@ flash.Parent = gui
 local function impactFlash(strength: number)
 	flash.BackgroundTransparency = 1 - 0.35 * strength
 	TweenService:Create(flash, TweenInfo.new(0.16), { BackgroundTransparency = 1 }):Play()
-	-- a quick FOV punch (the driving code eases it back)
-	camera.FieldOfView = math.max(40, camera.FieldOfView - 4 - 8 * strength)
 end
 
 ---------------------------------------------------------------- particles
@@ -327,84 +324,7 @@ local function worldText(at: Vector3, text: string, color: Color3, textSize: num
 	end)
 end
 
----------------------------------------------------------------- the payoff: pull-back, tracking, combo meter
-
--- the camera pulled back for a moment, and turned toward whoever is flying (after the shake)
-local pull = { at = -math.huge, track = nil :: BasePart?, trackUntil = 0 }
-local pullParams = RaycastParams.new()
-pullParams.FilterType = Enum.RaycastFilterType.Exclude
-
-local function pullBack()
-	local now = os.clock()
-	-- a pull already easing out starts again from where it is
-	if now - pull.at > Feel.Pull.In then
-		pull.at = now
-	end
-	camera.FieldOfView = math.min(Feel.Pull.FovMax, camera.FieldOfView + Feel.Pull.Fov)
-end
-
--- who a hit at `at` sent flying: the knocked-down person nearest it
-local function flyer(at: Vector3): BasePart?
-	local npcs = workspace:FindFirstChild("Npcs")
-	local best, bestD = nil, Feel.Track.Reach
-	for _, m in (if npcs then npcs:GetChildren() else {}) do
-		local r = m:FindFirstChild("HumanoidRootPart") :: BasePart?
-		if r then
-			local d = (r.Position - at).Magnitude
-			if d < bestD then
-				best, bestD = r, d
-			end
-		end
-	end
-	return best
-end
-
-RunService:BindToRenderStep("RoyfPull", Enum.RenderPriority.Camera.Value + 3, function()
-	if Drive.view.firstPerson then
-		return
-	end
-	local P = Feel.Pull
-	local t = os.clock() - pull.at
-	local k = 0
-	if t < P.In then
-		k = t / P.In
-	elseif t < P.In + P.Hold then
-		k = 1
-	elseif t < P.In + P.Hold + P.Out then
-		k = 1 - (t - P.In - P.Hold) / P.Out
-	end
-	local cf = camera.CFrame
-	-- turn toward the one flying while they'd leave the view
-	local r = pull.track
-	if r and r.Parent and os.clock() < pull.trackUntil then
-		local to = r.Position - cf.Position
-		if to.Magnitude > 1 then
-			local look = cf.LookVector
-			local angle = math.deg(math.acos(math.clamp(look:Dot(to.Unit), -1, 1)))
-			local half = camera.FieldOfView * Feel.Track.Edge
-			if angle > half then
-				local turn = math.min((angle - half) * Feel.Track.Share, Feel.Track.MaxAngle)
-				local axis = look:Cross(to.Unit)
-				if axis.Magnitude > 1e-3 then
-					cf = CFrame.fromAxisAngle(axis.Unit, math.rad(turn)) * cf.Rotation + cf.Position
-				end
-			end
-		end
-	elseif r then
-		pull.track = nil
-	end
-	if k > 0 then
-		k = k * k * (3 - 2 * k)
-		local want = -cf.LookVector * P.Back + Vector3.yAxis * P.Up
-		-- never through a wall or a roof
-		local character = player.Character
-		pullParams.FilterDescendantsInstances = { character, Drive.view.car } :: { Instance }
-		local hit = workspace:Raycast(cf.Position, want, pullParams)
-		local reach = if hit then math.max(0, hit.Distance - P.WallGap) / want.Magnitude else 1
-		cf += want * (k * reach)
-	end
-	camera.CFrame = cf
-end)
+---------------------------------------------------------------- the combo meter
 
 -- the combo meter (Shared.Ui.HudSpec.comboMeter): hits, multiplier, the money so far and the time left
 local combo =
@@ -513,13 +433,6 @@ local function onFx(kind: string, at: Vector3, a: number, b: number, userId: num
 		if mine then
 			shake(0.25 + 0.5 * strength)
 			impactFlash(strength)
-			if strength >= Feel.Track.TrackStrength then
-				pull.track = flyer(at)
-				pull.trackUntil = os.clock() + Feel.Track.Seconds
-			end
-			if strength >= Feel.PullStrength then
-				pullBack()
-			end
 			task.delay(0.12, play, "Cash", nil, 1 + math.min(b, 8) * 0.06)
 			-- a cheer or DEMOLISHED! has the middle of the screen: the till and the sting still say it
 			if b >= 2 and not Style.stageBusy() then
@@ -569,9 +482,6 @@ local function onFx(kind: string, at: Vector3, a: number, b: number, userId: num
 			play("Glass", at)
 		end
 		burst(at, Color3.fromRGB(190, 185, 175), 20 + math.min(a, 60), 25 + radius, 2.5)
-		if mine and radius >= Feel.BigSmash then
-			pullBack() -- a big smash (a cracked truck, the crate claimed)
-		end
 		shake(math.clamp((if mine then 0.35 else 0.15) * (1 - near / 300) + radius / 100, 0, 0.8))
 	end
 end
@@ -584,7 +494,6 @@ function Fx.feelCollapse(at: Vector3, mine: boolean, near: number)
 	if mine then
 		shake(1)
 		impactFlash(1)
-		pullBack()
 	else
 		shake(math.clamp(0.5 * (1 - near / 500), 0, 0.5))
 	end
