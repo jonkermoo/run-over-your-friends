@@ -168,6 +168,18 @@ return function(check: (string, boolean) -> ())
 				and not OnboardingRules.tutorialOver(S2.Spawn, nil, Onboarding)
 		)
 		check("done or declined: over", OnboardingRules.tutorialOver(S2.Done, nil, Onboarding))
+		-- the garage opens by itself only for a started tutorial's first step, on foot, nothing on screen
+		check(
+			"garage fallback: a started tutorial on foot",
+			OnboardingRules.garageFallback(S2.Spawn, nil, false, false, Onboarding)
+		)
+		check(
+			"garage fallback: never over the offer, for a never-answered player, in a car or later",
+			not OnboardingRules.garageFallback(S2.Spawn, "First", false, false, Onboarding)
+				and not OnboardingRules.garageFallback(S2.Spawn, nil, false, true, Onboarding)
+				and not OnboardingRules.garageFallback(S2.Spawn, nil, true, false, Onboarding)
+				and not OnboardingRules.garageFallback(S2.Hits, nil, false, false, Onboarding)
+		)
 		check(
 			"before the data loads (no step yet): not over",
 			not OnboardingRules.tutorialOver(nil, "First", Onboarding)

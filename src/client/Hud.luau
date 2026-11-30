@@ -1039,7 +1039,15 @@ function Hud.start()
 			task.wait(0.2)
 		end
 		task.wait(Onboarding.GarageFallback)
-		if not Drive.state.driving and player:GetAttribute("Tutorial") == 1 then
+		if
+			OnboardingRules.garageFallback(
+				player:GetAttribute("Tutorial"),
+				player:GetAttribute("TutorialOffer"),
+				Drive.state.driving,
+				Style.covered(true),
+				Onboarding
+			)
+		then
 			Garage.open()
 		end
 	end)

@@ -164,6 +164,20 @@ function Rules.tutorialOver(step: unknown, offer: unknown, config: Config): bool
 	return typeof(step) == "number" and Rules.guidedPast(step, config.Steps.Done, offer, config)
 end
 
+-- The first-visit fallback (client/Hud): still on the first step and not in a car GarageFallback seconds after
+-- the data loads opens the garage, the only menu the game opens by itself. Only inside a started tutorial
+-- (offer answered yes) and with nothing else on screen (the offer card, another card or sheet): never over
+-- the offer, and never for someone who hasn't asked to be guided.
+function Rules.garageFallback(
+	step: unknown,
+	offer: unknown,
+	driving: boolean,
+	covered: boolean,
+	config: Config
+): boolean
+	return step == config.Steps.Spawn and offer == nil and not driving and not covered
+end
+
 -- The tutorial offer's answer is on its way until the server takes it: it clears the "TutorialOffer" attribute
 -- then. While it is pending no other card may open (client/TutorialOffer, client/Popups).
 function Rules.answerPending(sent: boolean, offerNow: string?, answeredWhere: string?): boolean
