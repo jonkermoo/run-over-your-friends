@@ -103,6 +103,7 @@ local function clearCard()
 	end
 	card.obj, card.refs, card.shape, card.bottom = nil, {}, "", 0
 	gui:SetAttribute("CardBottom", 0)
+	gui:SetAttribute("RuleUp", false)
 end
 
 -- how far the live event is (studs, flat), if it has a spot
@@ -158,6 +159,8 @@ local function showCard(event: Config.Event, phase: string)
 	end
 	local fresh = not live or os.clock() - card.liveAt < Config.Card.RuleSeconds
 	local rule = if fresh then Style.upper(Loc.source(event.text)) else ""
+	-- the pop-up queue (client/Popups) holds its cards while the rule shows
+	gui:SetAttribute("RuleUp", rule ~= "")
 	local shape = table.concat({
 		event.key,
 		rule,

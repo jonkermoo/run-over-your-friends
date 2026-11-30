@@ -66,25 +66,26 @@ export type State = {
 	moving: boolean, -- driving at MovingMph or more
 	busy: boolean, -- a menu, another card or a big title is up: nothing opens over it
 	tutorial: boolean, -- the tutorial offer is up or unanswered, or a tutorial step is running
+	eventRule: boolean?, -- an event card is showing its rule (the countdown and the first seconds, client/EventBanner)
 	sheet: boolean, -- the player opened a menu sheet
 	open: boolean, -- the front card is the one on screen
 	stillOpen: boolean, -- ...and it hasn't been answered or closed
 }
 
 -- "open": show it. "closed": it was answered, take it off. "drop": the player drove off, it is gone for good.
--- "hide": a menu or the tutorial took the screen, it waits. nil: nothing.
+-- "hide": a menu, the tutorial or an event's rule took the screen, it waits. nil: nothing.
 function Popups.next(s: State, cfg: Config): string?
 	if s.open then
 		if not s.stillOpen then
 			return "closed"
 		elseif s.moving then
 			return "drop"
-		elseif s.sheet or s.tutorial then
+		elseif s.sheet or s.tutorial or s.eventRule then
 			return "hide"
 		end
 		return nil
 	end
-	if s.busy or s.tutorial or s.moving or s.now - s.joinedAt < cfg.FirstSeconds then
+	if s.busy or s.tutorial or s.eventRule or s.moving or s.now - s.joinedAt < cfg.FirstSeconds then
 		return nil
 	end
 	return if Popups.mayOpen(s.now, s.stillSince, s.closedAt, cfg) then "open" else nil

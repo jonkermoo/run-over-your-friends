@@ -158,6 +158,13 @@ local function inTutorial(): boolean
 	return false
 end
 
+-- an event card is showing its rule (client/EventBanner sets RuleUp on its screen): cards wait until it folds
+local function eventRuleUp(): boolean
+	local banner = player:FindFirstChild("PlayerGui")
+		and player.PlayerGui:FindFirstChild("EventBanner")
+	return banner ~= nil and banner:GetAttribute("RuleUp") == true
+end
+
 local joinedAt = os.clock()
 local function tick()
 	local now = os.clock()
@@ -183,6 +190,7 @@ local function tick()
 		moving = Rules.isMoving(s.driving, s.speedMph, Cfg),
 		busy = isBusy(),
 		tutorial = inTutorial(),
+		eventRule = eventRuleUp(),
 		sheet = Style.sheetOpen(),
 		open = head.open,
 		stillOpen = head.open and head.isOpen(),

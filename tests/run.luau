@@ -3638,6 +3638,12 @@ local function checkPopups()
 			and Rules.next(state({ open = true, stillOpen = true }), Cfg) == nil
 			and Rules.next(state({ open = true, stillOpen = false }), Cfg) == "closed"
 	)
+	check(
+		"popups: nothing opens while an event card shows its rule; an open card steps aside; it opens once folded",
+		Rules.next(state({ eventRule = true }), Cfg) == nil
+			and Rules.next(state({ open = true, stillOpen = true, eventRule = true }), Cfg) == "hide"
+			and Rules.next(state({ eventRule = false }), Cfg) == "open"
+	)
 	-- a whole session with three cards waiting: never two up at once, none while the tutorial runs, and a card
 	-- driven away from never comes back
 	-- a small repeatable generator (Lune has no Random)
