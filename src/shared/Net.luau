@@ -47,6 +47,9 @@ Net.Messages = table.freeze({
 	-- client -> server: (areaKey: string) teleport to that area (Config/Teleport; server/TeleportService checks
 	-- everything); server -> client: (ok: boolean, reason: string?) the answer (Rules/Teleport.refusal reasons)
 	Teleport = "Teleport",
+	-- client -> server: () put my car back on the nearest road (server/UnstuckService checks everything);
+	-- server -> client: (done: true) it was moved, so the driver's client stops its own speed too
+	Unstuck = "Unstuck",
 	-- server -> client
 	-- (spots: { number }, leader: number, eventX: number?, eventZ: number?): every player's spot packed by
 	-- Rules/CityMap.pack, the live contest's leader (user id, 0 = none) and the live event's spot (the giant)
@@ -127,6 +130,7 @@ export type MessageName =
 	| "MapOpen"
 	| "MapDots"
 	| "Teleport"
+	| "Unstuck"
 
 -- Roblox services are fetched lazily so the name table above stays testable in Lune.
 function Net.remote(name: MessageName): RemoteEvent

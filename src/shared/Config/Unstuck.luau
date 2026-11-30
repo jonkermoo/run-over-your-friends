@@ -1,19 +1,33 @@
 --!strict
--- The unstuck button (T, pad D-pad left, the phone's STUCK? button; Rules/Unstuck, src/client/Drive). A car
--- on its side is put back on its wheels where it is; otherwise it goes back along the road it just drove.
--- Studs and seconds unless noted.
+-- The unstuck reset (T, pad D-pad left, the phone's STUCK? button; Rules/Unstuck, server/UnstuckService,
+-- src/client/Drive). The server puts the car on the nearest road point on land, upright and facing along the
+-- road, from any distance (the sea included). The client offers it when the car is stuck and does it by itself
+-- a little later. Studs and seconds unless noted.
 
 return table.freeze({
-	Spacing = 20, -- a point on the trail is remembered every this many studs driven...
-	MaxCrumbs = 30, -- ...and this many are kept
-	MinBack = 40, -- the trail point it goes back to is at least this far from where it is stuck
-	SkyCheck = 60, -- a trail point needs open sky this far above it (so never inside a building)
-	FlatUp = 0.97, -- the car's up vector Y must be at least this for a trail point (not on a ramp)
-	FlipBelow = 0.8, -- up vector Y under this counts as on its side: flip it on the spot
-	RoadMax = 400, -- no trail point to go back to: the nearest road within this many studs instead
-	RoadRay = 200, -- the road's ground is found by a ray from this far above the car down to this far below it
-	MaxMph = 20, -- the button does nothing faster than this
-	Cooldown = 5,
-	StuckSeconds = 2.5, -- throttle held this long without moving: the HUD offers the button
-	StuckMps = 1, -- metres a second that count as not moving
+	-- the road points it can land on: every road, connector and suburb street centre line, a point this often
+	Step = 12,
+	-- a point must stand on land this far inside the island's edge and east of the coast (never the sea, never
+	-- the strip by the boundary walls)
+	EdgeClear = 160,
+	-- the ground under a point (a ray from RoadRay above it) must be between these heights: a road, not a roof
+	-- or a pit
+	GroundMin = -3,
+	GroundMax = 6,
+	RoadRay = 300,
+	MaxTries = 120, -- points tried, nearest first, before it gives up (each needs room for the car)
+	-- asked again within RepeatWindow seconds while still within RepeatRadius of the last landing: it was no
+	-- good, so points within RepeatStep of it are skipped (never the same pit twice)
+	RepeatWindow = 20,
+	RepeatRadius = 40,
+	RepeatStep = 90,
+	StreamFrom = 300, -- a landing further than this away is streamed in around the player first
+	Cooldown = 2, -- server: one reset per this many seconds (a press while it runs waits for it, never lost)
+	MaxMph = 20, -- refused while the car really moves faster than this (unless at sea or on its side)
+	FlipBelow = 0.8, -- up vector Y under this counts as on its side
+	-- the client's stuck timer: throttle or steering held while slower than StuckMph...
+	StuckMph = 3,
+	OfferSeconds = 3, -- ...this long: the HUD offers T / STUCK?...
+	AutoSeconds = 6, -- ...this long: it resets by itself
+	SeaSeconds = 3, -- off the island (in the sea or past the edge): it resets by itself after this
 })
