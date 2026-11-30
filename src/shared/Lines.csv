@@ -82,6 +82,8 @@ BoardYou,YOU,,,TÚ,VOCÊ
 BoardNoScore,Play to get on this board!,,,¡Juega para entrar en esta tabla!,Jogue para entrar neste placar!
 BoardTop,You're number 1!,,,¡Eres el número 1!,Você é o número 1!
 BoardPass,{gap} more to pass #{place},,,{gap} más para pasar al #{place},mais {gap} para passar o #{place}
+BoardBest,Best ever: {value},,,Tu mejor: {value},Seu melhor: {value}
+BoardEver,All time: {value},,,Total: {value},Total: {value}
 BoardClimb,Keep going to climb the board!,,,¡Sigue así para subir en la tabla!,Continue para subir no placar!
 Quest_Hits,Run over {n} people,,,Atropella a {n} personas,Atropele {n} pessoas
 Quest_Earn,Earn ${n},,,Gana ${n},Ganhe ${n}
@@ -171,6 +173,9 @@ EventSoon,SOON {time},,,YA {time},JÁ {time}
 GarageCars,{n} OF {of} CARS,,,{n} DE {of} AUTOS,{n} DE {of} CARROS
 SaleToday,{pct} TODAY,,,{pct} HOY,{pct} HOJE
 YouHave,YOU HAVE {money},,,TIENES {money},VOCÊ TEM {money}
+PayVsOwned,{money} A HIT ({diff} VS {car}),,,{money} POR GOLPE ({diff} VS {car}),{money} POR BATIDA ({diff} VS {car})
+PayDiffVsOwned,{diff} A HIT VS {car},,,{diff} POR GOLPE VS {car},{diff} POR BATIDA VS {car}
+PayDiff,{money} A HIT ({diff}),,,{money} POR GOLPE ({diff}),{money} POR BATIDA ({diff})
 OwnedNav,{n} OF {of} OWNED,,,{n} DE {of} TUYOS,{n} DE {of} SEUS
 MasteryLine,MASTERY {n}: {have} / {need},,,MAESTRÍA {n}: {have} / {need},MAESTRIA {n}: {have} / {need}
 MasteryFirst,REACH MASTERY {n} FIRST,,,LLEGA A MAESTRÍA {n} PRIMERO,CHEGUE À MAESTRIA {n} PRIMEIRO

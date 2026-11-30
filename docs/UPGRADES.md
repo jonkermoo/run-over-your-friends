@@ -24,8 +24,8 @@ Levels (points in that car, in total):
 
 | Level | 1 | 2 | 3 | 4 | 5 (mastered) |
 |---|---|---|---|---|---|
-| Points | 100 | 300 | 650 | 1,200 | 2,000 |
-| About (17 hits a minute) | 30 s | 1.5 min | 3.5 min | 6 min | 10 min |
+| Points | 200 | 300 | 650 | 1,200 | 2,000 |
+| About (17 hits a minute) | 1 min | 1.5 min | 3.5 min | 6 min | 10 min |
 
 What each level opens, the same plan on every car:
 

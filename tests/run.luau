@@ -2230,6 +2230,19 @@ do
 	)
 	local fx, fy = Clear.slide(100, 100, 50, 50, { card }, 1000, 600, 10)
 	check("a pointer clear of every box stays put", fx == 100 and fy == 100)
+	-- a phone (750 x 390): the top-right corner between the right column and the event card's row, which used
+	-- to push it back and forth and leave it on the column
+	local column = { x = 552, y = 44, w = 188, h = 162 }
+	local row = { x = 316, y = 97, w = 207, h = 38 }
+	local px, py = Clear.slide(580, 70, 70, 40, { column, row }, 750, 390, 10)
+	local function off(r): boolean
+		return math.abs(px - (r.x + r.w / 2)) >= (70 + r.w) / 2 + 10
+			or math.abs(py - (r.y + r.h / 2)) >= (40 + r.h) / 2 + 10
+	end
+	check(
+		"a pointer caught between two boxes ends clear of both, on screen",
+		off(column) and off(row) and px >= 35 and px <= 715 and py >= 20 and py <= 370
+	)
 end
 
 do
@@ -2292,6 +2305,48 @@ do
 			and Garage.buyNext(list, { A = true, B = true, C = true }, price, { R = true })
 				== nil
 	)
+	-- with pay: never a car that pays less a hit than one you own
+	local pays = { A = 10, B = 5, C = 30, R = 99 }
+	local function payOf(id: string): number
+		return pays[id]
+	end
+	check(
+		"buy next with pay: skips a cheaper car that pays less than one owned",
+		Garage.buyNext(list, { A = true }, price, { R = true }, nil, payOf) == "C"
+			and Garage.buyNext(list, { A = true, C = true }, price, { R = true }, nil, payOf)
+				== nil
+	)
+	local best, bestPay = Garage.bestOwned(list, { A = true, B = true }, payOf)
+	check("best owned: the car that pays the most a hit", best == "A" and bestPay == 10)
+	-- the real ladder: whatever is owned, the next car pays more a hit than every car owned
+	local function realPay(id: string): number
+		local v = V.ById[id]
+		return Garage.hitPay(v.weight, v.topSpeed, Eco.GaragePaySpeedShare, Eco, v.pay)
+	end
+	local function realPrice(id: string): number
+		return V.ById[id].price
+	end
+	local first = V.ById[Eco.RookieUntil].price
+	local skipPass = { Roadster = true }
+	check(
+		"next car after the Taxi is not the Sedan (it pays less)",
+		Garage.buyNext(
+			V.List,
+			{ Hatchback = true, Taxi = true },
+			realPrice,
+			skipPass,
+			first,
+			realPay
+		) == "IceCream"
+	)
+	for _, v in V.List do
+		local owned = { Hatchback = true, [v.id] = true }
+		local nxt = Garage.buyNext(V.List, owned, realPrice, skipPass, first, realPay)
+		check(
+			`next car after owning the {v.id} pays more a hit`,
+			nxt == nil or realPay(nxt) > realPay(v.id)
+		)
+	end
 end
 
 do

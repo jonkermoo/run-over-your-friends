@@ -237,12 +237,14 @@ local function broadcast(force: boolean)
 		end
 		local you = {}
 		for _, board in Config.Boards do
-			you[board.key] = Lb.you(
+			local row = Lb.you(
 				full[board.key],
 				p.UserId,
 				math.floor(Lb.value(s, board.key)),
 				Config.ReadTop
 			)
+			row.best = math.floor(Lb.best(s, board.key))
+			you[board.key] = row
 		end
 		-- only send when something this player sees changed (or to catch a new player up)
 		local signature = shared .. HttpService:JSONEncode(you)

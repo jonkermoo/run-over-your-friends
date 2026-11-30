@@ -1600,12 +1600,13 @@ local function step(dt: number)
 		Drive.state.reverse = speed < -0.1 or (throttle < 0 and v < 0.3)
 		Drive.state.airborne = s.airborne
 		local inside = Drive.view.firstPerson
+		local F = CameraCfg.Fov
+		local widen = F.speed * math.clamp(v / F.speedAt, 0, 1) ^ F.speedCurve
+			+ F.accel * math.clamp(a / F.accelAt, 0, 1)
+			+ (if flying then F.fly else 0)
 		local fov = (if inside then Cockpit.fov else baseFov)
-			+ (if inside then Cockpit.fovPunch else 1)
-				* (14 * math.clamp(v / 110, 0, 1) ^ 0.75 + 5 * math.clamp(a / 15, 0, 1) + (if flying
-					then 6
-					else 0))
-		camera.FieldOfView += (fov - camera.FieldOfView) * math.min(1, dt * 4)
+			+ (if inside then Cockpit.fovPunch else 1) * widen
+		camera.FieldOfView += (fov - camera.FieldOfView) * math.min(1, dt * F.ease)
 		s.throttle, s.steerIn = throttle, seat.SteerFloat
 		Drive.view.car = s.car
 		Drive.view.steer = steer

@@ -23,7 +23,7 @@ local C, F = Style.colors, Style.fonts
 local Boards = {}
 
 type Entry = { userId: number, name: string, value: number }
-type You = { rank: number?, value: number, gap: number? }
+type You = { rank: number?, value: number, gap: number?, best: number? }
 type Row = {
 	frame: Frame,
 	rank: TextLabel,
@@ -38,6 +38,7 @@ type View = {
 	rows: { Row },
 	you: Row,
 	youNote: TextLabel,
+	youBest: TextLabel,
 	empty: TextLabel,
 	countdown: TextLabel,
 }
@@ -347,6 +348,14 @@ local function build(part: BasePart, board: Config.Board): View
 	youNote.TextTruncate = Enum.TextTruncate.AtEnd
 	you.name.Size = UDim2.new(0.62, -you.name.Position.X.Offset, 0, YOU_H - 22)
 	you.name.TextYAlignment = Enum.TextYAlignment.Bottom
+	-- a weekly board's row also shows your own best ever under the week's number (filled in fill())
+	local youBest = Style.label(you.frame, "", 18, F.bold, C.dim)
+	youBest.AnchorPoint = Vector2.new(1, 1)
+	youBest.Position = UDim2.new(1, -16, 1, -4)
+	youBest.Size = UDim2.new(0.38, -16, 0, 20)
+	youBest.TextXAlignment = Enum.TextXAlignment.Right
+	youBest.TextTruncate = Enum.TextTruncate.AtEnd
+	youBest.Visible = false
 	local empty = Style.label(list, "Nobody yet. Be the first!", 32, F.display, C.dim)
 	empty.Size = UDim2.new(1, 0, 0, 120)
 	empty.Visible = false
@@ -356,6 +365,7 @@ local function build(part: BasePart, board: Config.Board): View
 		rows = rows,
 		you = you,
 		youNote = youNote,
+		youBest = youBest,
 		empty = empty,
 		countdown = countdown,
 	}
@@ -423,6 +433,23 @@ local function fill(view: View)
 		})
 	else
 		Loc.set(view.youNote, "BoardClimb")
+	end
+	-- your best ever beside the week's number (weekly boards only: an all-time board's number is already it)
+	local best = y.best or 0
+	local showBest = not view.board.allTime and best > 0
+	view.youBest.Visible = showBest
+	you.value.Size = if showBest
+		then UDim2.new(0.34, 0, 0, YOU_H - 22)
+		else UDim2.fromScale(0.34, 1)
+	you.value.TextYAlignment = if showBest
+		then Enum.TextYAlignment.Bottom
+		else Enum.TextYAlignment.Center
+	if showBest then
+		Loc.set(
+			view.youBest,
+			if key == "Hits" then "BoardEver" else "BoardBest",
+			{ value = amount(view.board, best) }
+		)
 	end
 	you.frame.Visible = true
 end

@@ -82,6 +82,19 @@ function Leaderboards.value(stats: Stats, key: string): number
 	return 0
 end
 
+-- a player's own best ever for a board, shown on their YOU row next to the week's number: the biggest launch
+-- and combo ever, and everyone they've ever run over; an all-time board's own value
+function Leaderboards.best(stats: Stats, key: string): number
+	if key == "Hits" then
+		return stats.allHits
+	elseif key == "Launch" then
+		return math.max(stats.allLaunch, stats.launch)
+	elseif key == "Combo" then
+		return math.max(stats.allCombo, stats.combo)
+	end
+	return Leaderboards.value(stats, key)
+end
+
 -- where the all-time money count starts for a player who had none: what they hold now plus what the cars
 -- they own cost (money they must have earned before the count existed)
 function Leaderboards.earnedSeed(money: number, carPrices: { number }): number
@@ -109,6 +122,7 @@ export type You = {
 	rank: number?, -- nil = not in the ranked list (shown as "<listed>+")
 	value: number,
 	gap: number?, -- how much more to pass the one above; nil at #1 or when unranked
+	best: number?, -- their own best ever (Leaderboards.best), set by the server
 }
 
 -- a player's own row: their place among `ranked` (highest first, ties by lower id, the board's first `limit`

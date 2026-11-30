@@ -25,6 +25,12 @@ local GOAL_SHARE = 2 / 3
 local EVENT_PAY_AN_HOUR = 6000
 local SERVER_GOAL_SHARE = 0.5
 local MINUTES_A_DAY = 60
+-- the first session: a new player's hits a minute while still learning to aim, the minutes from joining to the
+-- tutorial's buy step, and the mastery points driving gives a minute (about 40 mph, Config/Upgrades
+-- StudsPerPoint)
+local NEW_HITS_A_MINUTE = 8
+local TUTORIAL_MINUTES = 3
+local DRIVE_POINTS_A_MINUTE = 10
 
 return function(check: (string, boolean) -> ())
 	local function pay(v: Vehicles.Vehicle): number
@@ -138,6 +144,66 @@ return function(check: (string, boolean) -> ())
 			and OnboardingRules.buyTopUp(rookiePrice, rookiePrice) == 0
 			and OnboardingRules.buyTopUp(rookiePrice * 3, rookiePrice) == 0
 	)
+
+	-- the first session of a fresh $0 player who plays the tutorial, a few seconds at a time: the tutorial in
+	-- the starter (its hits, smash and driving), the buy step tops them up to the rookie car and they buy the
+	-- cheapest car at that price, then they hunt in it at a new player's pace. Owns 2-3 cars inside 5 minutes,
+	-- and the first mastery level lands 3-6 minutes in (in the second car: not during the tutorial's own cheers)
+	-- the tutorial in the starter, up to the buy step
+	local tutorialHits = Onboarding.HitsGoal + Onboarding.GoalHits
+	local starterPoints = tutorialHits * Upgrades.Points.Npc
+		+ Onboarding.SmashGoal * Upgrades.Points.Smash
+		+ DRIVE_POINTS_A_MINUTE * TUTORIAL_MINUTES
+	check(
+		`economy: the starter's mastery 1 doesn't land during the tutorial ({starterPoints} points)`,
+		starterPoints < Upgrades.Levels[1]
+	)
+	for _, hitsAMinute in { NEW_HITS_A_MINUTE, HITS_A_MINUTE } do
+		local tag = `{hitsAMinute} hits a minute`
+		local cash = tutorialCash
+			+ tutorialHits * starter * Economy.RookieMultiplier
+			+ OnboardingRules.buyTopUp(tutorialCash, rookiePrice)
+		local second, secondPrice = nil, math.huge
+		for _, v in Vehicles.List do
+			if v.price >= rookiePrice and v.price < secondPrice then
+				second, secondPrice = v, v.price
+			end
+		end
+		assert(second, "a rookie car")
+		cash -= secondPrice
+		local owned, minute, points, masteryAt = 2, TUTORIAL_MINUTES, 0, nil
+		cash += Onboarding.Rewards[Onboarding.Steps.Event] or 0
+		local step = 1 / 12
+		while minute < 6 do
+			minute += step
+			cash += hitsAMinute * pay(second) * step
+			points += (hitsAMinute * Upgrades.Points.Npc + DRIVE_POINTS_A_MINUTE) * step
+			if masteryAt == nil and points >= Upgrades.Levels[1] then
+				masteryAt = minute
+			end
+			-- a third car: the cheapest one (a joke ride is a fine third)
+			if minute <= 5 and owned == 2 then
+				local cheapest = math.huge
+				for _, v in Vehicles.List do
+					if v.price > 0 and v.id ~= second.id then
+						cheapest = math.min(cheapest, v.price)
+					end
+				end
+				if cash >= cheapest then
+					cash -= cheapest
+					owned = 3
+				end
+			end
+		end
+		check(`economy: first session owns 3 cars inside 5 minutes ({tag})`, owned >= 3)
+		check(
+			`economy: first session's mastery 1 lands 3-6 minutes in ({tag}: {string.format(
+				"%.1f",
+				masteryAt or math.huge
+			)} min)`,
+			masteryAt ~= nil and masteryAt >= 3 and masteryAt <= 6
+		)
+	end
 
 	-- one player's run along a path (one car a tier), a minute at a time. hitsOnly: only hit pay, buying the
 	-- path's next car once affordable, else the car's next upgrade once its mastery opens it and it's affordable;

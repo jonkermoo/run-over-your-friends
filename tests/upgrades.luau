@@ -111,12 +111,16 @@ return function(check: (string, boolean) -> ())
 
 	-- buying and decals
 	local owned = { Sedan = true }
-	check("buy: fine", Rules.buyProblem(owned, 100, nil, 1000, "Sedan", 1) == nil)
+	local l1 = Config.Levels[1] -- points for mastery 1
+	check("buy: fine", Rules.buyProblem(owned, l1, nil, 1000, "Sedan", 1) == nil)
 	check("buy: needs the car", Rules.buyProblem({}, 100, nil, 1000, "Sedan", 1) == "car")
-	check("buy: needs the level", Rules.buyProblem(owned, 99, nil, 1000, "Sedan", 1) == "locked")
+	check(
+		"buy: needs the level",
+		Rules.buyProblem(owned, l1 - 1, nil, 1000, "Sedan", 1) == "locked"
+	)
 	check("buy: needs the money", Rules.buyProblem(owned, 2000, nil, 10, "Sedan", 3) == "money")
-	check("buy: once", Rules.buyProblem(owned, 100, { ["1"] = false }, 1000, "Sedan", 1) == "owned")
-	check("buy: unknown upgrade", Rules.buyProblem(owned, 100, nil, 1000, "Sedan", 4) == "unknown")
+	check("buy: once", Rules.buyProblem(owned, l1, { ["1"] = false }, 1000, "Sedan", 1) == "owned")
+	check("buy: unknown upgrade", Rules.buyProblem(owned, l1, nil, 1000, "Sedan", 4) == "unknown")
 	check(
 		"decal: none always fine on an owned car",
 		Rules.decalProblem(owned, 0, "Sedan", "None") == nil
@@ -125,7 +129,7 @@ return function(check: (string, boolean) -> ())
 		"decal: locked below its level",
 		Rules.decalProblem(owned, 0, "Sedan", "Stripes") == "locked"
 	)
-	check("decal: open at its level", Rules.decalProblem(owned, 100, "Sedan", "Stripes") == nil)
+	check("decal: open at its level", Rules.decalProblem(owned, l1, "Sedan", "Stripes") == nil)
 
 	-- model parts: a switched-on upgrade drops its stock zone and keeps its rebuilt one, and its wheel set
 	-- takes the wheel names

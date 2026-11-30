@@ -49,6 +49,12 @@ Garage.onOpen = nil :: (() -> ())? -- set by client/Hud: another sheet closes
 local NOT_FOR_CASH = { Roadster = true } -- never NEXT UP: the pass is the way to it
 -- never NEXT UP under the rookie-pay car's price (the Sedan): the Scooter and Cart are a step down
 local FIRST_STEP_UP = (Vehicles.ById[Economy.RookieUntil] or { price = 0 }).price
+-- the garage's "about $N a hit" for a car (base stats, no upgrades)
+local function payOf(id: string): number
+	local v = Vehicles.ById[id]
+	return GarageRules.hitPay(v.weight, v.topSpeed, Economy.GaragePaySpeedShare, Economy, v.pay)
+end
+local NOTE_CHARS = 19 -- characters the car card's note line shows before it cuts off (seen in Studio at hd_720)
 local SEND_AFTER = 0.5 -- seconds of no tapping before a tried-on paint is sent
 local TABS = { "Stats", "Upgrades", "Paint", "Decals" }
 
@@ -334,7 +340,7 @@ function refreshList()
 	local driving = player:GetAttribute("VehicleId")
 	local save = GarageRules.nextUp(Vehicles.List, owned, cash, function(id)
 		return Garage.priceOf(Vehicles.ById[id])
-	end, NOT_FOR_CASH, FIRST_STEP_UP)
+	end, NOT_FOR_CASH, FIRST_STEP_UP, payOf)
 	local pct = `-{math.floor(DailyConfig.DiscountShare * 100 + 0.5)}%`
 	Style.setText(refs.Sub, Loc.text("GarageCars", { n = count, of = #Vehicles.List }))
 	for i, v in Vehicles.List do
@@ -392,19 +398,31 @@ function refreshList()
 	for i, name in { "Speed", "Weight", "Handling" } do
 		Style.setSeg(refs["Stat" .. i], math.floor(now[name] * SheetSpec.StatSegments + 0.5))
 	end
-	local pay = GarageRules.hitPay(
-		stats.weight,
-		stats.topSpeed,
-		Economy.GaragePaySpeedShare,
-		Economy,
-		stats.pay
-	)
-	Style.setText(
-		refs.Note,
-		if mine
-			then Loc.text("AboutPerHit", { money = money(pay) })
-			else Loc.text("YouHave", { money = money(cash) })
-	)
+	-- a car you don't own: its pay a hit against the best-paying car you own ("$25 A HIT, +$5 VS TAXI"), so a
+	-- step up reads as one
+	local pay = payOf(chosenId)
+	local bestId, bestPay = GarageRules.bestOwned(Vehicles.List, owned, payOf)
+	local note
+	if mine then
+		note = Loc.text("AboutPerHit", { money = money(pay) })
+	elseif bestId then
+		local diff = pay - bestPay
+		local args = {
+			money = money(pay),
+			diff = (if diff >= 0 then "+" else "-") .. money(math.abs(diff)),
+			car = Style.upper(Loc.source(Vehicles.ById[bestId].name)),
+		}
+		-- the longest wording that fits the note's line (the pixel font is one design px a character wide)
+		for _, key in { "PayVsOwned", "PayDiffVsOwned", "PayDiff" } do
+			note = Loc.text(key, args)
+			if (utf8.len(note) or #note) <= NOTE_CHARS then
+				break
+			end
+		end
+	else
+		note = Loc.text("YouHave", { money = money(cash) })
+	end
+	Style.setText(refs.Note, note)
 
 	-- its keys
 	local offer = if mine then nil else Trial.offer(chosenId, list.cover.Visible)

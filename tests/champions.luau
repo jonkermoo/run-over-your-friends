@@ -74,6 +74,23 @@ return function(check: (string, boolean) -> ())
 		LbConfig.Top == 10 and LbConfig.ReadTop <= 100
 	)
 
+	-- your own best ever on the YOU row: it outlives the week
+	local mine = Lb.fresh(1)
+	Lb.record(mine, "Launch", 300)
+	Lb.record(mine, "Combo", 9)
+	Lb.record(mine, "Hits", 12)
+	Lb.roll(mine, 2)
+	Lb.record(mine, "Launch", 120)
+	Lb.record(mine, "Combo", 4)
+	Lb.record(mine, "Hits", 3)
+	check(
+		"best: a new week keeps your best launch and combo and every hit ever",
+		Lb.value(mine, "Launch") == 120
+			and Lb.best(mine, "Launch") == 300
+			and Lb.best(mine, "Combo") == 9
+			and Lb.best(mine, "Hits") == 15
+	)
+
 	-- all-time money
 	local st = Lb.fresh(1)
 	check("earned: none until seeded", Lb.value(st, "Earned") == 0)

@@ -60,8 +60,9 @@ Upgrades.Points = table.freeze({
 	MaxDriveStep = 400, -- studs a car can honestly cover between two checks (teleports and respawns don't count)
 })
 
--- total points for each level (index = level)
-Upgrades.Levels = table.freeze({ 100, 300, 650, 1200, 2000 })
+-- total points for each level (index = level). Level 1 (the confetti MASTERY 1) lands 3-6 minutes into a first
+-- session, in the second car: the starter's tutorial (~125 points) stays under it (tests/economy)
+Upgrades.Levels = table.freeze({ 200, 300, 650, 1200, 2000 })
 Upgrades.MaxLevel = 5
 
 -- the mastery level that opens upgrade n
