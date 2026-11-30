@@ -1026,6 +1026,10 @@ function CrowdService.rally(
 		came += 1
 	end
 	table.insert(rallies, { at = flat(at), untilT = now + stay + keep })
+	-- for play tests (read the folder's attributes): the last gathering
+	folder:SetAttribute("RallyCame", came)
+	folder:SetAttribute("RallyAt", at)
+	folder:SetAttribute("RallyOpen", open)
 	return came
 end
 
