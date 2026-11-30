@@ -582,12 +582,15 @@ function HudSpec.speed(touch: boolean): Node
 	return Kit.anchor(Kit.group(-w / 2, y, w, h, kids, { name = "Speed" }), 0.5, 1)
 end
 
--- Callouts: short shouts mid-screen, one slot each so they never land on each other. y is measured from the
--- screen's middle; sizes are tried biggest first until the words fit the width. A touch screen's slots sit
--- lower and narrower: between the toast and the speed, clear of the right column.
+-- Callouts: short shouts, one slot each so they never land on each other. y is measured from the screen's
+-- middle; sizes are tried biggest first until the words fit the width. On a computer they sit right of the
+-- middle, right-aligned against the right column (right = px from the screen's right edge to their right
+-- end), so the road ahead stays clear. A touch screen's slots sit mid-screen, lower and narrower: between the
+-- toast and the speed, clear of the right column.
 HudSpec.Callouts = table.freeze({
 	desk = table.freeze({
-		w = 660,
+		w = 520,
+		right = HudSpec.RightWidth + 36,
 		combo = { -129, { 48, 36, 24 } }, -- "5 HITS! MEGA!", DEMOLISHED!
 		gain = { -69, { 24, 18 } }, -- the money a hit just paid
 		studs = { -21, { 24, 18 } }, -- how far someone flew
@@ -616,15 +619,16 @@ function HudSpec.callout(slot: string, text: string, color: string, touch: boole
 			break
 		end
 	end
+	local right = set.right
 	local n = Kit.text(
-		-set.w / 2,
+		if right then -right - set.w else -set.w / 2,
 		spot[1],
 		set.w,
 		size,
 		text,
-		{ c = color, al = "c", name = slot, raw = true }
+		{ c = color, al = if right then "r" else "c", name = slot, raw = true }
 	)
-	return Kit.anchor(n, 0.5, 0.5)
+	return Kit.anchor(n, if right then 1 else 0.5, 0.5)
 end
 
 -- The mastery plate (computers; a touch screen shows only the points, in the "sub" slot): the car, its name,
