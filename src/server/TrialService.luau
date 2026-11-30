@@ -36,7 +36,9 @@ local function facts(player: Player): Rules.Facts?
 		return nil
 	end
 	return {
-		tutorialDone = profile.tutorial == Onboarding.Steps.Done,
+		-- done, or never answered the tutorial offer (not being guided: Rules/Onboarding.guidedPast)
+		tutorialDone = profile.tutorial == Onboarding.Steps.Done
+			or profile.offer == Onboarding.Offer.New,
 		ownsCar = profile.owned[Cfg.Car] == true or player:GetAttribute("Pass" .. Cfg.Car) == true,
 		lastAt = profile.trialAt,
 		now = os.time(),

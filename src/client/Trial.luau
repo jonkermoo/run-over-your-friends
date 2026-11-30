@@ -12,6 +12,7 @@ local Cfg = require(ReplicatedStorage.Shared.Config.Trial)
 local Loc = require(ReplicatedStorage.Shared.Loc)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Onboarding = require(ReplicatedStorage.Shared.Config.Onboarding)
+local OnboardingRules = require(ReplicatedStorage.Shared.Rules.Onboarding)
 local Rules = require(ReplicatedStorage.Shared.Rules.Trial)
 local Vehicles = require(ReplicatedStorage.Shared.Config.Vehicles)
 local Pad = require(script.Parent.Pad)
@@ -56,8 +57,15 @@ function Trial.offer(vehicleId: string, onScreen: boolean): Offer?
 	if vehicleId ~= Cfg.Car then
 		return nil
 	end
+	-- after the tutorial, or for a player who never answered its offer (not being guided)
 	local step = (player:GetAttribute("Tutorial") or 0) :: number
-	if owns() or step < Onboarding.Steps.Done then
+	local guidedPast = OnboardingRules.guidedPast(
+		step,
+		Onboarding.Steps.Done,
+		player:GetAttribute("TutorialOffer"),
+		Onboarding
+	)
+	if owns() or not guidedPast then
 		return nil
 	end
 	local left = player:GetAttribute("TrialLeft")
