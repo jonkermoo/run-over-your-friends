@@ -354,10 +354,8 @@ function refreshList()
 			line = if price == 0 then Loc.source("Free") else money(price)
 			if cash >= price then
 				kind = "p"
-			elseif v.id == "Roadster" then
-				kind, line = "o", Loc.source("Pass")
-			elseif v.id == save then
-				kind = "o"
+			elseif v.id == "Roadster" or v.id == save then
+				kind = "o" -- the Roadster: its cash price, and a pass on its page
 			else
 				kind, locked = "gy", true
 			end
@@ -426,11 +424,14 @@ function refreshList()
 
 	-- its keys
 	local offer = if mine then nil else Trial.offer(chosenId, list.cover.Visible)
+	-- the Roadster out of reach: its cash price (grey until you have it) over the pass, both on show
+	local passCar = not mine and chosenId == "Roadster" and cash < price
+	local twoKeys = offer ~= nil or passCar
 	refs.KeyDrive.Visible = mine
 	refs.KeyTune.Visible = mine
-	refs.KeyWide.Visible = not mine and offer == nil
-	refs.KeyTop.Visible = offer ~= nil
-	refs.KeyBottom.Visible = offer ~= nil
+	refs.KeyWide.Visible = not mine and not twoKeys
+	refs.KeyTop.Visible = twoKeys
+	refs.KeyBottom.Visible = twoKeys
 	local buyText, buyStyle
 	if chosenId == "Roadster" and cash < price then
 		-- a pass car: the pass is the way in
@@ -453,6 +454,11 @@ function refreshList()
 	elseif offer then
 		Style.setKey(refs.KeyTop, offer.style, not offer.ready)
 		Style.setKeyText(refs.KeyTop, offer.text)
+		Style.setKey(refs.KeyBottom, buyStyle, false)
+		Style.setKeyText(refs.KeyBottom, buyText)
+	elseif passCar then
+		Style.setKey(refs.KeyTop, "gy", true)
+		Style.setKeyText(refs.KeyTop, Loc.text("BuyPrice", { price = money(price) }))
 		Style.setKey(refs.KeyBottom, buyStyle, false)
 		Style.setKeyText(refs.KeyBottom, buyText)
 	else

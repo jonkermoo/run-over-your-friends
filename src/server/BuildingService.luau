@@ -647,8 +647,48 @@ end
 
 -- a street prop knocked down: it breaks into a few pieces that fly on every screen (thrown with `push`) and
 -- stands back up after Streets.PropRebuildSeconds
+-- a parked car is welded to its body (StreetLife): it flies off whole, like a moving car, and is set back on its
+-- spot after Streets.PropRebuildSeconds
+local function knockParkedCar(prop: Model, push: Vector3, userId: number)
+	local body = prop:FindFirstChild("Body") :: BasePart?
+	if not body then
+		return
+	end
+	local home = prop:GetPivot()
+	for _, p in prop:GetDescendants() do
+		if p:IsA("BasePart") then
+			p.Anchored = false
+		end
+	end
+	body:SetNetworkOwner(nil)
+	body.AssemblyLinearVelocity = push
+	body.AssemblyAngularVelocity = Vector3.new(
+		math.random() - 0.5,
+		math.random() - 0.5,
+		math.random() - 0.5
+	) * 6
+	Net.remote("Fx"):FireAllClients("Break", home.Position, 3, 4, userId)
+	task.delay(Streets.PropRebuildSeconds, function()
+		if not prop.Parent then
+			return
+		end
+		for _, p in prop:GetDescendants() do
+			if p:IsA("BasePart") then
+				p.Anchored = true
+				p.AssemblyLinearVelocity = Vector3.zero
+				p.AssemblyAngularVelocity = Vector3.zero
+			end
+		end
+		prop:PivotTo(home)
+	end)
+end
+
 local function knockProp(prop: Model, push: Vector3, userId: number)
 	propDownUntil[prop] = os.clock() + Streets.PropRebuildSeconds
+	if prop:GetAttribute("Prop") == "ParkedCar" then
+		knockParkedCar(prop, push, userId)
+		return
+	end
 	local pivot = prop:GetPivot().Position
 	-- it breaks into a few pieces that fly on every screen; the real one waits, hidden, to be stood back up
 	local thrown: { Burst } = {}
